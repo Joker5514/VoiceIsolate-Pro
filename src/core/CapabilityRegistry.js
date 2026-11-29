@@ -131,6 +131,88 @@ export function revalidatePreset(name) {
 }
 
 /**
+ * Resolve a requested model chain to models that can actually run.
+ *
+ * A requested id is kept when it is usable: a known manifest entry whose
+ * file is shipped, and — when a worker attestation snapshot is supplied —
+ * whose attested status is 'ready' or 'degraded' ('degraded' is a hash
+ * mismatch with a passing behavioral check, still usable). An unusable id
+ * is replaced by its manifest fallbackModelId when that substitute is
+ * itself usable, and dropped otherwise. Unknown ids are dropped, never
+ * passed through (the worker throws "Unknown model" for them). Duplicates
+ * collapse to the first occurrence.
+ *
+ * The static shipped check always applies; the snapshot check only
+ * applies when a snapshot is passed. Without one, a shipped model is
+ * usable — the registry's "unknown until attested" rule governs the
+ * getModelCapability query, not chain resolution.
+ *
+ * @param {string[]} ids requested model ids, in execution order
+ * @param {Record<string, ProcessingCapability>} [snapshot] attestation snapshot by model id
+ * @returns {{ chain: string[], substitutions: Array<{from: string, to: string}>, dropped: Array<{id: string, reason: string}>, reasons: string[] }}
+ */
+export function resolveModelChain(ids, snapshot = null) {
+  const chain = [];
+  const substitutions = [];
+  const dropped = [];
+  const reasons = [];
+  const seen = new Set();
+  for (const id of Array.isArray(ids) ? ids : []) {
+    if (typeof id !== 'string' || !id) continue;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const check = checkModelUsable(id, snapshot);
+    if (check.usable) {
+      chain.push(id);
+      continue;
+    }
+    const fallbackId = MODEL_MANIFEST[id]?.fallbackModelId;
+    if (fallbackId) {
+      const fbCheck = checkModelUsable(fallbackId, snapshot);
+      if (fbCheck.usable) {
+        if (!seen.has(fallbackId)) {
+          seen.add(fallbackId);
+          chain.push(fallbackId);
+        }
+        substitutions.push({ from: id, to: fallbackId });
+        reasons.push(`'${id}' is unavailable (${check.reason}) — substituted '${fallbackId}'.`);
+        continue;
+      }
+      dropped.push({ id, reason: `${check.reason} (fallback '${fallbackId}' also unavailable: ${fbCheck.reason})` });
+      reasons.push(`'${id}' is unavailable (${check.reason}) — its fallback '${fallbackId}' is also unavailable (${fbCheck.reason}) — dropped from the model chain.`);
+      continue;
+    }
+    dropped.push({ id, reason: check.reason });
+    reasons.push(`'${id}' is unavailable (${check.reason}) — dropped from the model chain.`);
+  }
+  return { chain, substitutions, dropped, reasons };
+}
+
+/**
+ * Static + snapshot usability for one model id. 'ready' and 'degraded'
+ * attested states are usable; anything else is not. Snapshot entries may
+ * carry `status` (OrtStatus snapshot) or `state` (raw attestation) — both
+ * are read. Deliberately does NOT use the snapshot's `enabled` flag: it
+ * is false for 'degraded' (OrtStatus sets enabled only on 'ready'), and
+ * degraded models are usable.
+ * @param {string} id
+ * @param {Record<string, ProcessingCapability>} [snapshot]
+ * @returns {{ usable: boolean, reason?: string }}
+ */
+function checkModelUsable(id, snapshot) {
+  const entry = MODEL_MANIFEST[id];
+  if (!entry) return { usable: false, reason: `Unknown model '${id}'.` };
+  if (entry.shipped === false) return { usable: false, reason: `'${id}' is not shipped.` };
+  if (snapshot && Object.prototype.hasOwnProperty.call(snapshot, id)) {
+    const s = snapshot[id];
+    const status = s?.status ?? s?.state ?? 'unknown';
+    if (status === 'ready' || status === 'degraded') return { usable: true };
+    return { usable: false, reason: s?.reason || `'${id}' is ${status}.` };
+  }
+  return { usable: true };
+}
+
+/**
  * Revalidate a recommendation object: a disabled recommendedPreset is
  * replaced with the Standard profile, the reason is appended to `reasons`,
  * and the stage config's canonical keys are reset to the Standard values
@@ -174,6 +256,7 @@ export default {
   getPresetCapability,
   isPresetEnabled,
   getModelCapability,
+  resolveModelChain,
   recordAttestationSnapshot,
   getAttestationSnapshot,
   clearAttestationSnapshot,

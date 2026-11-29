@@ -8,7 +8,7 @@
 
 import { whisperProcessingPolicy } from './WhisperLogic.js';
 import { bootstrapScenario, clampGainStaging, HUM_DEFAULTS } from './DspCalibration.js';
-import { revalidatePreset } from './CapabilityRegistry.js';
+import { revalidatePreset, resolveModelChain } from './CapabilityRegistry.js';
 import { resolveEngineerProcessingConfig, getStandardDefaultOverrides, STANDARD_DEFAULT, STANDARD_CANONICAL_KEYS, CALIBRATED_ENGINEER_PRESETS } from './PresetCalibration.js';
 
 /** Engineer Mode preset names that remain after cleanup. */
@@ -38,9 +38,13 @@ export const ENGINEER_PRESET_CATALOG = Object.freeze([
 /**
  * Build recommendations from a structured analysis object.
  * @param {object} analysis
+ * @param {Record<string, object>} [capabilitiesSnapshot] worker attestation
+ *   snapshot by model id; when supplied, models attested 'unavailable' are
+ *   also resolved out of the model chain (see pickModelChain). Without one,
+ *   only the static shipped check applies.
  * @returns {Recommendation}
  */
-export function recommendFromAnalysis(analysis) {
+export function recommendFromAnalysis(analysis, capabilitiesSnapshot = null) {
   if (!analysis) {
     return emptyRecommendation('No analysis available');
   }
@@ -211,11 +215,21 @@ export function recommendFromAnalysis(analysis) {
   // divergence, recorded by the resolver below.
   pruneUnchangedCanonicalKeys(stageConfig, base);
 
+  // ML chain (ChatGPT audit P1, LOCAL 2026-11-29): the candidate chain
+  // resolves through the capability registry — never recommend a model
+  // that cannot run. Demucs is unshipped (its file is absent), so it
+  // resolves to its manifest fallback bsrnn_vocals. Substitutions and
+  // drops are recorded in reasons, never silent. An empty chain forces
+  // autoApplySafe off below: nothing ML ran, DSP fallback only.
+  const modelChainResolution = pickModelChain(analysis, capabilitiesSnapshot);
+  reasons.push(...modelChainResolution.notes);
+
   const autoApplySafe = Boolean(
     whisperPolicy.autoApplySafe !== false
     && confidence >= 0.62
     && snr > 4
-    && !(preset === 'Forensic Extract' && snr < 5),
+    && !(preset === 'Forensic Extract' && snr < 5)
+    && modelChainResolution.chain.length > 0,
   );
 
   if (!autoApplySafe) {
@@ -225,7 +239,7 @@ export function recommendFromAnalysis(analysis) {
   const recommendedProcessingPlan = {
     steps: [
       { id: 'decode', label: 'Local decode (already done if analyzing)' },
-      { id: 'ml-isolate', label: 'ML stem separation (Demucs/BSRNN/RNNoise when available)' },
+      { id: 'ml-isolate', label: `ML stem separation (${modelChainResolution.chain.join(' → ') || 'no ML model available — DSP fallback only'})` },
       { id: 'spectral', label: 'Single-pass spectral cleanup (one STFT → ops → one iSTFT)' },
       { id: 'whisper', label: whisperPolicy.activateWhisperPath ? 'Whisper-region careful enhance' : 'Skip whisper path' },
       { id: 'live-mix', label: 'Load result into Live-Mix for real-time EQ/gate' },
@@ -234,7 +248,7 @@ export function recommendFromAnalysis(analysis) {
     emphasize: emphasizeStages(preset, stageConfig),
     preserveMusic: (analysis.confidenceScores?.preserveMusic === true),
     whisperPolicy,
-    modelChain: pickModelChain(analysis),
+    modelChain: modelChainResolution.chain,
   };
 
   // DSP-01 (LOCAL 2026-11-25): resolve the recommendation into the
@@ -341,11 +355,26 @@ function emphasizeStages(preset, cfg) {
   return stages;
 }
 
-function pickModelChain(analysis) {
+/**
+ * Candidate chain resolved through the capability registry. Candidates
+ * name the ideal chain — the registry resolves availability, exactly as
+ * revalidatePreset does for presets above. Demucs is the ideal vocal
+ * separator but unshipped, so it resolves to its manifest fallback
+ * bsrnn_vocals (recorded in the notes); if Demucs ever ships, flipping
+ * its manifest `shipped` flag is the only change needed. The low-memory
+ * candidate spells out 'bsrnn_vocals' — the legacy 'bsrnn' alias is not
+ * a manifest id and the new worker throws "Unknown model 'bsrnn'" for it.
+ * @param {object} analysis
+ * @param {Record<string, object>} [capabilitiesSnapshot]
+ * @returns {{ chain: string[], notes: string[] }}
+ */
+function pickModelChain(analysis, capabilitiesSnapshot = null) {
   const memPressure = analysis.platformHints?.lowMemory;
-  if (memPressure) return ['rnnoise', 'bsrnn'];
-  if ((analysis.confidenceScores?.musicRatio || 0) > 0.3) return ['demucs', 'rnnoise'];
-  return ['demucs', 'rnnoise'];
+  const candidates = memPressure
+    ? ['rnnoise', 'bsrnn_vocals']
+    : ['demucs', 'rnnoise'];
+  const resolved = resolveModelChain(candidates, capabilitiesSnapshot);
+  return { chain: resolved.chain, notes: resolved.reasons };
 }
 
 function emptyRecommendation(msg) {

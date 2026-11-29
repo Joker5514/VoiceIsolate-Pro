@@ -171,6 +171,12 @@ export const MODEL_MANIFEST = Object.freeze({
     license: 'MIT',
     backend: 'onnxruntime-web (webgpu -> wasm)',
     fallback: 'bsrnn_vocals (shipped Band-Split RNN vocal separator)',
+    /**
+     * Machine-readable substitute for the human `fallback` string above.
+     * CapabilityRegistry.resolveModelChain replaces an unavailable
+     * 'demucs' with this id. The human string stays as the display text.
+     */
+    fallbackModelId: 'bsrnn_vocals',
     io: Object.freeze({
       input: 'input',
       output: 'output',
