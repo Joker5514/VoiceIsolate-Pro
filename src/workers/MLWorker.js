@@ -1062,31 +1062,33 @@ async function getSession(entry, sessionKey = entry.id, { quiet = false } = {}) 
         SESSION_COMPILE_TIMEOUT_MS,
         `Compile ${entry.id} (WASM after device loss)`,
       );
-      SESSIONS[sessionKey] = wasmSession;
-      // ML-02: self-test the WASM retry session too (same rules as below).
+      // ML-02: self-test the WASM retry session too (same rules as below) —
+      // publish it only after the test passes, as below.
       if (entry.strategy !== 'deepfilternet-part') {
         const verdict = await runWorkerSelfTest(entry, wasmSession);
         if (!recordSelfTestVerdict(entry, verdict)) {
-          delete SESSIONS[sessionKey];
           throw new Error(`[VIP][MLWorker] Self-test failed for '${entry.id}': ${verdict.reason}`);
         }
       }
+      SESSIONS[sessionKey] = wasmSession;
       if (!quiet) postStage('load', 100, { modelId: entry.id, label: `${entry.name || entry.id} ready` });
       return wasmSession;
     }
-    SESSIONS[sessionKey] = session;
     // ML-02: in-worker startup self-test, lazily on first session creation
     // (warmup or first process). Composite parts are skipped here — they
     // cannot run standalone; getCompositeSessions tests the assembled
-    // composite. A hard failure refuses the session (it is deleted above
-    // in recordSelfTestVerdict's false branch via the throw here).
+    // composite. The session is published to SESSIONS only AFTER the test
+    // passes: a concurrent caller must never observe a session whose
+    // self-test has not finished (the cache-hit branch above runs before
+    // the in-flight check). A hard failure refuses the session via the
+    // throw here — nothing is published.
     if (entry.strategy !== 'deepfilternet-part') {
       const verdict = await runWorkerSelfTest(entry, session);
       if (!recordSelfTestVerdict(entry, verdict)) {
-        delete SESSIONS[sessionKey];
         throw new Error(`[VIP][MLWorker] Self-test failed for '${entry.id}': ${verdict.reason}`);
       }
     }
+    SESSIONS[sessionKey] = session;
     if (!quiet) postStage('load', 100, { modelId: entry.id, label: `${entry.name || entry.id} ready` });
     return session;
   })().finally(() => { delete _sessionInflight[sessionKey]; });
@@ -1713,11 +1715,15 @@ async function getCompositeSessions(entry, requestId) {
     checkCancelled(requestId);
   }
   // ML-02: self-test the ASSEMBLED composite (parts cannot run standalone),
-  // once per worker lifetime — the recorded verdict stands until the worker
-  // restarts (a model change needs a restart anyway). A re-run is available
-  // via the 'self-test' message. A hard failure refuses the composite; a
-  // hash mismatch degrades it.
-  if (!MODEL_CAPABILITIES[entry.id]?.selfTest) {
+  // once per worker lifetime for a usable verdict — the recorded verdict
+  // stands until the worker restarts (a model change needs a restart
+  // anyway). A re-run is available via the 'self-test' message. A hard
+  // failure refuses the composite; a hash mismatch degrades it.
+  // A recorded HARD failure (state 'unavailable') must NOT stand: the
+  // first call threw, so a retry that skipped the test would silently use
+  // an unverified composite. Re-run the test instead.
+  const recorded = MODEL_CAPABILITIES[entry.id];
+  if (!recorded?.selfTest || recorded.state === 'unavailable') {
     const verdict = await runWorkerSelfTest(entry, sessions);
     if (!recordSelfTestVerdict(entry, verdict)) {
       throw new Error(`[VIP][MLWorker] Self-test failed for '${entry.id}': ${verdict.reason}`);
