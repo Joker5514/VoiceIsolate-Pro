@@ -197,6 +197,56 @@ describe('resolveModelChain (CapabilityRegistry)', () => {
     expect(out.substitutions).toEqual([]);
     expect(out.dropped.map((d) => d.id)).toEqual(['demucs']);
   });
+
+  test('a fallback already in the chain is not duplicated', () => {
+    // Round-13 mutation (d): dropping seen.add(fallbackId) went unnoticed
+    // because no test exercised the fallback-already-in-ids case. Note the
+    // substitution IS still recorded even though nothing was added — the
+    // model was already in the chain, so the note is arguably noise, but
+    // that is the current behavior and this test documents it.
+    const out = Registry.resolveModelChain(['bsrnn_vocals', 'demucs']);
+    expect(out.chain).toEqual(['bsrnn_vocals']);
+    expect(out.substitutions).toEqual([{ from: 'demucs', to: 'bsrnn_vocals' }]);
+    expect(out.dropped).toEqual([]);
+  });
+
+  test('a fallback substituted earlier is not duplicated by a later id', () => {
+    // The order that actually discriminates seen.add(fallbackId): the
+    // substitution introduces 'bsrnn_vocals' first, and the same id then
+    // appears in the input list. Without the seen.add, the chain would
+    // contain 'bsrnn_vocals' twice.
+    const out = Registry.resolveModelChain(['demucs', 'bsrnn_vocals']);
+    expect(out.chain).toEqual(['bsrnn_vocals']);
+    expect(out.substitutions).toEqual([{ from: 'demucs', to: 'bsrnn_vocals' }]);
+    expect(out.dropped).toEqual([]);
+  });
+
+  test('a pending snapshot entry drops the model (fail-closed policy)', () => {
+    // LM Arena #976 (a): 'pending' is not 'ready'/'degraded', so a snapshot
+    // taken before self-tests complete resolves the model out of the chain.
+    // This test documents the current fail-closed behavior; the pending
+    // policy itself is a decision for whoever wires a snapshot in.
+    const snapshot = {
+      bsrnn_vocals: { id: 'bsrnn_vocals', kind: 'model', enabled: true, status: 'pending', reason: null },
+    };
+    const out = Registry.resolveModelChain(['bsrnn_vocals', 'rnnoise'], snapshot);
+    expect(out.chain).toEqual(['rnnoise']);
+    expect(out.substitutions).toEqual([]);
+    expect(out.dropped).toEqual([{ id: 'bsrnn_vocals', reason: "'bsrnn_vocals' is pending." }]);
+  });
+
+  test('a snapshot entry with no status/state drops the model (defaults unknown)', () => {
+    // Same fail-closed policy: a stateless entry reads as 'unknown' and is
+    // unusable. A snapshot with the key absent, by contrast, fails open
+    // (the hasOwnProperty guard) — the two cases are deliberately different.
+    const snapshot = {
+      bsrnn_vocals: { id: 'bsrnn_vocals', kind: 'model' },
+    };
+    const out = Registry.resolveModelChain(['bsrnn_vocals', 'rnnoise'], snapshot);
+    expect(out.chain).toEqual(['rnnoise']);
+    expect(out.substitutions).toEqual([]);
+    expect(out.dropped).toEqual([{ id: 'bsrnn_vocals', reason: "'bsrnn_vocals' is unknown." }]);
+  });
 });
 
 describe('recommended modelChain executes through the real worker', () => {

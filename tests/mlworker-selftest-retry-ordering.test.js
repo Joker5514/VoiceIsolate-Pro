@@ -142,24 +142,32 @@ describe('Bug B — getSession returns before self-test finishes (Z.ai F4)', () 
     // is still closed. On fixed code the process must wait for the gate.
     const input = dfn3Input();
     const p = worker.separate([input[0]], { modelIds: ['bsrnn_vocals'] });
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     // GRACE is a load bound, not a race margin: the self-test side is
     // fully gated, so the only timing assumption is that a 1 s bsrnn
     // inference finishes within GRACE on this VM (measured ~1 s on
     // unpatched main across the failing-first runs).
-    const winner = await Promise.race([
-      p.then(() => 'separate'),
-      sleep(10000).then(() => 'grace'),
-    ]);
-    // Release the gate either way, so the worker can finish and the
-    // process below can complete.
-    worker.send({ type: 'vip-test-release-selftest' });
+    const GRACE_MS = 10000;
+    let graceTimer;
+    const grace = new Promise((resolve) => {
+      graceTimer = setTimeout(() => resolve('grace'), GRACE_MS);
+    });
+    let winner;
+    try {
+      winner = await Promise.race([p.then(() => 'separate'), grace]);
+    } finally {
+      // Release the gate either way — even if p rejects, the worker must
+      // not be left gated — and clear the grace timer (it would otherwise
+      // linger on the unpatched path, where 'separate' wins first).
+      clearTimeout(graceTimer);
+      worker.send({ type: 'vip-test-release-selftest' });
+    }
     expect(winner).toBe('grace');
     const res = await p; // must still succeed once the self-test has passed
     expect(res.clean[0].length).toBe(48000);
-    // The session the process used was attested: the verdict was recorded
-    // (and the attestation emitted) before the session was published.
+    // Sanity check only, not ordering proof: the 'grace' assertion above
+    // is what proves the process waited. This confirms the self-test ran
+    // and passed (and the attestation was emitted) once the gate opened.
     const att = worker.getLastAttestation();
-    expect(att.capabilities.bsrnn_vocals.selfTest?.passed).toBe(true);
+    expect(att?.capabilities?.bsrnn_vocals?.selfTest?.passed).toBe(true);
   }, TIMEOUT);
 });
