@@ -191,11 +191,100 @@ function buildSpeechFixture(phoneme, level, f0, seed) {
     level,
     f0,
     kind: 'speech',
+    position: 'vcv',
     clean,
     mix,
     fricMask,
     speechMask,
     fricSamples: [Math.round(0.70 * SR), Math.round(0.88 * SR)],
+  };
+}
+
+/**
+ * Build one single-token position fixture: the fricative is word-initial
+ * (after leading silence, vowel follows), post-pause (vowel, 400 ms
+ * silence, fricative, vowel), or recording-start (fricative at sample 0,
+ * vowel follows). The preceding vowel is >300 ms back or absent, so the
+ * existing guard's past-vowel context cannot fire — only a following
+ * vowel can confirm these. One token per fixture keeps the annotated
+ * fricative mask exactly the token under test.
+ * Timelines (2.4 s):
+ *   word-initial:    silence 0-0.10, fric 0.10-0.28, vowel 0.28-1.50
+ *   post-pause:      vowel 0.10-0.70, silence 0.70-1.10, fric 1.10-1.28, vowel 1.28-1.90
+ *   recording-start: fric 0.00-0.18, vowel 0.18-0.80
+ */
+function buildPositionFixture(phoneme, level, f0, position, seed) {
+  const p = PHONEMES[phoneme];
+  const n = Math.round(DUR * SR);
+  const clean = new Float32Array(n);
+  const fricMask = new Uint8Array(n);
+  const speechMask = new Uint8Array(n);
+  const vowelDb = level === 'loud' ? -12 : -32;
+  const vowelTarget = Math.pow(10, vowelDb / 20);
+  let fricFrom;
+  let fricTo;
+  let segments;
+  if (position === 'word-initial') {
+    fricFrom = 0.10;
+    fricTo = 0.28;
+    segments = [
+      { from: 0.10, to: 0.28, kind: 'fric' },
+      { from: 0.28, to: 1.50, kind: 'vowel', formants: VOWEL_A },
+    ];
+  } else if (position === 'post-pause') {
+    fricFrom = 1.10;
+    fricTo = 1.28;
+    segments = [
+      { from: 0.10, to: 0.70, kind: 'vowel', formants: VOWEL_A },
+      { from: 1.10, to: 1.28, kind: 'fric' },
+      { from: 1.28, to: 1.90, kind: 'vowel', formants: VOWEL_I },
+    ];
+  } else if (position === 'recording-start') {
+    fricFrom = 0.00;
+    fricTo = 0.18;
+    segments = [
+      { from: 0.00, to: 0.18, kind: 'fric' },
+      { from: 0.18, to: 0.80, kind: 'vowel', formants: VOWEL_A },
+    ];
+  } else {
+    throw new Error(`unknown position ${position}`);
+  }
+  for (const seg of segments) {
+    const from = Math.round(seg.from * SR);
+    const to = Math.round(seg.to * SR);
+    if (seg.kind === 'vowel') {
+      const { signal } = vowelSegment(to - from, f0, seg.formants, seed + from);
+      const r = rmsOver(signal, 0, signal.length);
+      const g = r > 0 ? vowelTarget / r : 0;
+      for (let i = from; i < to; i++) {
+        clean[i] += signal[i - from] * g;
+        speechMask[i] = 1;
+      }
+    } else {
+      const shaped = fricativeSegment(to - from, phoneme, f0, seed + from);
+      const r = rmsOver(shaped, 0, shaped.length);
+      const g = r > 0 ? (vowelTarget * p.gain) / r : 0;
+      for (let i = from; i < to; i++) {
+        clean[i] += shaped[i - from] * g;
+        fricMask[i] = 1;
+        speechMask[i] = 1;
+      }
+    }
+  }
+  const { mix } = S.mixAtSnr(clean, S.whiteNoise(n, seed + 999), 5, speechMask);
+  return {
+    id: `${phoneme}-${level}-f${f0}-${position}`,
+    phoneme,
+    phonemeLabel: p.label,
+    level,
+    f0,
+    kind: 'speech',
+    position,
+    clean,
+    mix,
+    fricMask,
+    speechMask,
+    fricSamples: [Math.round(fricFrom * SR), Math.round(fricTo * SR)],
   };
 }
 
@@ -261,12 +350,181 @@ function buildControlFixture(kind, seed) {
     level: 'control',
     f0: 0,
     kind: 'control',
+    position: 'control',
     clean,
     mix: clean.slice(),
     fricMask: mask,
     speechMask: mask,
     controlBand: band,
     fricSamples: [from, to],
+  };
+}
+
+/** False-positive control for the future-vowel path: an /s/-shaped hiss
+ * (0.60 s, same bandpass as hiss-s) immediately before a vowel. A guard
+ * that confirms fricatives from a following vowel must NOT protect this:
+ * the HF event has been running ~600 ms — far longer than any fricative —
+ * so the HF-run cap must block it even though a vowel follows. */
+function buildHissBeforeVowelControl(seed) {
+  const n = Math.round(DUR * SR);
+  const rand = S.prng(seed);
+  const noise = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let u = 0;
+    while (u === 0) u = rand();
+    noise[i] = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand());
+  }
+  const hiss = applyBiquad(noise, bandpass(6500, 3500));
+  const clean = new Float32Array(n);
+  const hissFrom = Math.round(0.50 * SR);
+  const hissTo = Math.round(1.10 * SR);
+  for (let i = hissFrom; i < hissTo; i++) clean[i] += hiss[i];
+  S.normalizeRms(clean, -20);
+  // Vowel after the hiss (loud, f0 150) — the following-vowel bait.
+  const { signal } = vowelSegment(Math.round(0.60 * SR), 150, VOWEL_A, seed + 7);
+  const vowelTarget = Math.pow(10, -12 / 20);
+  const r = rmsOver(signal, 0, signal.length);
+  const g = r > 0 ? vowelTarget / r : 0;
+  const vowelFrom = Math.round(1.10 * SR);
+  for (let i = 0; i < signal.length; i++) clean[vowelFrom + i] += signal[i] * g;
+  const mask = new Uint8Array(n);
+  for (let i = hissFrom; i < hissTo; i++) mask[i] = 1;
+  return {
+    id: 'control-hiss-before-vowel',
+    phoneme: 'hiss-before-vowel',
+    phonemeLabel: 'hiss-before-vowel',
+    level: 'control',
+    f0: 0,
+    kind: 'control',
+    position: 'control',
+    clean,
+    mix: clean.slice(),
+    fricMask: mask,
+    speechMask: mask,
+    controlBand: [3500, 9000],
+    fricSamples: [hissFrom, hissTo],
+  };
+}
+
+/** False-positive control for the future-vowel path, weak-HF edition:
+ * flat white noise (hfRatio ~0.59-0.71 — WEAK, below the 0.75 strong
+ * threshold) for 0.60 s immediately before a vowel. The HF-run cap counts
+ * only STRONG frames, so a weak event like this borrows the
+ * future-vowel confirmation: the guard fires on it even though it is
+ * steady background noise, not a fricative.
+ *
+ * Nit 1 (ChatGPT on PR #979): the two cap tightenings that could block
+ * it were both tried and REJECTED with measurements (see
+ * dsp02-nit-fixes-2026-12-01.md). Counting weak frames in the run blocks
+ * this control but collapses post-pause protection (processor confidence
+ * 1.00 -> 0.08 on every post-pause fixture, including /s/); lowering the
+ * strong threshold to 0.65 changes nothing (the control still fires at
+ * 1.00, because its hfRatio sits mostly below 0.65). Weak steady noise
+ * and a weak fricative after a noisy pause measure the same hfRatio
+ * range, so no cap tweak can separate them in the guard's feature space.
+ * This control therefore pins the BOUNDED residual, not a fix: the
+ * borrowing is contained to the 350 ms lookahead window before the vowel
+ * (processor test) and costs 1.00 dB of suppression on this control
+ * (worker test, bound 2 dB) — the same class as the design's accepted
+ * post-vocalic noise protection. A structural fix (e.g. an HF-onset
+ * detector) is future work, not a cap tweak. */
+function buildWeakNoiseBeforeVowelControl(seed) {
+  const n = Math.round(DUR * SR);
+  const noise = S.whiteNoise(n, seed);
+  const clean = new Float32Array(n);
+  const noiseFrom = Math.round(0.50 * SR);
+  const noiseTo = Math.round(1.10 * SR);
+  for (let i = noiseFrom; i < noiseTo; i++) clean[i] += noise[i];
+  S.normalizeRms(clean, -20);
+  // Vowel after the noise (loud, f0 150) — the following-vowel bait.
+  const { signal } = vowelSegment(Math.round(0.60 * SR), 150, VOWEL_A, seed + 7);
+  const vowelTarget = Math.pow(10, -12 / 20);
+  const r = rmsOver(signal, 0, signal.length);
+  const g = r > 0 ? vowelTarget / r : 0;
+  const vowelFrom = Math.round(1.10 * SR);
+  for (let i = 0; i < signal.length; i++) clean[vowelFrom + i] += signal[i] * g;
+  const mask = new Uint8Array(n);
+  for (let i = noiseFrom; i < noiseTo; i++) mask[i] = 1;
+  return {
+    id: 'control-weak-noise-before-vowel',
+    phoneme: 'weak-noise-before-vowel',
+    phonemeLabel: 'weak-noise-before-vowel',
+    level: 'control',
+    f0: 0,
+    kind: 'control',
+    position: 'control',
+    clean,
+    mix: clean.slice(),
+    fricMask: mask,
+    speechMask: mask,
+    controlBand: [1000, 9000],
+    fricSamples: [noiseFrom, noiseTo],
+  };
+}
+
+/**
+ * Boundary-sweep fixture (nit 3, ChatGPT on PR #979): a 12 s signal of
+ * /s/ loud tokens (180 ms fricative + 320 ms vowel, >= 400 ms silence
+ * gap between tokens so the past-vowel path can never confirm a token).
+ * Token onsets are on a 0.90 s grid, except one token whose fricative
+ * straddles the worker's first batch boundary: bsrnn_vocals has
+ * batchMax 192 frames (MLWorker effectiveBatchFrames, WASM non-mobile),
+ * so the boundary is between frames 191 and 192, sample 196608
+ * (4.096 s). That token's fricative runs 3.92-4.10 s: its tail frames
+ * are in batch 1 while the vowel starts in batch 2, so only the
+ * cross-batch lookahead can confirm them. If the worker's batch size
+ * changes, move the boundary token to the new boundary.
+ * Returns the signal plus one mask per token.
+ */
+function buildBoundarySweepFixture(seed = 9101) {
+  const dur = 12.0;
+  const n = Math.round(dur * SR);
+  const clean = new Float32Array(n);
+  const speechMask = new Uint8Array(n);
+  const vowelTarget = Math.pow(10, -12 / 20);
+  const p = PHONEMES.s;
+  const starts = [0.10, 1.00, 1.90, 2.80, 3.92, 4.90, 5.80, 6.70, 7.60, 8.50, 9.40, 10.30, 11.20];
+  const tokens = [];
+  for (let i = 0; i < starts.length; i++) {
+    const fricFrom = starts[i];
+    const fricTo = fricFrom + 0.18;
+    const vowelTo = fricTo + 0.32;
+    const fric = fricativeSegment(Math.round(0.18 * SR), 's', 150, seed + i * 31);
+    const rf = rmsOver(fric, 0, fric.length);
+    const gf = rf > 0 ? (vowelTarget * p.gain) / rf : 0;
+    const fricMask = new Uint8Array(n);
+    for (let j = Math.round(fricFrom * SR); j < Math.round(fricTo * SR); j++) {
+      clean[j] += fric[j - Math.round(fricFrom * SR)] * gf;
+      fricMask[j] = 1;
+      speechMask[j] = 1;
+    }
+    const { signal } = vowelSegment(Math.round(0.32 * SR), 150, VOWEL_A, seed + i * 31 + 7);
+    const rv = rmsOver(signal, 0, signal.length);
+    const gv = rv > 0 ? vowelTarget / rv : 0;
+    for (let j = Math.round(fricTo * SR); j < Math.round(vowelTo * SR); j++) {
+      clean[j] += signal[j - Math.round(fricTo * SR)] * gv;
+      speechMask[j] = 1;
+    }
+    tokens.push({
+      id: `sweep-token-${i}`,
+      fricMask,
+      fricSamples: [Math.round(fricFrom * SR), Math.round(fricTo * SR)],
+      boundary: i === 4,
+    });
+  }
+  const { mix } = S.mixAtSnr(clean, S.whiteNoise(n, seed + 999), 5, speechMask);
+  return {
+    id: 'boundary-sweep-s-loud',
+    phoneme: 's',
+    phonemeLabel: '/s/',
+    level: 'loud',
+    f0: 150,
+    kind: 'speech',
+    position: 'sweep',
+    clean,
+    mix,
+    speechMask,
+    tokens,
   };
 }
 
@@ -286,10 +544,24 @@ function buildFricativeFixtures() {
       seed += 17;
     }
   }
+  // Word-initial / post-pause / recording-start: one token per fixture,
+  // all 8 phonemes x both levels, f0 150. The preceding vowel is >300 ms
+  // back or absent, so only a following vowel can confirm these.
+  for (const position of ['word-initial', 'post-pause', 'recording-start']) {
+    for (const phoneme of Object.keys(PHONEMES)) {
+      for (const level of ['quiet', 'loud']) {
+        fixtures.push(buildPositionFixture(phoneme, level, 150, position, seed));
+        seed += 17;
+      }
+    }
+  }
   for (const kind of ['hiss-s', 'hiss-flat', 'hf-stationary', 'white-burst']) {
     fixtures.push(buildControlFixture(kind, seed));
     seed += 17;
   }
+  fixtures.push(buildHissBeforeVowelControl(seed));
+  seed += 17;
+  fixtures.push(buildWeakNoiseBeforeVowelControl(seed));
   return fixtures;
 }
 
@@ -317,4 +589,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildFricativeFixtures, PHONEMES, SR, DUR };
+module.exports = { buildFricativeFixtures, buildBoundarySweepFixture, PHONEMES, SR, DUR };

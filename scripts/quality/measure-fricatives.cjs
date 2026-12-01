@@ -129,6 +129,7 @@ async function main() {
           - M.bandEnergyDb(fx.clean, 300, 3400, 48000, 1024, vowelMask);
         const row = {
           id: fx.id, phoneme: fx.phoneme, level: fx.level, f0: fx.f0, kind: 'speech',
+          position: fx.position || 'vcv',
           fricPreservationDb: fricPres,
           fricSegmentSiSdrDb: segSiSdr(clean, fx.clean, fFrom, fTo),
           estoi: M.estoi(fx.clean, clean, 48000),
@@ -154,6 +155,20 @@ async function main() {
     const quiet = speech.filter((r) => r.level === 'quiet');
     const controls = rows.filter((r) => r.kind === 'control');
     const mean = (rs, k) => rs.reduce((a, r) => a + r[k], 0) / Math.max(1, rs.length);
+    // Per-position breakdown: the VCV numbers are the pinned baseline;
+    // word-initial / post-pause / recording-start are the DSP-02 gap.
+    const byPosition = {};
+    for (const pos of ['vcv', 'word-initial', 'post-pause', 'recording-start']) {
+      const rs = speech.filter((r) => r.position === pos);
+      if (!rs.length) continue;
+      byPosition[pos] = {
+        n: rs.length,
+        meanFricPreservationDb: mean(rs, 'fricPreservationDb'),
+        worstFricPreservationDb: Math.min(...rs.map((r) => r.fricPreservationDb)),
+        worstFixture: rs.reduce((w, r) => (r.fricPreservationDb < w.fricPreservationDb ? r : w), rs[0]).id,
+        meanFricSegmentSiSdrDb: mean(rs, 'fricSegmentSiSdrDb'),
+      };
+    }
     const summary = {
       variant,
       config: configLabel,
@@ -168,8 +183,12 @@ async function main() {
       meanSpeechBandDeltaDb: mean(speech, 'speechBandDeltaDb'),
       meanControlAttenuationDb: mean(controls, 'controlAttenuationDb'),
       controls: Object.fromEntries(controls.map((c) => [c.id, c.controlAttenuationDb])),
+      byPosition,
     };
     console.log(`[fric] ${variant} summary: fric mean ${summary.meanFricPreservationDb.toFixed(2)} dB (loud ${summary.meanFricPreservationLoudDb.toFixed(2)}, quiet ${summary.meanFricPreservationQuietDb.toFixed(2)}), worst ${summary.worstFricPreservationDb.toFixed(2)} (${summary.worstFixture}), ESTOI ${summary.meanEstoi.toFixed(3)}, controls ${summary.meanControlAttenuationDb.toFixed(2)} dB`);
+    for (const [pos, s] of Object.entries(byPosition)) {
+      console.log(`[fric] ${variant} ${pos}: n=${s.n} fric mean ${s.meanFricPreservationDb.toFixed(2)} dB, worst ${s.worstFricPreservationDb.toFixed(2)} (${s.worstFixture}), segSI ${s.meanFricSegmentSiSdrDb.toFixed(2)}`);
+    }
     results[variant] = { summary, rows };
   }
 

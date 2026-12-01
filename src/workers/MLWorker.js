@@ -1626,7 +1626,17 @@ async function runFusedSpectralMaskChain(
       }
       if (hfPostFilter) hfPostFilter.applyFrame(re, im, cur.batchMags, off, prevMask);
       if (engineerProcessor) {
-        engineerProcessor.applyFrame(re, im, cur.batchMags, off, (f0 + b) * hop < pad);
+        // DSP-02 word-initial: frames remaining in this batch (including
+        // this one) bound the guard's in-batch lookahead for a following
+        // vowel; the processor never reads past the valid batch region.
+        // Nit 3: the prefetched next batch's magnitudes are passed as a
+        // 7th argument so the lookahead can cross the batch boundary.
+        // The prefetch microtask was queued before the model-inference
+        // awaits above, so nxt is filled by the time this loop runs; on
+        // the last batch nextCount is 0 and null preserves the old
+        // in-batch-only behavior.
+        engineerProcessor.applyFrame(re, im, cur.batchMags, off, (f0 + b) * hop < pad, count - b,
+          nextCount > 0 ? nxt.batchMags.subarray(0, nextCount * bins) : null);
       }
       if (reroute) {
         rerouteConfidentResidual(re, im, cur.batchRe, cur.batchIm, off, rerouteK0, bins, WHISPER_REROUTE_P);

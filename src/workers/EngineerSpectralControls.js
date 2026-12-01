@@ -101,7 +101,37 @@
    *     <= 11. A vowel frame within the last 300 ms is REQUIRED — hfRatio
    *     and flatness alone cannot distinguish a fricative from a hiss
    *     (hiss-s: hfRatio 0.97, flatness 0.49). Word-initial fricatives with
-   *     no preceding vowel are NOT protected (documented limitation).
+   *     no preceding vowel were NOT protected (documented limitation,
+   *     fixed 2026-11-30 — see the future-vowel path below).
+   *   - Future-vowel confirmation (word-initial / post-pause /
+   *     recording-start, LOCAL 2026-11-30): the worker hands the processor
+   *     the whole batch's magnitudes, so the guard can look ahead ~350 ms
+   *     inside the batch for a vowel FOLLOWING the fricative. A following
+   *     vowel confirms the HF event is speech — but only while the HF event
+   *     is still short (HF-run cap, below): a long hiss that happens to end
+   *     right before a vowel is not protected. The lookahead is bounded by
+   *     the frames remaining in the batch (framesRemaining, passed by
+   *     MLWorker); with none visible the guard falls back to the causal
+   *     past-vowel rule, so the last ~350 ms of a batch is unprotected —
+   *     a known, pinned degradation (see the batch-boundary test).
+   *   - HF-run cap: consecutive STRONG HF-dominant frames (hfRatio >
+   *     0.75 — only /s/ /z/ and hiss consume the budget; background
+   *     noise at 0.59-0.71 and weak fricatives at 0.51-0.66 do not, so a
+   *     white-noise pause cannot exhaust it). A fricative is short
+   *     (<= ~300 ms); a hiss runs indefinitely. The future-vowel term is
+   *     only available while the TOTAL HF event is <= ~350 ms — the run
+   *     so far plus the run still ahead (counted in the lookahead). A
+   *     run-so-far cap alone does not bound the event: a frame in the
+   *     middle of a 600 ms hiss has a short run-so-far and can see the
+   *     vowel, so it would fire. The total-run rule blocks it.
+   *   - A frame is vowel context only if it is NOT itself HF-dominant:
+   *     a window spanning an HF-event → vowel boundary is both peaky
+   *     (vowel harmonics) and HF-rich (the event), and letting it set the
+   *     vowel timer made the guard self-trigger on the last frames of a
+   *     hiss ending right before a vowel (hiss-before-vowel control:
+   *     +0.8 dB leak on unpatched main). Genuine vowel frames have
+   *     hfRatio 0.09-0.17, far below the fricative threshold, so this does
+   *     not change medial protection.
    *   - Temporal continuity: the evidence must persist across frames
    *     (attack ramp over 2 frames, release decay) — a 1-frame HF burst is
    *     a transient, not a fricative.
@@ -117,6 +147,27 @@
   const FRIC_HF_RATIO_HI = 0.55;
   const FRIC_VOWEL_PEAKINESS = 40;
   const FRIC_VOWEL_WINDOW_SEC = 0.30;
+  /** DSP-02 word-initial: how far ahead to look for a confirming vowel. */
+  const FRIC_FUTURE_VOWEL_WINDOW_SEC = 0.35;
+  /** DSP-02 word-initial: an HF event longer than this is a hiss, not a fricative. */
+  const FRIC_MAX_HF_RUN_SEC = 0.35;
+  /**
+   * DSP-02 word-initial: the HF-run counter (past + future) counts only
+   * STRONG HF events, hfRatio above this. Background white noise measures
+   * hfRatio 0.59-0.71 and weak fricatives (/f/ /v/ /th/ /dh/ /sh/ /zh/)
+   * 0.51-0.66, so a 0.35 threshold lets a 400 ms white-noise pause
+   * exhaust the run cap before the fricative it precedes — the
+   * post-pause fricative is then unprotected. At 0.75 only /s/ /z/
+   * (0.76-0.85) and hiss (0.97) consume the budget; weaker fricatives
+   * do not consume it, so they are protected whenever a vowel follows
+   * (their run is 0, under the cap). The trade-off is explicit: a long
+   * weak-fricative event (e.g. a sustained 600 ms /sh/) is not run-capped
+   * and would be protected — a sustained fricative is speech-like, and
+   * the cap's job is the steady-state hiss, which is /s/-shaped and
+   * counted. Calibrated on the fixture set (see
+   * tests/fricative-guard-word-initial.test.js).
+   */
+  const FRIC_HF_RUN_RATIO = 0.75;
   const FRICATIVE_GUARD_FLOOR = 0.8;
 
   function smoothStep(value, edge0, edge1) {
@@ -189,10 +240,16 @@
     const fricFrameSec = hop / sampleRate;
     let fricVowelTimer = 0;
     let fricConfidence = 0;
+    // DSP-02 word-initial: frame counts derived from seconds (hop varies
+    // with file length — adaptiveHopSize — so these are not constants).
+    const fricFutureFrames = Math.max(0, Math.ceil(FRIC_FUTURE_VOWEL_WINDOW_SEC / fricFrameSec));
+    const fricMaxHfRunFrames = Math.max(1, Math.ceil(FRIC_MAX_HF_RUN_SEC / fricFrameSec));
+    let fricHfRunFrames = 0;
     // DSP-02 diagnostics (last frame only; measurement/test use, not audio).
     const fricDiagnostics = {
       confidence: 0, hfRatio: 0, peakiness: 0, vowelTimer: 0,
-      meanNoiseRatioHf: 0,
+      meanNoiseRatioHf: 0, futureVowel: 0, hfRunFrames: 0, lookaheadFrames: 0,
+      futureHfRun: 0,
     };
     // Breath frames are quiet relative to the surrounding speech. frameEnergy
     // is in un-normalised STFT units (a −20 dBFS broadband signal measures ≈ 4
@@ -207,7 +264,16 @@
     // preRoll: a reflect-padded frame before sample 0. It is processed like any
     // other frame but must not seed the reverb tail, or the opening onset is
     // later attenuated as reverb of its own mirror.
-    function applyFrame(re, im, sourceMagnitude, offset, preRoll = false) {
+    // framesRemaining: frames in the current batch from this frame onward
+    // (MLWorker passes count - b). The guard reads at most that many
+    // future frames from sourceMagnitude for the word-initial lookahead;
+    // callers that omit it get the old causal behavior (lookahead 0).
+    // nextMags: magnitudes of the NEXT batch, or null. MLWorker passes the
+    // prefetched next batch so the lookahead can cross a batch boundary
+    // (nit 3); a fricative at the tail of a batch otherwise sees no vowel
+    // ahead of it even when one starts in the next batch. nextMags is read
+    // only past the end of the current batch, never for frames inside it.
+    function applyFrame(re, im, sourceMagnitude, offset, preRoll = false, framesRemaining = 0, nextMags = null) {
       if (!re || !im || !sourceMagnitude) return;
       const maxBins = Math.min(bins, re.length, im.length, sourceMagnitude.length - offset);
       if (maxBins <= 0) return;
@@ -242,11 +308,95 @@
         const nSp = Math.max(1, fricKSp1 - fricKSp0 + 1);
         const meanSp = fricESp / nSp;
         const peakiness = fricMaxSp / (meanSp + EPSILON);
-        const isVowelFrame = meanSp > 1e-6 && peakiness > FRIC_VOWEL_PEAKINESS;
+        const hfRatio = fricEHF / (fricEHF + fricESp + EPSILON);
+        // A frame is vowel context only if it is NOT itself HF-dominant
+        // (see the header comment): a window spanning an HF-event →
+        // vowel boundary is both peaky and HF-rich, and letting it set
+        // the timer self-triggered the guard on the last frames of a
+        // hiss ending right before a vowel.
+        const isVowelFrame = meanSp > 1e-6 && peakiness > FRIC_VOWEL_PEAKINESS
+          && hfRatio <= FRIC_HF_RATIO_LO;
         if (isVowelFrame) fricVowelTimer = FRIC_VOWEL_WINDOW_SEC;
         else fricVowelTimer = Math.max(0, fricVowelTimer - fricFrameSec);
-        const hfRatio = fricEHF / (fricEHF + fricESp + EPSILON);
-        const hasEvidence = hfRatio > FRIC_HF_RATIO_LO && fricVowelTimer > 0;
+        // Consecutive STRONG HF-dominant frames: how long the current
+        // HF event has been running. A fricative is short; a hiss is
+        // not. Only strong events (hfRatio > FRIC_HF_RUN_RATIO) consume
+        // the budget — background noise must not (see the constant).
+        if (hfRatio > FRIC_HF_RUN_RATIO) fricHfRunFrames++;
+        else fricHfRunFrames = 0;
+        // DSP-02 word-initial: look ahead inside the batch for a vowel
+        // following this frame. The batch's magnitudes are already in
+        // sourceMagnitude (MLWorker computed the whole batch's STFT
+        // before this frame's gain pass); the lookahead is bounded by
+        // the frames remaining in the batch and by the array itself, so
+        // it can never read a stale frame from a previous batch. When
+        // nextMags is supplied (the prefetched next batch), the lookahead
+        // reads past the end of this batch from it (nit 3), bounded by
+        // the frames remaining in this batch plus the next batch's length.
+        const remaining = Number.isFinite(framesRemaining) ? Math.floor(framesRemaining) : 0;
+        const maxByArray = Math.max(0, Math.floor((sourceMagnitude.length - offset) / bins) - 1);
+        const nextFrames = nextMags ? Math.max(0, Math.floor(nextMags.length / bins)) : 0;
+        const lookaheadFrames = Math.max(0, Math.min(
+          fricFutureFrames, remaining - 1 + nextFrames, maxByArray + nextFrames,
+        ));
+        let futureVowel = false;
+        // Consecutive STRONG HF-dominant frames AHEAD of this one: how
+        // much longer the current HF event runs. The run cap must bound
+        // the TOTAL event length (past + future), not just the past — a
+        // frame in the middle of a 600 ms hiss has a short run-so-far
+        // but the event is long, and it can see the vowel inside the
+        // lookahead window. Counting the future run stops the guard
+        // firing on the middle of a long hiss. The future run ends at
+        // the first frame that is not a strong HF event (a vowel, a
+        // gap, or silence). Same strong-event threshold as the past run,
+        // so background noise ahead does not inflate the total either.
+        let futureHfRun = 0;
+        let futureHfRunEnded = false;
+        // Nit 4 (perf): the scan only matters when this frame is an HF
+        // candidate with no past vowel to confirm it already, so it is
+        // gated on hfRatio > LO and fricVowelTimer <= 0. Skipping it is
+        // audio-neutral (hasEvidence is already true via the past vowel,
+        // or false via the ratio); only the diagnostics read 0 for the
+        // skipped frames.
+        const needsLookahead = hfRatio > FRIC_HF_RATIO_LO && fricVowelTimer <= 0;
+        for (let w = 1; needsLookahead && w <= lookaheadFrames; w++) {
+          // w < remaining: this batch; w >= remaining: the next batch.
+          const inBatch = w < remaining;
+          const srcArr = inBatch ? sourceMagnitude : nextMags;
+          const fOff = inBatch ? offset + w * bins : (w - remaining) * bins;
+          let fEHF = 0;
+          let fESp = 0;
+          let fMaxSp = 0;
+          for (let k = fricKHf0; k <= fricKHf1; k++) {
+            const s = srcArr[fOff + k];
+            fEHF += s * s;
+          }
+          for (let k = fricKSp0; k <= fricKSp1; k++) {
+            const s = srcArr[fOff + k];
+            const p = s * s;
+            fESp += p;
+            if (p > fMaxSp) fMaxSp = p;
+          }
+          const fMeanSp = fESp / nSp;
+          const fHfRatio = fEHF / (fEHF + fESp + EPSILON);
+          if (!futureHfRunEnded) {
+            if (fHfRatio > FRIC_HF_RUN_RATIO) futureHfRun++;
+            else futureHfRunEnded = true;
+          }
+          // A future frame is vowel context only if it is peaky AND not
+          // itself HF-dominant (same rule as isVowelFrame): a window
+          // spanning an HF-event → vowel boundary is both, and must not
+          // confirm the event it belongs to.
+          if (!futureVowel && fMeanSp > 1e-6
+            && fMaxSp / (fMeanSp + EPSILON) > FRIC_VOWEL_PEAKINESS
+            && fHfRatio <= FRIC_HF_RATIO_LO) {
+            futureVowel = true;
+          }
+        }
+        const pastVowel = fricVowelTimer > 0;
+        const futureVowelConfirmed = futureVowel
+          && fricHfRunFrames + futureHfRun <= fricMaxHfRunFrames;
+        const hasEvidence = hfRatio > FRIC_HF_RATIO_LO && (pastVowel || futureVowelConfirmed);
         const target = hasEvidence
           ? smoothStep(hfRatio, FRIC_HF_RATIO_LO, FRIC_HF_RATIO_HI)
           : 0;
@@ -263,6 +413,10 @@
         fricDiagnostics.hfRatio = hfRatio;
         fricDiagnostics.peakiness = peakiness;
         fricDiagnostics.vowelTimer = fricVowelTimer;
+        fricDiagnostics.futureVowel = futureVowel ? 1 : 0;
+        fricDiagnostics.hfRunFrames = fricHfRunFrames;
+        fricDiagnostics.lookaheadFrames = lookaheadFrames;
+        fricDiagnostics.futureHfRun = futureHfRun;
       }
       frameEnergy = Math.sqrt(frameEnergy / Math.max(1, maxBins));
       if (!preRoll) speechLevel = Math.max(frameEnergy, speechLevel * speechLevelDecay);
