@@ -125,6 +125,7 @@ const ui = {
   browseBtn: $('browseBtn'),
   modelSelect: $('modelSelect'),
   processBtn: $('processBtn'),
+  processAvailabilityHint: $('processAvailabilityHint'),
   cancelProcessBtn: $('cancelProcessBtn'),
   landingJobStatus: $('landingJobStatus'),
   playBtn: $('playBtn'),
@@ -309,6 +310,23 @@ function getAnalysisInsights() {
   return analysisInsights;
 }
 
+/** Fix 11 — the Process button's disabled reason, in visible text next to
+ * the button, updated whenever its disabled state changes. The messages
+ * mirror refreshPreflight's disabled expression, most specific first. */
+function updateProcessAvailabilityHint(state) {
+  const el = ui.processAvailabilityHint;
+  if (!el) return;
+  let text;
+  if (state.processingInFlight) text = 'Processing your audio — please wait.';
+  else if (state.ingestInFlight) text = 'Decoding your recording — please wait.';
+  else if (state.stemsInstalling) text = 'Installing stems — please wait.';
+  else if (state.downloadInFlight) text = 'Preparing your download — please wait.';
+  else if (!state.available && state.workerPresent) text = 'The selected model is not available on this device — try another model.';
+  else if (!state.ingested) text = 'Import a supported recording to enable processing.';
+  else text = 'Ready — process your recording.';
+  el.textContent = text;
+}
+
 async function refreshPreflight() {
   const seq = ++preflightSeq;
   const device = await inspectQuickCleanDevice();
@@ -316,6 +334,7 @@ async function refreshPreflight() {
   const available = quickClean.preflight(device, ingested);
   ui.modelSelect.disabled = !['wasm', 'webgpu'].includes(quickClean.backend) || processingInFlight || ingestInFlight;
   ui.processBtn.disabled = (!available && worker !== null) || !ingested || ingestInFlight || processingInFlight || stemsInstalling || downloadInFlight;
+  updateProcessAvailabilityHint({ available, workerPresent: worker !== null, ingested, ingestInFlight, processingInFlight, stemsInstalling, downloadInFlight });
 }
 
 function clearProcessWatch() { clearInterval(processWatch); processWatch = null; }

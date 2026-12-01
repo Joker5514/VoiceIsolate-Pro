@@ -175,7 +175,10 @@ describe('lock persistence (app.js contract)', () => {
   test('reset supports unlocked-only path', () => {
     expect(appSrc).toMatch(/_resetSliders\s*\(/);
     expect(appSrc).toMatch(/unlockedOnly/);
-    expect(appSrc).toContain('resetUnlockedBtn');
+    // Fix 8 — the unlocked-only action lives in the reset chooser, not in
+    // a separate Reset Unlocked Only button (removed).
+    expect(appSrc).toContain('resetUnlockedChoiceBtn');
+    expect(appSrc).not.toContain('resetUnlockedBtn');
   });
 
   test('lock persistence round-trip logic (simulated reload)', () => {

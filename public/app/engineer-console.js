@@ -902,7 +902,7 @@
         ${findings.length ? `<ul style="margin:6px 0 0;padding-left:1.1rem">${findings.map((f) => `<li>${escape(typeof f === 'string' ? f : f.label || f.text || JSON.stringify(f))}</li>`).join('')}</ul>` : ''}`;
     } else {
       aEl.innerHTML = `Voice ${escape(voice)} · Noise ${escape(noise)} · SNR ${escape(snr)} · Peak ${escape(peak)}
-        <div style="margin-top:6px;opacity:0.8">Analysis auto-runs after Process (or use Analyze Full Audio).</div>`;
+        <div style="margin-top:6px;opacity:0.8">Analysis auto-runs after Process (or use Analyze).</div>`;
     }
 
     // Diarization matrix: speakers auto-detected during Process, else USM labels

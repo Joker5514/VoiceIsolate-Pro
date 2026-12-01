@@ -27,6 +27,12 @@
   --brass: #c9a46a;
   --brass-dark: #8a6a3a;
 
+  /* ── Overlay stack (S3) ───────────────────────────────────────
+     The debug panel must stay above the processing overlay with room
+     to spare (it was a 1-point margin: 100000 vs 99999). */
+  --z-processing-overlay: 99999;
+  --z-debug-panel: 100100;
+
   /* ── Precision Studio semantic surfaces ───────────────────── */
   --surface-root:  #070708;
   --surface-panel: #141114;

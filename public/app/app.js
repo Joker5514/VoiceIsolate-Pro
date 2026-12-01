@@ -1066,6 +1066,8 @@ class VoiceIsolatePro {
     this._userTouchedSliders = new Set();
     /** Sliders locked — never overwritten by preset or auto-calibrate. */
     this._sliderLocks = new Set();
+    /** Element that opened the reset chooser; focus returns here on close. */
+    this._resetChooserPreviousFocus = null;
     this._programmaticSliderUpdate = false;
     this._loadSliderLocks();
 
@@ -1297,7 +1299,6 @@ class VoiceIsolatePro {
       auditLogBtn:g('auditLogBtn'),
       presetSel:g('presetSel'),
       resetSlidersBtn:g('resetSlidersBtn'),
-      resetUnlockedBtn:g('resetUnlockedBtn'),
       sliderSearch:g('sliderSearch'),
       sliderSearchClear:g('sliderSearchClear'),
       sliderFilterAll:g('sliderFilterAll'),
@@ -2851,24 +2852,23 @@ class VoiceIsolatePro {
     qsa('.btn-preset').forEach(b => {
       b.addEventListener('click', () => this.applyPreset(b.dataset.preset, { source: 'user' }));
     });
+    // E3 — mark disabled presets in the UI (see _markDisabledPresets).
+    this._markDisabledPresets();
 
-    // Reset sliders — locked rows preserved unless user chooses "reset unlocked only"
-    // then "reset all" (explicit second path via confirm).
-    bind('resetSlidersBtn', d.resetSlidersBtn, 'click', () => {
-      const unlockedOnly = confirm(
-        'Reset unlocked controls to defaults?\n\nOK = Reset unlocked only (locked sliders stay)\nCancel = ask about full reset',
-      );
-      if (unlockedOnly) {
-        this._resetSliders({ unlockedOnly: true });
-        return;
-      }
-      const resetAll = confirm('Reset ALL controls including locked sliders?');
-      if (!resetAll) return;
-      this._resetSliders({ unlockedOnly: false });
-    });
-    bind('resetUnlockedBtn', d.resetUnlockedBtn || $('resetUnlockedBtn'), 'click', () => {
+    // E6 — Reset sliders opens one in-app chooser (unlocked-only vs all,
+    // locked sliders listed) instead of two sequential native confirm()s.
+    // Fix 8 — there is one Reset Controls entry point; the separate
+    // "Reset Unlocked Only" button was removed.
+    bind('resetSlidersBtn', d.resetSlidersBtn, 'click', () => this._openResetChooser());
+    bind('resetUnlockedChoiceBtn', $('resetUnlockedChoiceBtn'), 'click', () => {
+      this._closeResetChooser();
       this._resetSliders({ unlockedOnly: true });
     });
+    bind('resetAllChoiceBtn', $('resetAllChoiceBtn'), 'click', () => {
+      this._closeResetChooser();
+      this._resetSliders({ unlockedOnly: false });
+    });
+    bind('closeResetChooser', $('closeResetChooser'), 'click', () => this._closeResetChooser());
 
     // [WHISPER UPDATE] WhisperHunter AI auto-processing
     bind('btnWhisperHunter', document.getElementById('btn-whisper-hunter'), 'click', async () => {
@@ -3305,6 +3305,84 @@ class VoiceIsolatePro {
     return true;
   }
 
+  /**
+   * E6 — reset chooser. One in-app dialog instead of two sequential native
+   * confirm()s; lists the locked sliders so the choice is informed.
+   * Mirrors the custom-preset modal's open/close pattern.
+   */
+  _openResetChooser() {
+    const modal = $('resetChooserModal');
+    if (!modal) return;
+
+    // Fix 7 — remember who opened the chooser so focus returns to the
+    // actual opener, not always resetSlidersBtn.
+    this._resetChooserPreviousFocus = document.activeElement;
+
+    const lockedIds = [...(this._sliderLocks || [])];
+    const labelById = new Map((SLIDER_REGISTRY || []).map((s) => [s.id, s.label || s.id]));
+    const lockedEl = $('resetChooserLocked');
+    if (lockedEl) {
+      lockedEl.textContent = lockedIds.length === 0
+        ? 'No sliders locked.'
+        : `Locked sliders (${lockedIds.length}): ${lockedIds.map((id) => labelById.get(id) || id).join(', ')}`;
+    }
+    modal.style.display = 'flex';
+    modal.setAttribute('aria-hidden', 'false');
+
+    // Fix 7 — focus trap: Tab/Shift+Tab wrap inside the dialog (the
+    // modal claims aria-modal="true", so focus must not escape it).
+    const focusable = () => [
+      ...modal.querySelectorAll(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ].filter((el) => el.offsetParent !== null);
+
+    if (!this._resetChooserKeydown) {
+      this._resetChooserKeydown = (e) => {
+        const items = focusable();
+        if (!items.length) return;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          this._closeResetChooser();
+          return;
+        }
+        if (e.key !== 'Tab') return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      };
+    }
+    document.addEventListener('keydown', this._resetChooserKeydown);
+    const first = $('resetUnlockedChoiceBtn');
+    if (first) first.focus();
+  }
+
+  _closeResetChooser() {
+    const modal = $('resetChooserModal');
+    if (modal) {
+      modal.style.display = 'none';
+      modal.setAttribute('aria-hidden', 'true');
+    }
+    if (this._resetChooserKeydown) {
+      document.removeEventListener('keydown', this._resetChooserKeydown);
+    }
+    // Fix 7 — focus returns to the element that opened the chooser.
+    const previous = this._resetChooserPreviousFocus;
+    if (previous && typeof previous.focus === 'function') {
+      previous.focus();
+    } else {
+      const trigger = $('resetSlidersBtn');
+      if (trigger) trigger.focus();
+    }
+    this._resetChooserPreviousFocus = null;
+  }
+
   _resetSliders({ unlockedOnly = true } = {}) {
     this._userPresetName = null; // back to defaults: calibration may recommend again
     const rows = (typeof document !== 'undefined' && document.querySelectorAll)
@@ -3478,6 +3556,54 @@ class VoiceIsolatePro {
   }
 
   // ── Preset application ────────────────────────────────────────────────────
+  /**
+   * E3 — disabled presets (Room Echo Reduction, Aggressive Isolate) used to
+   * look identical to enabled ones; the only signal was a warn toast after
+   * the click. Mark them disabled in the UI from the canonical PRESETS
+   * data, with the reason as the title. The acknowledged path in
+   * applyPreset is unaffected (it has no UI trigger today).
+   */
+  _markDisabledPresets() {
+    const sel = this.dom?.presetSel;
+    const disabled = [];
+    Object.entries(PRESETS).forEach(([name, preset]) => {
+      if (!preset?.disabled) return;
+      const reason = preset.disabledReason || 'Disabled pending re-qualification.';
+      disabled.push({ name, reason });
+      const btn = document.querySelector(`.btn-preset[data-preset="${name}"]`);
+      if (btn) {
+        btn.disabled = true;
+        btn.classList.add('is-disabled');
+        btn.title = reason;
+        // Fix 3 — the reason must be discoverable without hover or touch
+        // tooltips (disabled controls take no keyboard focus, titles do
+        // not work on touch): it goes in the accessible name and in
+        // visible text beside the group.
+        btn.setAttribute('aria-label', `${btn.textContent.trim()}. Disabled. ${reason}`);
+      }
+      if (sel) {
+        const opt = [...(sel.options || [])].find((o) => (o.value || o.textContent) === name);
+        if (opt) opt.disabled = true;
+      }
+    });
+    // Fix 3 — visible explanatory text beside the disabled preset group,
+    // built from the canonical PRESETS data so it cannot drift from the
+    // buttons. Removed again if no preset is disabled.
+    const grid = document.querySelector('.presets-grid');
+    let note = document.getElementById('disabledPresetsNote');
+    if (disabled.length === 0) {
+      if (note) note.remove();
+      return;
+    }
+    if (!note) {
+      note = document.createElement('p');
+      note.id = 'disabledPresetsNote';
+      note.className = 'hint';
+      if (grid && grid.parentNode) grid.parentNode.insertBefore(note, grid.nextSibling);
+    }
+    note.textContent = `Disabled pending re-qualification: ${disabled.map((d) => `${d.name} — ${d.reason}`).join('; ')}`;
+  }
+
   applyPreset(name, options = {}) {
     const { preserveWhisperMode = false, source = 'default', acknowledged = false } = options;
     const resolved = resolvePresetNameLocal(name);
@@ -8894,6 +9020,9 @@ class VoiceIsolatePro {
       this.showNotification('Save Processed first to generate a .viprovenance.json integrity record.', 'info');
       return;
     }
+    // Fix 5 — the forensic-log download keeps its array contract. The
+    // audit score is exported separately through the debug report
+    // (debug-menu.js Export); the provenance sidecar path above is untouched.
     const content = JSON.stringify(this.forensicLog, null, 2);
     const blob = new Blob([content], { type: 'application/json' });
     const a = document.createElement('a');
