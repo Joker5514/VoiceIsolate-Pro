@@ -208,6 +208,51 @@ describe('every preset button applies', () => {
   );
 });
 
+describe('liveMixOnly apply must not clear process-time params (Z.ai F5)', () => {
+  // Post-Process calibration calls _applyPresetValues with liveMixOnly: true
+  // (both the tier-switch branch and the recommendation branch). Before this
+  // fix it cleared worker-only params unconditionally first, then the
+  // liveMixOnly filter skipped every non-bridge key — so maskStrength was
+  // deleted and never restored, and the next Reprocess silently ran at the
+  // schema default 1 instead of Voice Clarity's 0.15. Only Voice Clarity
+  // sets maskStrength, so the incoming preset (Podcast Clean here) is the
+  // production case: calibration recommends a preset that does not set it.
+  test('liveMixOnly apply keeps the active preset maskStrength and still moves Live-Mix values', () => {
+    const { app, win } = buildHarness();
+    app.applyPreset('Voice Clarity', { source: 'user' });
+    expect(win.VIP_PARAMS.maskStrength).toBe(0.15);
+    expect(app.params.maskStrength).toBe(0.15);
+    app._applyPresetValues('Podcast Clean', { liveMixOnly: true });
+    // Process-time worker-only value survives a Live-Mix-only apply.
+    expect(win.VIP_PARAMS.maskStrength).toBe(0.15);
+    expect(app.params.maskStrength).toBe(0.15);
+    // The Live-Mix apply itself still happened: bridge values moved to
+    // Podcast Clean's (gateThresh -58 -> -52).
+    expect(win.VIP_PARAMS.gateThresh).toBe(-52);
+    expect(app.params.gateThresh).toBe(-52);
+  });
+
+  test('liveMixOnly apply keeps maskStrength for the tier-switch preset too', () => {
+    const { app, win } = buildHarness();
+    app.applyPreset('Voice Clarity', { source: 'user' });
+    app._applyPresetValues('Podcast Clean', { respectUserTouched: true, liveMixOnly: true });
+    expect(win.VIP_PARAMS.maskStrength).toBe(0.15);
+    expect(app.params.maskStrength).toBe(0.15);
+  });
+
+  // Guard against over-fixing: a real preset switch still clears a
+  // worker-only value the new preset does not set. applyPreset is not
+  // liveMixOnly, so the clear there is correct and untouched.
+  test('full applyPreset still clears maskStrength when the new preset does not set it', () => {
+    const { app, win } = buildHarness();
+    app.applyPreset('Voice Clarity', { source: 'user' });
+    expect(win.VIP_PARAMS.maskStrength).toBe(0.15);
+    app.applyPreset('Podcast Clean', { source: 'user' });
+    expect(win.VIP_PARAMS.maskStrength).toBeUndefined();
+    expect(app.params.maskStrength).toBeUndefined();
+  });
+});
+
 describe('programmatic applies clear the user pick (t26u follow-up)', () => {
   // Tier switch (workflow-tier.js applyTierPreset) and WhisperHunter
   // (app.js _runInternal) call applyPreset(name) with no source. The UI then

@@ -3666,7 +3666,16 @@ class VoiceIsolatePro {
     if (PRESETS[presetName]?.disabled) return;
     const preset = PRESETS[presetName];
     if (!preset) return;
-    this._clearWorkerOnlyParamsNotInPreset(preset);
+    // Z.ai F5 (LOCAL 2026-12-01): never clear worker-only params on a
+    // Live-Mix-only apply. That path moves bridge RT slider values only;
+    // the filter below skips every non-bridge key, so an unconditional
+    // clear deleted maskStrength and never restored it — the next
+    // Reprocess then ran at the schema default 1 instead of Voice
+    // Clarity's 0.15. Worker-only params are process-time settings and
+    // must keep describing the settings that produced the audio.
+    // applyPreset (full switch) still clears: it applies the whole preset
+    // afterward, so the clear there is correct.
+    if (!liveMixOnly) this._clearWorkerOnlyParamsNotInPreset(preset);
     Object.entries(preset).forEach(([key, rawValue]) => {
       if (preserveWhisperMode && key === 'whisperMode') return;
       if (liveMixOnly && !BRIDGE_RT_SLIDER_IDS.has(key)) return;
