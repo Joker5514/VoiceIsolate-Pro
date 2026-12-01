@@ -1626,7 +1626,10 @@ async function runFusedSpectralMaskChain(
       }
       if (hfPostFilter) hfPostFilter.applyFrame(re, im, cur.batchMags, off, prevMask);
       if (engineerProcessor) {
-        engineerProcessor.applyFrame(re, im, cur.batchMags, off, (f0 + b) * hop < pad);
+        // DSP-02 word-initial: frames remaining in this batch (including
+        // this one) bound the guard's in-batch lookahead for a following
+        // vowel; the processor never reads past the valid batch region.
+        engineerProcessor.applyFrame(re, im, cur.batchMags, off, (f0 + b) * hop < pad, count - b);
       }
       if (reroute) {
         rerouteConfidentResidual(re, im, cur.batchRe, cur.batchIm, off, rerouteK0, bins, WHISPER_REROUTE_P);

@@ -14,6 +14,13 @@
  *
  * Usage: node scripts/quality/fricative-guard-calibrate2.cjs
  * (runs in-repo; prints a per-fixture table, no files written)
+ *
+ * NOTE (DSP-02, 2026-11-30): the guard's word-initial path uses an in-batch
+ * lookahead, so this driver passes the WHOLE signal's frame magnitudes in
+ * one batch array with framesRemaining (the same harness shape as
+ * tests/fricative-guard-word-initial.test.js). A single-frame call would
+ * report confidence 0 for word-initial / post-pause / recording-start
+ * fricatives even though the guard fires on them in the worker.
  */
 'use strict';
 
@@ -75,16 +82,24 @@ function main() {
     });
     if (!proc) { console.log(`${fx.id} processor null`); continue; }
     const nFrames = Math.floor((fx.mix.length - N) / HOP) + 1;
+    // Build the whole signal's frame magnitudes in one flat batch array
+    // (worker shape), then step frames with framesRemaining so the
+    // lookahead path is live.
+    const allMags = new Float32Array(nFrames * (N / 2 + 1));
+    for (let f = 0; f < nFrames; f++) {
+      allMags.set(frameMags(fx.mix, f * HOP), f * (N / 2 + 1));
+    }
     const buckets = { fric: [], vowel: [], other: [] };
     for (let f = 0; f < nFrames; f++) {
       const start = f * HOP;
-      const mags = frameMags(fx.mix, start);
+      const off = f * (N / 2 + 1);
+      const mags = allMags.subarray(off, off + N / 2 + 1);
       // applyFrame needs re/im arrays sized N; magnitudes suffice for the
       // guard diagnostics (it reads sourceMagnitude + frameMag from re/im).
       const re = new Float32Array(N);
       const im = new Float32Array(N);
       for (let k = 0; k <= N / 2; k++) { re[k] = mags[k]; }
-      proc.applyFrame(re, im, mags, 0, false);
+      proc.applyFrame(re, im, allMags, off, false, nFrames - f);
       const d = proc.getGuardDiagnostics();
       const center = start + N / 2;
       let bucket = 'other';

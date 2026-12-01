@@ -191,11 +191,100 @@ function buildSpeechFixture(phoneme, level, f0, seed) {
     level,
     f0,
     kind: 'speech',
+    position: 'vcv',
     clean,
     mix,
     fricMask,
     speechMask,
     fricSamples: [Math.round(0.70 * SR), Math.round(0.88 * SR)],
+  };
+}
+
+/**
+ * Build one single-token position fixture: the fricative is word-initial
+ * (after leading silence, vowel follows), post-pause (vowel, 400 ms
+ * silence, fricative, vowel), or recording-start (fricative at sample 0,
+ * vowel follows). The preceding vowel is >300 ms back or absent, so the
+ * existing guard's past-vowel context cannot fire — only a following
+ * vowel can confirm these. One token per fixture keeps the annotated
+ * fricative mask exactly the token under test.
+ * Timelines (2.4 s):
+ *   word-initial:    silence 0-0.10, fric 0.10-0.28, vowel 0.28-1.50
+ *   post-pause:      vowel 0.10-0.70, silence 0.70-1.10, fric 1.10-1.28, vowel 1.28-1.90
+ *   recording-start: fric 0.00-0.18, vowel 0.18-0.80
+ */
+function buildPositionFixture(phoneme, level, f0, position, seed) {
+  const p = PHONEMES[phoneme];
+  const n = Math.round(DUR * SR);
+  const clean = new Float32Array(n);
+  const fricMask = new Uint8Array(n);
+  const speechMask = new Uint8Array(n);
+  const vowelDb = level === 'loud' ? -12 : -32;
+  const vowelTarget = Math.pow(10, vowelDb / 20);
+  let fricFrom;
+  let fricTo;
+  let segments;
+  if (position === 'word-initial') {
+    fricFrom = 0.10;
+    fricTo = 0.28;
+    segments = [
+      { from: 0.10, to: 0.28, kind: 'fric' },
+      { from: 0.28, to: 1.50, kind: 'vowel', formants: VOWEL_A },
+    ];
+  } else if (position === 'post-pause') {
+    fricFrom = 1.10;
+    fricTo = 1.28;
+    segments = [
+      { from: 0.10, to: 0.70, kind: 'vowel', formants: VOWEL_A },
+      { from: 1.10, to: 1.28, kind: 'fric' },
+      { from: 1.28, to: 1.90, kind: 'vowel', formants: VOWEL_I },
+    ];
+  } else if (position === 'recording-start') {
+    fricFrom = 0.00;
+    fricTo = 0.18;
+    segments = [
+      { from: 0.00, to: 0.18, kind: 'fric' },
+      { from: 0.18, to: 0.80, kind: 'vowel', formants: VOWEL_A },
+    ];
+  } else {
+    throw new Error(`unknown position ${position}`);
+  }
+  for (const seg of segments) {
+    const from = Math.round(seg.from * SR);
+    const to = Math.round(seg.to * SR);
+    if (seg.kind === 'vowel') {
+      const { signal } = vowelSegment(to - from, f0, seg.formants, seed + from);
+      const r = rmsOver(signal, 0, signal.length);
+      const g = r > 0 ? vowelTarget / r : 0;
+      for (let i = from; i < to; i++) {
+        clean[i] += signal[i - from] * g;
+        speechMask[i] = 1;
+      }
+    } else {
+      const shaped = fricativeSegment(to - from, phoneme, f0, seed + from);
+      const r = rmsOver(shaped, 0, shaped.length);
+      const g = r > 0 ? (vowelTarget * p.gain) / r : 0;
+      for (let i = from; i < to; i++) {
+        clean[i] += shaped[i - from] * g;
+        fricMask[i] = 1;
+        speechMask[i] = 1;
+      }
+    }
+  }
+  const { mix } = S.mixAtSnr(clean, S.whiteNoise(n, seed + 999), 5, speechMask);
+  return {
+    id: `${phoneme}-${level}-f${f0}-${position}`,
+    phoneme,
+    phonemeLabel: p.label,
+    level,
+    f0,
+    kind: 'speech',
+    position,
+    clean,
+    mix,
+    fricMask,
+    speechMask,
+    fricSamples: [Math.round(fricFrom * SR), Math.round(fricTo * SR)],
   };
 }
 
@@ -261,12 +350,59 @@ function buildControlFixture(kind, seed) {
     level: 'control',
     f0: 0,
     kind: 'control',
+    position: 'control',
     clean,
     mix: clean.slice(),
     fricMask: mask,
     speechMask: mask,
     controlBand: band,
     fricSamples: [from, to],
+  };
+}
+
+/** False-positive control for the future-vowel path: an /s/-shaped hiss
+ * (0.60 s, same bandpass as hiss-s) immediately before a vowel. A guard
+ * that confirms fricatives from a following vowel must NOT protect this:
+ * the HF event has been running ~600 ms — far longer than any fricative —
+ * so the HF-run cap must block it even though a vowel follows. */
+function buildHissBeforeVowelControl(seed) {
+  const n = Math.round(DUR * SR);
+  const rand = S.prng(seed);
+  const noise = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let u = 0;
+    while (u === 0) u = rand();
+    noise[i] = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand());
+  }
+  const hiss = applyBiquad(noise, bandpass(6500, 3500));
+  const clean = new Float32Array(n);
+  const hissFrom = Math.round(0.50 * SR);
+  const hissTo = Math.round(1.10 * SR);
+  for (let i = hissFrom; i < hissTo; i++) clean[i] += hiss[i];
+  S.normalizeRms(clean, -20);
+  // Vowel after the hiss (loud, f0 150) — the following-vowel bait.
+  const { signal } = vowelSegment(Math.round(0.60 * SR), 150, VOWEL_A, seed + 7);
+  const vowelTarget = Math.pow(10, -12 / 20);
+  const r = rmsOver(signal, 0, signal.length);
+  const g = r > 0 ? vowelTarget / r : 0;
+  const vowelFrom = Math.round(1.10 * SR);
+  for (let i = 0; i < signal.length; i++) clean[vowelFrom + i] += signal[i] * g;
+  const mask = new Uint8Array(n);
+  for (let i = hissFrom; i < hissTo; i++) mask[i] = 1;
+  return {
+    id: 'control-hiss-before-vowel',
+    phoneme: 'hiss-before-vowel',
+    phonemeLabel: 'hiss-before-vowel',
+    level: 'control',
+    f0: 0,
+    kind: 'control',
+    position: 'control',
+    clean,
+    mix: clean.slice(),
+    fricMask: mask,
+    speechMask: mask,
+    controlBand: [3500, 9000],
+    fricSamples: [hissFrom, hissTo],
   };
 }
 
@@ -286,10 +422,22 @@ function buildFricativeFixtures() {
       seed += 17;
     }
   }
+  // Word-initial / post-pause / recording-start: one token per fixture,
+  // all 8 phonemes x both levels, f0 150. The preceding vowel is >300 ms
+  // back or absent, so only a following vowel can confirm these.
+  for (const position of ['word-initial', 'post-pause', 'recording-start']) {
+    for (const phoneme of Object.keys(PHONEMES)) {
+      for (const level of ['quiet', 'loud']) {
+        fixtures.push(buildPositionFixture(phoneme, level, 150, position, seed));
+        seed += 17;
+      }
+    }
+  }
   for (const kind of ['hiss-s', 'hiss-flat', 'hf-stationary', 'white-burst']) {
     fixtures.push(buildControlFixture(kind, seed));
     seed += 17;
   }
+  fixtures.push(buildHissBeforeVowelControl(seed));
   return fixtures;
 }
 
