@@ -190,7 +190,7 @@ export function installAnalysisWorkspace(app) {
     if (els.usmTableBody) {
       if (!labels.length) {
         els.usmTableBody.innerHTML =
-          '<tr class="usm-empty-row"><td colspan="2">Sources appear after Analyze Full Audio (computed automatically).</td></tr>';
+          '<tr class="usm-empty-row"><td colspan="2">Sources appear after Analyze (computed automatically).</td></tr>';
       } else {
         els.usmTableBody.innerHTML = labels.map((s) => `
           <tr data-usm-id="${escapeHtml(s.id)}">
@@ -356,7 +356,7 @@ export function installAnalysisWorkspace(app) {
 
   function applyUsmMixToProcessed() {
     if (!usmNode.sources.length) {
-      showUsmError('Run Analyze Full Audio first (USM computes automatically).');
+      showUsmError('Run Analyze first (USM computes automatically).');
       return;
     }
     const ctx = app.ctx || app.audioCtx;
@@ -554,7 +554,7 @@ export function installAnalysisWorkspace(app) {
     if (els.presetCard) {
       els.presetCard.innerHTML = `
         <div class="rec-preset-name">No recommendation yet</div>
-        <div class="rec-preset-meta">Run Analyze Full Audio</div>`;
+        <div class="rec-preset-meta">Run Analyze</div>`;
     }
     if (els.findings) els.findings.innerHTML = '<li>Load a file, then analyze.</li>';
     if (els.reasons) els.reasons.innerHTML = '<li>—</li>';
@@ -837,7 +837,7 @@ export function installAnalysisWorkspace(app) {
   function applyRecommendations() {
     const analysis = lastAnalysis || app._lastFullAnalysis;
     if (!analysis?.recommendation && !analysis?.jointPlan) {
-      showError('Run Analyze Full Audio first.');
+      showError('Run Analyze first.');
       return;
     }
     const rec = analysis.recommendation || {};

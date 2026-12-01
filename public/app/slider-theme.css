@@ -1144,7 +1144,7 @@ body.is-slider-dragging * {
 }
 .control-search-clear {
   flex: 0 0 auto;
-  min-height: 36px;
+  min-height: 40px;
 }
 .slider-filter-modes {
   display: flex;
@@ -1152,7 +1152,7 @@ body.is-slider-dragging * {
   gap: 6px;
 }
 .slider-filter-chip {
-  min-height: 32px;
+  min-height: 40px;
   min-width: 72px;
 }
 .slider-filter-chip.is-active,

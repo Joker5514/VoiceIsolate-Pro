@@ -244,6 +244,9 @@
     <a class="vip-engineer-nav__item" href="#vizCard" data-nav="compare"><span class="vip-nav__dot" aria-hidden="true"></span>Compare</a>
     <a class="vip-engineer-nav__item" href="#section-processing" data-nav="export"><span class="vip-nav__dot" aria-hidden="true"></span>Export</a>
     <a class="vip-engineer-nav__item" href="#settings" data-nav="settings"><span class="vip-nav__dot" aria-hidden="true"></span>Settings</a>
+    <!-- E4 — Audit used to be reachable only via the backtick key or the DBG
+         toggle. It opens the debug panel (wired in debug-menu.js). -->
+    <a class="vip-engineer-nav__item" href="#vip-debug-panel" data-nav="audit" title="Open the debug panel and run the audit"><span class="vip-nav__dot" aria-hidden="true"></span>Audit</a>
     <span class="vip-engineer-nav__spacer" style="flex:1"></span>
     <span class="vip-ondevice" id="engineerOnDeviceBadge"><span class="vip-ondevice__dot"></span>On-device · Private · Zero Cloud</span>
   </nav>
@@ -571,18 +574,19 @@
           <div><dt>Peak</dt><dd>Sample peak in dB. Close to 0 dB means clip risk. Lower the output trim or Limiter Threshold, then Compare.</dd></div>
           <div><dt>Level</dt><dd>Mean-square level with a −0.691 offset. K-weighting is omitted, so it is not an ITU loudness reading. It stays blank until Process publishes it.</dd></div>
           <div><dt>Voices</dt><dd>Speaker count from diarization when segments exist. Otherwise 1 when speech energy is present, or 0. Enroll a voice under Focus on one voice if you need one speaker.</dd></div>
-          <div><dt>Audit log</dt><dd>SHA-256 of each processing stage, written locally. Audit Log enables after Process and downloads that history.</dd></div>
+          <div><dt>Audit log</dt><dd id="auditLogDesc">SHA-256 of each processing stage, written locally. Audit Log enables after Process and downloads that history.</dd></div>
         </dl>
         <p class="vip-metric-action" id="vipMetricAction">Import a file. Duration, sample rate, and channels come from the decode. Voice, noise, SNR, peak, and level come from Process.</p>
         <div id="capabilityPanel" class="capability-panel" aria-live="polite"></div>
         <div class="analysis-actions">
-          <button id="btnAnalyzeFull" class="btn btn-primary" type="button">Analyze Full Audio</button>
-          <button id="btnApplyRecommendations" class="btn btn-outline" type="button">Apply Recommendations</button>
-          <button id="btnAnalyzeProcessAuto" class="btn btn-reprocess" type="button">Analyze + Process</button>
-          <button id="btnAnalyzeWhisperCollab" class="btn btn-primary btn-collab" type="button" title="Run analysis, build protect/suppress map, then WhisperHunter isolation">Analyze + WhisperHunter</button>
+          <button id="btnAnalyzeFull" class="btn btn-primary" type="button">Analyze</button>
+          <button id="btnApplyRecommendations" class="btn btn-outline" type="button">Apply Recommendation</button>
+          <button id="btnAnalyzeProcessAuto" class="btn btn-reprocess" type="button">Analyze &amp; Process</button>
+          <button id="btnAnalyzeWhisperCollab" class="btn btn-outline btn-collab" type="button">Analyze &amp; Isolate</button>
           <button id="btnCancelAnalysis" class="btn btn-danger" type="button" hidden>Cancel</button>
           <button id="btnExportAnalysisWav" class="btn btn-save-proc" type="button">Export WAV</button>
         </div>
+        <p class="analysis-action-hint">Analyze: findings and recommended settings only. Analyze &amp; Process: automatically processes using the recommendation. Analyze &amp; Isolate: uses the WhisperHunter collaboration workflow.</p>
         <div id="analysisCollabStatus" class="analysis-collab" hidden role="status" aria-live="polite"></div>
         <div id="analysisProgress" class="analysis-progress" hidden>
           <div class="analysis-progress-bar"><div id="analysisProgressFill" class="analysis-progress-fill"></div></div>
@@ -593,7 +597,7 @@
           <div class="analysis-col">
             <div id="analysisPresetCard" class="rec-preset-card">
               <div class="rec-preset-name">No recommendation yet</div>
-              <div class="rec-preset-meta">Run Analyze Full Audio</div>
+              <div class="rec-preset-meta">Run Analyze</div>
             </div>
             <h4 class="analysis-sub">Findings</h4>
             <ul id="analysisFindings" class="analysis-list"><li>Load a file, then analyze.</li></ul>
@@ -647,7 +651,7 @@
                     </tr>
                   </thead>
                   <tbody id="usmTableBody">
-                    <tr class="usm-empty-row"><td colspan="2">Sources appear after Analyze Full Audio (computed automatically).</td></tr>
+                    <tr class="usm-empty-row"><td colspan="2">Sources appear after Analyze (computed automatically).</td></tr>
                   </tbody>
                 </table>
               </div>
@@ -694,7 +698,7 @@
           <summary class="vip-section-summary whisper-hunter-label">2 · WhisperHunter AI</summary>
           <div class="vip-section-body">
           <button id="btn-whisper-hunter" type="button" title="Uses the analyzer joint map when available (protect voice/whisper, suppress music/horns/noise)">WhisperHunter AI</button>
-          <p class="whisper-hunter-hint">Best after Analyze Full Audio — collaborates with the workspace above to remove unwanted sound and lift voices/whispers. Uses USM stems when available.</p>
+          <p class="whisper-hunter-hint">Best after Analyze — collaborates with the workspace above to remove unwanted sound and lift voices/whispers. Uses USM stems when available.</p>
           </div>
         </details>
         <div class="control-search-row" role="search" aria-label="Find DSP controls">
@@ -709,8 +713,7 @@
             <button type="button" id="sliderFilterLocked" class="btn btn-outline slider-filter-chip" aria-pressed="false">Locked</button>
           </div>
           <div class="control-reset-row">
-            <button id="resetSlidersBtn" class="btn btn-outline" type="button" title="Reset controls (prompts for unlocked-only vs all)">Reset Controls</button>
-            <button id="resetUnlockedBtn" class="btn btn-outline" type="button" title="Reset only unlocked sliders">Reset Unlocked Only</button>
+            <button id="resetSlidersBtn" class="btn btn-outline" type="button" title="Reset controls — choose unlocked-only or all">Reset Controls</button>
           </div>
           <p id="sliderFilterStatus" class="slider-filter-status" aria-live="polite"></p>
         </div>
@@ -744,7 +747,7 @@
           <button id="processBtn" class="btn btn-primary" type="button" disabled>Process</button>
           <button id="reprocessBtn" class="btn btn-reprocess" type="button" disabled>Reprocess</button>
           <button id="forensicToggle" class="btn btn-outline" type="button">Forensic</button>
-          <button id="auditLogBtn" class="btn btn-outline" type="button" disabled>Audit Log</button>
+          <button id="auditLogBtn" class="btn btn-outline" type="button" disabled title="Available after Process — downloads the local processing audit log" aria-describedby="auditLogDesc">Audit Log</button>
         </div>
         </div>
       </details>
@@ -977,6 +980,19 @@
       <input type="text" id="customPresetName" placeholder="Preset Name" aria-label="Preset Name" />
       <button id="saveCustomPresetBtn" class="btn btn-primary" type="button">Save</button>
       <button id="closePresetModal" class="btn btn-outline" type="button">Cancel</button>
+    </div>
+  </div>
+
+  <!-- E6 — reset chooser: one in-app dialog instead of two sequential
+       native confirm()s. Lists the locked sliders so the choice is
+       informed; "Reset all" is the only path that touches them. -->
+  <div id="resetChooserModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="resetChooserTitle" aria-hidden="true">
+    <div class="modal-content">
+      <h3 id="resetChooserTitle">Reset Controls</h3>
+      <p id="resetChooserLocked" class="hint">No sliders locked.</p>
+      <button id="resetUnlockedChoiceBtn" class="btn btn-primary" type="button">Reset unlocked only</button>
+      <button id="resetAllChoiceBtn" class="btn btn-outline" type="button">Reset all, including locked</button>
+      <button id="closeResetChooser" class="btn btn-outline" type="button">Cancel</button>
     </div>
   </div>
 

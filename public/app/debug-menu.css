@@ -111,9 +111,10 @@
   font-size: 11px;
   color: #b0b8c8;
   /* Above #toastRegion (9999, toasts take pointer events) and
-     #processingOverlay (99999): at 9000 both covered Run Audit while
-     processing / after Process. Stacking only; no layout change. */
-  z-index: 100000;
+     #processingOverlay (var(--z-processing-overlay)): at 9000 both
+     covered Run Audit while processing / after Process. Stacking only;
+     no layout change. S3 tokenizes the stack with a 101-point gap. */
+  z-index: var(--z-debug-panel, 100100);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -129,6 +130,31 @@
    button under the closed panel's corner never receives the hit. */
 #vip-debug-panel.hidden * {
   pointer-events: none;
+}
+
+/* E1 — when the debug panel is open in the workstation shell, reserve its
+   width on the right of the grid so the panel no longer covers the rack
+   column (search row, Clear button, every slider). 462px = 440px panel +
+   10px right offset + the grid's 12px gutter. Scoped to body.ws: the
+   non-ws layout puts the rack on the left and is not covered. Toggled by
+   syncDebugOpenClass() in debug-menu.js. Fix 1: the reserve applies only
+   at >=980px; below that the panel is a drawer and must not crush the rack. */
+@media (min-width: 980px) {
+  body.eng-console.ws.vip-debug-open .main-grid.ec-grid {
+    padding-right: 462px;
+  }
+}
+
+@media (max-width: 979px) {
+  body.eng-console.ws.vip-debug-open .main-grid.ec-grid {
+    padding-right: 0;
+  }
+
+  /* Keep the debug panel inside the viewport when it overlays. */
+  #vip-debug-panel {
+    width: min(440px, calc(100vw - 24px));
+    max-width: calc(100vw - 24px);
+  }
 }
 
 /* ── Panel Header ── */
@@ -323,6 +349,17 @@
   flex-shrink: 0;
   background: rgba(0, 0, 0, 0.2);
 }
+/* E2 — persistent audit score, next to the Run Audit button. Empty until
+   the first run; the footer wraps, so a long score line drops below. */
+.dbg-audit-score {
+  align-self: center;
+  font-size: 11px;
+  color: #b0b8c8;
+  white-space: nowrap;
+}
+.dbg-audit-score:empty {
+  display: none;
+}
 .dbg-btn {
   font-family: var(--fm);
   font-size: 9px;
@@ -330,6 +367,7 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
   padding: 4px 10px;
+  min-height: 32px;
   border-radius: 4px;
   border: 1px solid;
   cursor: pointer;

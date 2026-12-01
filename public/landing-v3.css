@@ -468,9 +468,9 @@ body.v3 .v3-workspace .slider-row:hover .slider-val { color: var(--v3-fg); }
 /* Transport */
 body.v3 .v3-transport { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--v3-line); }
 body.v3 .v3-transport__keys { display: inline-flex; align-items: center; gap: 6px; }
-body.v3 .v3-workspace .v3-transport .vip-iconbtn { width: 32px; padding: 0; font-size: 12px; }
+body.v3 .v3-workspace .v3-transport .vip-iconbtn { width: 40px; height: 40px; min-height: 40px; padding: 0; font-size: 12px; }
 body.v3 .v3-workspace .v3-transport .v3-play {
-  width: 36px; height: 36px; border: 0; border-radius: 999px; background: #d90429; color: #061018; font-size: 13px;
+  width: 40px; height: 40px; min-height: 40px; border: 0; border-radius: 999px; background: #d90429; color: #061018; font-size: 13px;
 }
 body.v3 .v3-workspace .v3-transport .v3-play:hover:not(:disabled) { background: #ff5c8a; color: #061018; }
 body.v3 .v3-workspace .v3-transport .v3-play:active:not(:disabled) { transform: scale(0.95); }
@@ -593,7 +593,7 @@ body.v3 .v3-close .vip-cta-band { display: flex; gap: 10px; flex-wrap: wrap; mar
   body.v3 .v3-profiles .v3-seg .vip-btn { flex: 1 1 0; padding: 0 6px; }
   body.v3 .v3-row__end { margin-left: 0; width: 100%; }
   body.v3 .v3-row__end #processBtn { flex: 1 1 auto; }
-  body.v3 .v3-workspace .vip-btn, body.v3 .v3-workspace .btn, body.v3 .v3-workspace .btn-tp-region { min-height: 36px; }
+  body.v3 .v3-workspace .vip-btn, body.v3 .v3-workspace .btn, body.v3 .v3-workspace .btn-tp-region { min-height: 40px; }
   body.v3 .v3-console__cta { bottom: 16px; height: 38px; font-size: 13px; }
 }
 

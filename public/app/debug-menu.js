@@ -201,6 +201,9 @@ function buildHTML() {
 
 <div class="dbg-footer">
   <button class="dbg-btn dbg-btn-green" id="dbgRunAudit">▶ Run Audit</button>
+  <!-- E2 — persistent audit score. The score used to live only in an 8s
+       toast + the button title; it now stays here after a run. -->
+  <span class="dbg-audit-score" id="dbgAuditScore" aria-live="polite"></span>
   <button class="dbg-btn dbg-btn-blue"  id="dbgCopyLog">⎘ Copy Log</button>
   <button class="dbg-btn dbg-btn-blue"  id="dbgExport">↓ Export</button>
   <span class="dbg-spacer"></span>
@@ -222,6 +225,9 @@ let _startTime = Date.now();
 let _perfHistory = Array(20).fill(0);
 let _lastLogId = 0;
 let _workerStatus = { ml: null, dsp: null };
+// E2 — last audit run's score ({ score, at } or null). Persisted in the
+// footer chip, the debug Export report, and the Audit Log download.
+let _lastAuditScore = null;
 
 /* ── Utility helpers ──────────────────────────────────────────────────── */
 function badge(state, text) {
@@ -469,11 +475,20 @@ function placeDebugPanel() {
   _panel.style.maxHeight = `calc(100dvh - ${top}px - ${dock}px)`;
 }
 
+/* E1 — the open panel covers the rack column in the workstation shell.
+   Reserve its width on the grid (see debug-menu.css) while it is open. */
+function syncDebugOpenClass() {
+  if (typeof document !== 'undefined' && document.body) {
+    document.body.classList.toggle('vip-debug-open', _open);
+  }
+}
+
 function openPanel(reason) {
   if (reason !== 'user' && userDismissedDebug()) return;
   if (!_panel || _open) return;
   rememberDebugDismissed(false);
   _open = true;
+  syncDebugOpenClass();
   placeDebugPanel();
   _panel.classList.remove('hidden');
   setToggleExpanded(true);
@@ -487,6 +502,7 @@ function openPanel(reason) {
 function closePanel() {
   rememberDebugDismissed(true);
   _open = false;
+  syncDebugOpenClass();
   if (_panel) _panel.classList.add('hidden');
   setToggleExpanded(false);
   clearInterval(_timer);
@@ -576,10 +592,22 @@ function initButtons() {
         const total = Array.isArray(r?.results) ? r.results.length
           : (r?.passCount || 0) + (r?.failCount || 0) + (r?.warnCount || 0);
         const score = `Audit ${r?.passCount ?? 0}/${total} pass · ${r?.failCount ?? 0} fail · ${r?.warnCount ?? 0} warn`;
+        // E2 — persist the score in the footer (it used to live only in
+        // an 8s toast + this button's title) and expose it for the logs.
+        // Fix 4: normalized result object — status, score, time, error —
+        // so success and failure have the same shape everywhere the
+        // score is read (footer chip, Export report).
+        _lastAuditScore = { status: 'passed', score, at: new Date().toISOString() };
+        const scoreEl = document.getElementById('dbgAuditScore');
+        if (scoreEl) scoreEl.textContent = score;
         document.getElementById('dbgRunAudit').title = score;
         showToast(score, 8000);
       } catch (err) {
-        showToast(`Audit failed: ${err?.message || err}`, 8000);
+        const msg = `Audit failed: ${err?.message || err}`;
+        _lastAuditScore = { status: 'failed', score: null, at: new Date().toISOString(), error: 'Audit failed' };
+        const scoreEl = document.getElementById('dbgAuditScore');
+        if (scoreEl) scoreEl.textContent = 'Audit failed';
+        showToast(msg, 8000);
       }
     } else {
       showToast('VIP_runAudit not available');
@@ -600,6 +628,8 @@ function initButtons() {
     const report = {
       timestamp:  new Date().toISOString(),
       version:    'VoiceIsolate Pro ' + DBG_VERSION,
+      // E2 — last audit run's score, so the downloaded log carries it.
+      audit:      _lastAuditScore,
       system: {
         crossOriginIsolated: window.crossOriginIsolated,
         sharedArrayBuffer:   typeof SharedArrayBuffer !== 'undefined',
@@ -677,6 +707,17 @@ function mount() {
     else _btn.classList.add('vip-debug-toggle--engineer');
   }
 
+  // E4 — the Audit entry in the Engineer nav opens the panel. The nav's
+  // own handler still sets the active class; this only prevents the
+  // anchor jump and opens the panel instead.
+  const auditNav = document.querySelector('[data-nav="audit"]');
+  if (auditNav) {
+    auditNav.addEventListener('click', (e) => {
+      e.preventDefault();
+      openPanel('user');
+    });
+  }
+
   // Keyboard shortcut: backtick
   document.addEventListener('keydown', e => {
     if (e.key === '`' && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -712,6 +753,7 @@ function init() {
 function enforceDebugDismissed() {
   if (!userDismissedDebug() || !_panel) return;
   _open = false;
+  syncDebugOpenClass();
   _panel.classList.add('hidden');
   setToggleExpanded(false);
   clearInterval(_timer);
@@ -723,4 +765,4 @@ window.addEventListener('vip:processingDone', enforceDebugDismissed);
 init();
 
 // Expose for DevTools. open() is an explicit user action.
-window.VIP_DEBUG_MENU = { toggle: togglePanel, open: () => openPanel('user'), close: closePanel, log: _log };
+window.VIP_DEBUG_MENU = { toggle: togglePanel, open: () => openPanel('user'), close: closePanel, log: _log, getLastAuditScore: () => _lastAuditScore };

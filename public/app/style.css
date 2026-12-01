@@ -409,7 +409,29 @@ input[type="range"].realtime:not(.tp-seek):not(.landing-seek-input)::-webkit-sli
 .presets-label{font-size:0.58rem;color:var(--dim);font-weight:700;letter-spacing:0.08em;text-transform:uppercase;white-space:nowrap}
 .preset-select{flex:1 1 140px;min-width:120px}
 .presets-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:5px;width:100%}
-.presets-grid .btn-preset{width:100%;justify-content:center;min-height:30px;padding:5px 6px;text-align:center;white-space:normal;line-height:1.2}
+.presets-grid .btn-preset{width:100%;justify-content:center;min-height:40px;padding:5px 6px;text-align:center;white-space:normal;line-height:1.2}
+/* Fix 12 — 40px targets are scoped to the action zones, not every .btn,
+   so deliberately compact controls (.btn-xs, dense toolbars) stay compact.
+   .actions-row (Process/Reprocess/Forensic/Audit Log) and .modal-content
+   (dialog buttons, incl. the reset chooser) are action zones too; the
+   search-clear and filter-chip entries duplicate slider-theme.css by
+   design, so the 40px rule for them lives in one visible place. */
+.analysis-actions .btn,
+.actions-row .btn,
+.modal-content .btn,
+.presets-grid .btn-preset,
+.control-reset-row .btn,
+.control-search-clear,
+.slider-filter-chip {
+  min-height: 40px;
+}
+/* E3 — disabled presets are visibly disabled, not just refused on click.
+   The "Disabled" badge rides on the button itself; the reason is the title.
+   Fix 3: the badge is an additional visual state, not the sole accessible
+   explanation — the reason also goes in aria-label (app.js) and in a
+   visible note beside the group. */
+.presets-grid .btn-preset:disabled{opacity:.45;cursor:not-allowed}
+.presets-grid .btn-preset:disabled::after{content:" · Disabled";font-size:.9em;font-weight:700}
 .presets-row{display:flex;align-items:center;gap:4px;margin-bottom:8px;flex-wrap:wrap}
 
 /* ---- ACTIONS ---- */

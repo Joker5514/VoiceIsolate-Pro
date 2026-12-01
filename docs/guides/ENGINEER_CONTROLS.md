@@ -22,7 +22,7 @@ Every slider row (range + number + reset + lock, built by `createDspSliderRow` i
 ## Locks, presets, and stale-state prevention
 
 - Each slider row has a lock button (`_sliderLocks`). Locks block drag, keys, number entry, presets, reset, and auto-calibrate: every one of those paths funnels through `_setSliderUiInner`, which refuses a locked id unless forced. The palette parameter actions report locked ids in their notice instead of silently skipping them. Per-row reset restores the registry default for that id only.
-- `resetSlidersBtn` resets all sliders (prompts unlocked-only vs all); `resetUnlockedBtn` resets unlocked sliders only.
+- `resetSlidersBtn` opens the reset chooser modal (`_openResetChooser()`): `resetUnlockedChoiceBtn` resets unlocked sliders only (`_resetSliders({ unlockedOnly: true })`), `resetAllChoiceBtn` resets all sliders including locked (`_resetSliders({ unlockedOnly: false })`), `closeResetChooser` closes it. Focus is trapped in the modal and returns to the opener on close.
 - User-touched sliders are tracked (`_userTouchedSliders`) and preserved where auto-calibration would otherwise overwrite them; slider values persist to the session (`_scheduleSessionPersist`).
 - `whisperMode` is special-cased in `_setSliderUiInner`: it goes through `_setWhisperMode`, not the generic row path, and selects a compound state (OSF, gate Q, mask floor, post gain, pass count — see `WHISPER_MODE_STATES` in `app.js`: Off/Light/Heavy/Forensic = 1/2/3/4 passes).
 
@@ -187,8 +187,8 @@ Every slider row (range + number + reset + lock, built by `createDspSliderRow` i
 |---|---|---|
 | `presetSel` | Apply a named preset (all unlocked sliders) | `applyPreset(name)` (calibrated presets via `getCalibratedPresets()`) |
 | `openPresetModalBtn` / `closePresetModal` / `customPresetName` / `saveCustomPresetBtn` | Save the current slider state as a custom preset | Modal save in `app.js` → `src/core/CustomPresets.js`: snapshot of all 67 slider values (clamped, defaults filled), stored in `localStorage` under `vip.customPresets.v1`, merged into the runtime `PRESETS` map at boot, and added to `presetSel`. A name already used by a built-in preset is refused with a warning; re-saving under an existing custom name overwrites it. (Before the VIP-021 fix this button performed no save at all.) |
-| `resetSlidersBtn` | Reset all sliders | Reset path in `app.js` (prompts unlocked-only vs all) |
-| `resetUnlockedBtn` | Reset unlocked sliders only | Reset path restricted to unlocked ids |
+| `resetSlidersBtn` | Open the reset chooser modal | `_openResetChooser()` in `app.js` (focus-trapped modal; focus returns to the opener on close) |
+| `resetUnlockedChoiceBtn` / `resetAllChoiceBtn` / `closeResetChooser` | Reset unlocked sliders only / reset all sliders including locked / close the chooser | `_resetSliders({ unlockedOnly: true })` / `_resetSliders({ unlockedOnly: false })` / `_closeResetChooser()` |
 | Per-row lock button (dynamic, one per slider row) | Lock / unlock one slider against preset and reset changes | `_sliderLocks`; presets and resets skip locked ids unless forced; palette actions report locked ids |
 | Whisper-mode group (dynamic, 4 buttons in the Extreme tab) | `whisperMode` 0–3 (Off / Light / Heavy / Forensic) | `_setWhisperMode` via the `_setSliderUiInner` special case; selects a compound state (OSF, gate Q, mask floor, post gain, pass count) |
 

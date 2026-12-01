@@ -79,7 +79,7 @@ body.vip-processing-lock {
   visibility: hidden;
   pointer-events: none;
   transition: opacity .32s ease, visibility .32s ease;
-  z-index: 99999;
+  z-index: var(--z-processing-overlay, 99999);
 }
 
 .processing-overlay.active {

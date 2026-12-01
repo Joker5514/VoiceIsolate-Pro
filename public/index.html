@@ -306,9 +306,12 @@
             </select>
             <span class="v3-row__end">
               <button id="cancelProcessBtn" class="vip-btn vip-btn--ghost vip-tap" type="button" hidden disabled aria-label="Cancel processing">Cancel</button>
-              <button id="processBtn" class="vip-btn vip-btn--primary vip-tap" type="button" disabled>Isolate &amp; Enhance</button>
+              <button id="processBtn" class="vip-btn vip-btn--primary vip-tap" type="button" disabled aria-describedby="quickCleanStatus processAvailabilityHint">Isolate &amp; Enhance</button>
             </span>
           </div>
+          <!-- Fix 11 — visible reason the Process button is disabled, kept
+               in sync by updateProcessAvailabilityHint in landing.js. -->
+          <p id="processAvailabilityHint" class="hint" role="status" aria-live="polite">Import a supported recording to enable processing.</p>
           <p id="outcomeHelp" class="hint">Import starts automatic local analysis — noise floor, VAD, whisper candidates, speakers. Profiles change processing behavior; Whisper Boost appears as a contextual action when relevant.</p>
           <div id="audioOptimization" class="vip-optimization" hidden role="status" aria-live="polite"></div>
           <p id="quickCleanPreflight" class="hint" role="status">Checking local processing support…</p>
