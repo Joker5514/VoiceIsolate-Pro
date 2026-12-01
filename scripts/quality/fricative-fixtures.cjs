@@ -406,6 +406,89 @@ function buildHissBeforeVowelControl(seed) {
   };
 }
 
+/** One-frame-dip control (LM Arena P2 on merged #979): the same /s/-shaped
+ * hiss before a vowel, but with exactly one STFT frame's worth of the hiss
+ * replaced by low-frequency noise centred at 0.90 s. That frame's hfRatio
+ * drops below the 0.75 strong threshold, which resets BOTH run counters
+ * (fricHfRunFrames and futureHfRun): a frame just after the dip then has
+ * a short past run and a short future run (the hiss ends at the vowel),
+ * so it may fire even though it sits in the middle of a 600 ms hiss.
+ * The dip is one hop (1024 samples) of LF noise at the hiss's RMS — a
+ * spectral dip, not a level dip. Neighbouring frames see the dip only at
+ * their Hann window edges, so (to be confirmed by measurement) exactly
+ * one frame dips. MEASURED 2026-12-01 (probe /tmp/dip-probe.cjs, seed
+ * 4101): the guard DOES fire — the dip frame itself fires at 0.50
+ * (its own hfRatio 0.517 > LO with a zeroed run and a vowel ahead) and
+ * the 8 frames after the dip fire at 1.00 (past run reset, future run
+ * 7..0, vowel in range), while the pre-dip hiss stays blocked
+ * (conf 0.00, total run 20 > 17). So a one-frame dropout lets the guard
+ * protect ~180 ms of hiss tail. NOT wired into any test (it would fail)
+ * and NOT fixed here: the fix is a smoothed run counter / hysteresis,
+ * a behavior change for a follow-up PR. This builder is kept so that
+ * follow-up starts from the measured fixture. */
+function buildHissOneFrameDipControl(seed) {
+  const HOP = 1024;
+  const n = Math.round(DUR * SR);
+  const rand = S.prng(seed);
+  const noise = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let u = 0;
+    while (u === 0) u = rand();
+    noise[i] = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand());
+  }
+  const hiss = applyBiquad(noise, bandpass(6500, 3500));
+  const clean = new Float32Array(n);
+  const hissFrom = Math.round(0.50 * SR);
+  const hissTo = Math.round(1.10 * SR);
+  for (let i = hissFrom; i < hissTo; i++) clean[i] += hiss[i];
+  // One-frame dip: one hop of low-frequency noise centred at 0.90 s.
+  // One-pole lowpass (a = 0.1, cutoff ~750 Hz at 48 kHz): the dip frame
+  // is LF-dominated, so its hfRatio collapses while its level stays at
+  // the hiss's RMS.
+  const dipCentre = Math.round(0.90 * SR);
+  const dipFrom = dipCentre - HOP / 2;
+  const dipTo = dipCentre + HOP / 2;
+  const dip = new Float32Array(dipTo - dipFrom);
+  let lp = 0;
+  for (let i = 0; i < dip.length; i++) {
+    let u = 0;
+    while (u === 0) u = rand();
+    const w = Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rand());
+    lp += 0.1 * (w - lp);
+    dip[i] = lp;
+  }
+  const hissRms = rmsOver(clean, dipFrom, dipTo);
+  const dipRms = rmsOver(dip, 0, dip.length);
+  const g = dipRms > 0 ? hissRms / dipRms : 0;
+  for (let i = dipFrom; i < dipTo; i++) clean[i] = dip[i - dipFrom] * g;
+  S.normalizeRms(clean, -20);
+  // Vowel after the hiss (loud, f0 150) — the following-vowel bait.
+  const { signal } = vowelSegment(Math.round(0.60 * SR), 150, VOWEL_A, seed + 7);
+  const vowelTarget = Math.pow(10, -12 / 20);
+  const r = rmsOver(signal, 0, signal.length);
+  const gv = r > 0 ? vowelTarget / r : 0;
+  const vowelFrom = Math.round(1.10 * SR);
+  for (let i = 0; i < signal.length; i++) clean[vowelFrom + i] += signal[i] * gv;
+  const mask = new Uint8Array(n);
+  for (let i = hissFrom; i < hissTo; i++) mask[i] = 1;
+  return {
+    id: 'control-hiss-one-frame-dip',
+    phoneme: 'hiss-one-frame-dip',
+    phonemeLabel: 'hiss-one-frame-dip',
+    level: 'control',
+    f0: 0,
+    kind: 'control',
+    position: 'control',
+    clean,
+    mix: clean.slice(),
+    fricMask: mask,
+    speechMask: mask,
+    controlBand: [3500, 9000],
+    fricSamples: [hissFrom, hissTo],
+    dipSamples: [dipFrom, dipTo],
+  };
+}
+
 /** False-positive control for the future-vowel path, weak-HF edition:
  * flat white noise (hfRatio ~0.59-0.71 — WEAK, below the 0.75 strong
  * threshold) for 0.60 s immediately before a vowel. The HF-run cap counts
@@ -425,7 +508,7 @@ function buildHissBeforeVowelControl(seed) {
  * This control therefore pins the BOUNDED residual, not a fix: the
  * borrowing is contained to the 350 ms lookahead window before the vowel
  * (processor test) and costs 1.00 dB of suppression on this control
- * (worker test, bound 2 dB) — the same class as the design's accepted
+ * (worker test, bound 3 dB) — the same class as the design's accepted
  * post-vocalic noise protection. A structural fix (e.g. an HF-onset
  * detector) is future work, not a cap tweak. */
 function buildWeakNoiseBeforeVowelControl(seed) {
@@ -463,30 +546,74 @@ function buildWeakNoiseBeforeVowelControl(seed) {
 }
 
 /**
- * Boundary-sweep fixture (nit 3, ChatGPT on PR #979): a 12 s signal of
- * /s/ loud tokens (180 ms fricative + 320 ms vowel, >= 400 ms silence
- * gap between tokens so the past-vowel path can never confirm a token).
- * Token onsets are on a 0.90 s grid, except one token whose fricative
- * straddles the worker's first batch boundary: bsrnn_vocals has
- * batchMax 192 frames (MLWorker effectiveBatchFrames, WASM non-mobile),
- * so the boundary is between frames 191 and 192, sample 196608
- * (4.096 s). That token's fricative runs 3.92-4.10 s: its tail frames
- * are in batch 1 while the vowel starts in batch 2, so only the
- * cross-batch lookahead can confirm them. If the worker's batch size
- * changes, move the boundary token to the new boundary.
- * Returns the signal plus one mask per token.
+ * Boundary-sweep fixture (nit 3, ChatGPT on PR #979; batch-size fix,
+ * follow-up to #979): a 12 s signal of /s/ loud tokens (180 ms fricative
+ * + 320 ms vowel, >= 400 ms silence gap between tokens so the past-vowel
+ * path can never confirm a token). One token — the boundary token —
+ * straddles the worker's first batch boundary: its fricative ends
+ * exactly where the next batch starts, so only the cross-batch
+ * lookahead can confirm its tail frames.
+ *
+ * The boundary is DERIVED, not assumed: the caller passes the runtime
+ * batch size in frames (`boundaryFrame`, from the worker's own
+ * effectiveBatchFrames via the quality harness — see
+ * mlworker-node.cjs `batchFramesFor`). The fixture maps it into real
+ * time through the worker's frame geometry: worker frame f covers
+ * [f*hop − pad, f*hop − pad + N), hop = 1024, pad = N − hop = 3072,
+ * N = 4096 (the worker reflection-pads by N − hop), so frame f's
+ * CENTRE is f*hop − pad + N/2. The boundary token's fricative ends
+ * exactly at the centre of the first frame of the next batch
+ * (boundaryFrame*hop − pad + N/2). The centre is the honest anchor,
+ * not the frame start: the guard reads a frame's whole spectrum, and
+ * at the frame start the vowel's first half would still sit inside
+ * batch 1's last frames' windows. At the centre, the most vowel any
+ * batch-1 frame's window holds is 25% (frame boundaryFrame−1), which
+ * cannot read as a vowel frame — so no fricative frame can fire
+ * without nextMags. Passing the wrong batch size silently de-fangs
+ * the test — this fixture previously hardcoded 192 while the real
+ * batch size was 384, so the "boundary" token sat entirely inside
+ * the first batch and the test passed with the lookahead disabled
+ * (PR #979 round 16, Issue A) — so a missing/invalid boundaryFrame
+ * throws instead of building a grid that tests nothing. (The first
+ * version of this fix anchored on the frame start,
+ * boundaryFrame*hop − pad, which is 2 frames early; the nextMags-null
+ * mutation check is the arbiter, not this comment.)
+ *
+ * Token slots sit on a 0.90 s grid centred on the boundary token
+ * (fricative end == boundary time), keeping >= 400 ms of silence
+ * between tokens. Returns the signal plus one mask per token and the
+ * boundary frame it was built for.
  */
-function buildBoundarySweepFixture(seed = 9101) {
+function buildBoundarySweepFixture(seed = 9101, boundaryFrame) {
+  if (!Number.isInteger(boundaryFrame) || boundaryFrame <= 0) {
+    throw new Error(
+      '[fricative-fixtures] buildBoundarySweepFixture requires the runtime batch size in frames (boundaryFrame) — see mlworker-node.cjs batchFramesFor; refusing to build a sweep against an assumed boundary.',
+    );
+  }
+  const HOP = 1024;
+  const N = 4096;
+  const PAD = N - HOP; // the worker's reflection pad, in samples
   const dur = 12.0;
   const n = Math.round(dur * SR);
   const clean = new Float32Array(n);
   const speechMask = new Uint8Array(n);
   const vowelTarget = Math.pow(10, -12 / 20);
   const p = PHONEMES.s;
-  const starts = [0.10, 1.00, 1.90, 2.80, 3.92, 4.90, 5.80, 6.70, 7.60, 8.50, 9.40, 10.30, 11.20];
+  // The boundary token's fricative ends exactly at the CENTRE of the
+  // first frame of the next batch (see the doc comment above): the
+  // vowel's first sample is that centre, so its fricative frames are
+  // all in batch 1 and its vowel frames all in batch 2.
+  const boundarySample = boundaryFrame * HOP - PAD + N / 2;
+  const boundarySec = boundarySample / SR;
+  const boundaryFricFrom = boundarySec - 0.18;
+  const starts = [];
+  for (let k = -20; k <= 20; k++) {
+    const s = boundaryFricFrom + k * 0.90;
+    if (s >= 0.10 && s <= 11.50) starts.push({ start: s, boundary: k === 0 });
+  }
   const tokens = [];
   for (let i = 0; i < starts.length; i++) {
-    const fricFrom = starts[i];
+    const fricFrom = starts[i].start;
     const fricTo = fricFrom + 0.18;
     const vowelTo = fricTo + 0.32;
     const fric = fricativeSegment(Math.round(0.18 * SR), 's', 150, seed + i * 31);
@@ -509,7 +636,7 @@ function buildBoundarySweepFixture(seed = 9101) {
       id: `sweep-token-${i}`,
       fricMask,
       fricSamples: [Math.round(fricFrom * SR), Math.round(fricTo * SR)],
-      boundary: i === 4,
+      boundary: starts[i].boundary,
     });
   }
   const { mix } = S.mixAtSnr(clean, S.whiteNoise(n, seed + 999), 5, speechMask);
@@ -525,6 +652,7 @@ function buildBoundarySweepFixture(seed = 9101) {
     mix,
     speechMask,
     tokens,
+    boundaryFrame,
   };
 }
 
@@ -589,4 +717,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildFricativeFixtures, buildBoundarySweepFixture, PHONEMES, SR, DUR };
+module.exports = { buildFricativeFixtures, buildBoundarySweepFixture, buildHissOneFrameDipControl, PHONEMES, SR, DUR };

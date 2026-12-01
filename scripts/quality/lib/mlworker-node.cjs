@@ -85,7 +85,7 @@ function createSandbox(ort) {
 }
 
 /**
- * @returns {Promise<{ separate: Function, backend: string, manifest: object[] }>}
+ * @returns {Promise<{ separate: Function, backend: string, manifest: object[], batchFramesFor: Function }>}
  */
 async function createMlWorker({ patchSource } = {}) {
   const ort = require(path.join(ROOT, 'node_modules/onnxruntime-web'));
@@ -163,7 +163,24 @@ async function createMlWorker({ patchSource } = {}) {
     return { ...msg, elapsedMs: performance.now() - t0 };
   }
 
-  return { separate, cancelLast, backend, manifest, send, on, selfTest, counters, resetCounters, getLastAttestation };
+  return { separate, cancelLast, backend, manifest, batchFramesFor, send, on, selfTest, counters, resetCounters, getLastAttestation };
+
+  /**
+   * The worker's own effective batch size for a model, in frames — the
+   * single source of truth for batch-boundary tests. Calls the real
+   * effectiveBatchFrames inside the worker's vm context with the real
+   * manifest entry and the real navigator, so a manifest or batching
+   * change moves the answer instead of silently de-fanging a test that
+   * assumed a batch size (PR #979 round 16, Issue A: the boundary
+   * fixture hardcoded 192 while the real batch size was 384).
+   * @param {string} modelId
+   * @returns {number} frames per batch for the next separate() call
+   */
+  function batchFramesFor(modelId) {
+    const entry = manifest.find((e) => e.id === modelId);
+    if (!entry) throw new Error(`[quality] unknown model ${modelId}`);
+    return vm.runInContext('effectiveBatchFrames', sandbox)(entry, modelId);
+  }
 
   /**
    * Send a raw message to the worker (self-test / counters / attestation

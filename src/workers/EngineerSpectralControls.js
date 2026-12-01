@@ -112,8 +112,11 @@
    *     right before a vowel is not protected. The lookahead is bounded by
    *     the frames remaining in the batch (framesRemaining, passed by
    *     MLWorker); with none visible the guard falls back to the causal
-   *     past-vowel rule, so the last ~350 ms of a batch is unprotected —
-   *     a known, pinned degradation (see the batch-boundary test).
+   *     past-vowel rule, so the last ~350 ms of a batch is unprotected
+   *     when there is no next batch to look into (the last batch of a
+   *     file, or a single-batch file) — a known, pinned degradation
+   *     (see the batch-boundary test). With a next batch prefetched
+   *     (nit 3), the lookahead crosses the boundary via nextMags.
    *   - HF-run cap: consecutive STRONG HF-dominant frames (hfRatio >
    *     0.75 — only /s/ /z/ and hiss consume the budget; background
    *     noise at 0.59-0.71 and weak fricatives at 0.51-0.66 do not, so a
@@ -337,7 +340,7 @@
         const maxByArray = Math.max(0, Math.floor((sourceMagnitude.length - offset) / bins) - 1);
         const nextFrames = nextMags ? Math.max(0, Math.floor(nextMags.length / bins)) : 0;
         const lookaheadFrames = Math.max(0, Math.min(
-          fricFutureFrames, remaining - 1 + nextFrames, maxByArray + nextFrames,
+          fricFutureFrames, Math.max(0, remaining - 1) + nextFrames, maxByArray + nextFrames,
         ));
         let futureVowel = false;
         // Consecutive STRONG HF-dominant frames AHEAD of this one: how
@@ -361,9 +364,17 @@
         const needsLookahead = hfRatio > FRIC_HF_RATIO_LO && fricVowelTimer <= 0;
         for (let w = 1; needsLookahead && w <= lookaheadFrames; w++) {
           // w < remaining: this batch; w >= remaining: the next batch.
+          // The first next-batch frame is at w === remaining (remaining
+          // counts the current frame). Latent case remaining === 0: the
+          // current frame is not in the batch at all, so w === 1 is
+          // already the first next-batch frame — the base is clamped to
+          // 1, otherwise the scan skips nextMags frame 0. (Z.ai P2a
+          // suggested only a `remaining > 0` inBatch check, which does
+          // not fix the offset; the clamp is the actual fix. Unreachable
+          // from MLWorker, which always passes count - b >= 1.)
           const inBatch = w < remaining;
           const srcArr = inBatch ? sourceMagnitude : nextMags;
-          const fOff = inBatch ? offset + w * bins : (w - remaining) * bins;
+          const fOff = inBatch ? offset + w * bins : (w - Math.max(remaining, 1)) * bins;
           let fEHF = 0;
           let fESp = 0;
           let fMaxSp = 0;

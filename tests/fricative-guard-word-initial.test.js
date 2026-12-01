@@ -50,6 +50,20 @@
  *      no past vowel (diagnostics futureVowel is 0 where the past vowel
  *      already confirms, 1 on a bare word-initial fricative).
  *
+ * Issue A follow-up (LOCAL 2026-12-01, LM Arena + Z.ai audits of #979):
+ *  12. (Issue A) the worker-level boundary sweep derives its boundary
+ *      from the worker's own batch size (batchFramesFor) instead of an
+ *      assumed 192 — the token now genuinely straddles a batch boundary,
+ *      proven by the nextMags-null mutation check;
+ *  13. (Z.ai P2a) framesRemaining = 0 with nextMags reads nextMags
+ *      frame 0 (the old offset skipped it);
+ *  14. (LM Arena P2) the nit-4 test asserts hfRatio > LO at fVcv, so it
+ *      cannot pass vacuously.
+ *  Deliberately NOT tested: the one-frame-dip hiss control
+ *  (buildHissOneFrameDipControl) — measured to fire at 1.00 on the 8
+ *  post-dip frames, so a test asserting no-fire would fail on current
+ *  code; the fix is a smoothed run counter / hysteresis, a follow-up PR.
+ *
  * Fixtures are synthetic only (scripts/quality/fricative-fixtures.cjs).
  * No voice files, no Drive files.
  */
@@ -290,7 +304,7 @@ describe('DSP-02 fricative guard — word-initial / post-pause / recording-start
     // is more than 400 ms before the vowel onset (350 ms lookahead +
     // 50 ms margin for the confidence decay tail) may fire at all, so
     // the borrowing cannot leak further back than the design's accepted
-    // pre-vowel window. The worker test bounds the harm at 2 dB.
+    // pre-vowel window. The worker test bounds the harm at 3 dB.
     const fx = fixtures.find((f) => f.id === 'control-weak-noise-before-vowel');
     expect(fx).toBeDefined();
     const diags = driveThroughLookahead(factory, canonical, fx.mix);
@@ -326,6 +340,52 @@ describe('DSP-02 fricative guard — word-initial / post-pause / recording-start
     expect(maxFricConfidence(diagsWithout, fx)).toBe(0);
   });
 
+  test('framesRemaining = 0 with nextMags: the scan reads nextMags frame 0 (Z.ai P2a)', () => {
+    // Latent, unreachable from MLWorker (it always passes count - b >= 1):
+    // with framesRemaining = 0 the current frame is not in the batch at
+    // all, so w === 1 is already the first next-batch frame. Before the
+    // fix the next-batch offset (w - remaining) * bins skipped frame 0
+    // of nextMags, so a vowel sitting exactly there was never seen.
+    // Hand-built magnitudes (bins 26-290 speech band 300-3400 Hz, bins
+    // 299-768 HF band 3500-9000 Hz at 48 kHz / 4096 FFT): the current
+    // frame is HF-dominant (hfRatio ~0.99, so the scan runs), nextMags
+    // frame 0 is a vowel frame (one strong speech-band peak, hfRatio
+    // ~0), frame 1 is HF-dominant (not a vowel, so the old offset reads
+    // it and finds nothing).
+    const bins = N / 2 + 1;
+    const hfFrame = () => {
+      const m = new Float32Array(bins);
+      for (let k = 299; k <= 768; k++) m[k] = 1;
+      for (let k = 26; k <= 290; k++) m[k] = 0.1;
+      return m;
+    };
+    const vowelFrame = () => {
+      const m = new Float32Array(bins);
+      for (let k = 26; k <= 290; k++) m[k] = 0.01;
+      m[100] = 10;
+      for (let k = 299; k <= 768; k++) m[k] = 0.001;
+      return m;
+    };
+    const proc = factory(canonical, {
+      bins, fftSize: N, hop: HOP, sampleRate: SAMPLE_RATE,
+    });
+    expect(proc).not.toBeNull();
+    const cur = hfFrame();
+    const sourceMagnitude = new Float32Array(2 * bins);
+    sourceMagnitude.set(cur, 0);
+    sourceMagnitude.set(cur, bins);
+    const nextMags = new Float32Array(2 * bins);
+    nextMags.set(vowelFrame(), 0);
+    nextMags.set(hfFrame(), bins);
+    const re = new Float32Array(N);
+    const im = new Float32Array(N);
+    for (let k = 0; k < bins; k++) re[k] = cur[k];
+    proc.applyFrame(re, im, sourceMagnitude, 0, false, 0, nextMags);
+    const d = proc.getGuardDiagnostics();
+    expect(d.hfRatio).toBeGreaterThan(0.35);
+    expect(d.futureVowel).toBe(1);
+  });
+
   test('lookahead scan is gated: skipped when a past vowel already confirms, runs on a bare fricative (nit 4)', () => {
     // Observable via the futureVowel diagnostic: on a VCV fricative
     // frame the past-vowel timer is still running and a vowel IS inside
@@ -340,6 +400,12 @@ describe('DSP-02 fricative guard — word-initial / post-pause / recording-start
     // vowel timer still running, following vowel (0.88) in range.
     const fVcv = Math.round((0.75 * SAMPLE_RATE - N / 2) / HOP);
     expect(vcvDiags[fVcv].vowelTimer).toBeGreaterThan(0);
+    // The gate only matters if this frame is an HF candidate: without
+    // this assertion the futureVowel === 0 check below could pass
+    // vacuously if the frame's hfRatio were at or below
+    // FRIC_HF_RATIO_LO (0.35) — the scan would be skipped for a
+    // different reason than the gate. /s/ loud measures 0.76-0.85.
+    expect(vcvDiags[fVcv].hfRatio).toBeGreaterThan(0.35);
     expect(vcvDiags[fVcv].futureVowel).toBe(0);
     const wi = fixtures.find((f) => f.id === 's-loud-f150-word-initial');
     expect(wi).toBeDefined();
@@ -509,12 +575,19 @@ describe('DSP-02 fricative guard — word-initial / post-pause / recording-start
   });
 
   test('boundary sweep: every token is protected, including the one straddling a batch boundary (nit 3)', async () => {
-    // 12 s of /s/ tokens through the real worker (3 batches of 192
-    // frames). The boundary token's fricative runs 3.92-4.10 s: its tail
-    // frames are in batch 1 while the vowel starts in batch 2, so
-    // without the cross-batch lookahead those frames get no confirmation
-    // and the token's delta is ~0. With it, every token — boundary
-    // included — must clear 1 dB of guard-on vs guard-off preservation.
+    // 12 s of /s/ tokens through the real worker. The boundary token's
+    // fricative ends exactly at the first batch boundary and its vowel
+    // starts in batch 2, so without the cross-batch lookahead those
+    // frames get no confirmation and the token's delta is ~0. With it,
+    // every token — boundary included — must clear 1 dB of guard-on vs
+    // guard-off preservation.
+    //
+    // The boundary comes from the worker itself (batchFramesFor calls
+    // the real effectiveBatchFrames in the worker's vm context) — it is
+    // NOT assumed: the fixture previously hardcoded 192 while the real
+    // batch size was 384, so the "boundary" token sat entirely inside
+    // the first batch and the test passed with the lookahead disabled
+    // (PR #979 round 16, Issue A).
     const off = {
       ...canonical,
       spectral: { ...canonical.spectral, fricativeGuard: 0 },
@@ -522,8 +595,20 @@ describe('DSP-02 fricative guard — word-initial / post-pause / recording-start
     };
     const worker = await createMlWorker();
     expect(worker.backend).toBe('wasm');
-    const sweep = buildBoundarySweepFixture();
-    expect(sweep.tokens.length).toBe(13);
+    const batchMax = worker.batchFramesFor('bsrnn_vocals');
+    expect(Number.isInteger(batchMax)).toBe(true);
+    expect(batchMax).toBeGreaterThan(0);
+    const sweep = buildBoundarySweepFixture(9101, batchMax);
+    expect(sweep.tokens.length).toBeGreaterThanOrEqual(10);
+    const boundaryToks = sweep.tokens.filter((t) => t.boundary);
+    expect(boundaryToks.length).toBe(1);
+    // The boundary token's fricative ends exactly at the CENTRE of the
+    // first frame of the next batch (worker frame f covers
+    // [f*hop − pad, f*hop − pad + N), centre f*hop − pad + N/2): its
+    // fricative frames are all in batch 1, its vowel frames all in
+    // batch 2. The frame-start anchor (batchMax*HOP − (N − HOP)) is 2
+    // frames early and would not discriminate — see the fixture comment.
+    expect(boundaryToks[0].fricSamples[1]).toBe(batchMax * HOP - (N - HOP) + N / 2);
     const outOn = await worker.separate([sweep.mix], {
       modelIds: ['bsrnn_vocals'], processingConfig: canonical,
     });
