@@ -268,7 +268,12 @@
     // (MLWorker passes count - b). The guard reads at most that many
     // future frames from sourceMagnitude for the word-initial lookahead;
     // callers that omit it get the old causal behavior (lookahead 0).
-    function applyFrame(re, im, sourceMagnitude, offset, preRoll = false, framesRemaining = 0) {
+    // nextMags: magnitudes of the NEXT batch, or null. MLWorker passes the
+    // prefetched next batch so the lookahead can cross a batch boundary
+    // (nit 3); a fricative at the tail of a batch otherwise sees no vowel
+    // ahead of it even when one starts in the next batch. nextMags is read
+    // only past the end of the current batch, never for frames inside it.
+    function applyFrame(re, im, sourceMagnitude, offset, preRoll = false, framesRemaining = 0, nextMags = null) {
       if (!re || !im || !sourceMagnitude) return;
       const maxBins = Math.min(bins, re.length, im.length, sourceMagnitude.length - offset);
       if (maxBins <= 0) return;
@@ -324,10 +329,16 @@
         // sourceMagnitude (MLWorker computed the whole batch's STFT
         // before this frame's gain pass); the lookahead is bounded by
         // the frames remaining in the batch and by the array itself, so
-        // it can never read a stale frame from a previous batch.
+        // it can never read a stale frame from a previous batch. When
+        // nextMags is supplied (the prefetched next batch), the lookahead
+        // reads past the end of this batch from it (nit 3), bounded by
+        // the frames remaining in this batch plus the next batch's length.
         const remaining = Number.isFinite(framesRemaining) ? Math.floor(framesRemaining) : 0;
         const maxByArray = Math.max(0, Math.floor((sourceMagnitude.length - offset) / bins) - 1);
-        const lookaheadFrames = Math.max(0, Math.min(fricFutureFrames, remaining - 1, maxByArray));
+        const nextFrames = nextMags ? Math.max(0, Math.floor(nextMags.length / bins)) : 0;
+        const lookaheadFrames = Math.max(0, Math.min(
+          fricFutureFrames, remaining - 1 + nextFrames, maxByArray + nextFrames,
+        ));
         let futureVowel = false;
         // Consecutive STRONG HF-dominant frames AHEAD of this one: how
         // much longer the current HF event runs. The run cap must bound
@@ -341,17 +352,27 @@
         // so background noise ahead does not inflate the total either.
         let futureHfRun = 0;
         let futureHfRunEnded = false;
-        for (let w = 1; w <= lookaheadFrames; w++) {
-          const fOff = offset + w * bins;
+        // Nit 4 (perf): the scan only matters when this frame is an HF
+        // candidate with no past vowel to confirm it already, so it is
+        // gated on hfRatio > LO and fricVowelTimer <= 0. Skipping it is
+        // audio-neutral (hasEvidence is already true via the past vowel,
+        // or false via the ratio); only the diagnostics read 0 for the
+        // skipped frames.
+        const needsLookahead = hfRatio > FRIC_HF_RATIO_LO && fricVowelTimer <= 0;
+        for (let w = 1; needsLookahead && w <= lookaheadFrames; w++) {
+          // w < remaining: this batch; w >= remaining: the next batch.
+          const inBatch = w < remaining;
+          const srcArr = inBatch ? sourceMagnitude : nextMags;
+          const fOff = inBatch ? offset + w * bins : (w - remaining) * bins;
           let fEHF = 0;
           let fESp = 0;
           let fMaxSp = 0;
           for (let k = fricKHf0; k <= fricKHf1; k++) {
-            const s = sourceMagnitude[fOff + k];
+            const s = srcArr[fOff + k];
             fEHF += s * s;
           }
           for (let k = fricKSp0; k <= fricKSp1; k++) {
-            const s = sourceMagnitude[fOff + k];
+            const s = srcArr[fOff + k];
             const p = s * s;
             fESp += p;
             if (p > fMaxSp) fMaxSp = p;

@@ -406,6 +406,128 @@ function buildHissBeforeVowelControl(seed) {
   };
 }
 
+/** False-positive control for the future-vowel path, weak-HF edition:
+ * flat white noise (hfRatio ~0.59-0.71 — WEAK, below the 0.75 strong
+ * threshold) for 0.60 s immediately before a vowel. The HF-run cap counts
+ * only STRONG frames, so a weak event like this borrows the
+ * future-vowel confirmation: the guard fires on it even though it is
+ * steady background noise, not a fricative.
+ *
+ * Nit 1 (ChatGPT on PR #979): the two cap tightenings that could block
+ * it were both tried and REJECTED with measurements (see
+ * dsp02-nit-fixes-2026-12-01.md). Counting weak frames in the run blocks
+ * this control but collapses post-pause protection (processor confidence
+ * 1.00 -> 0.08 on every post-pause fixture, including /s/); lowering the
+ * strong threshold to 0.65 changes nothing (the control still fires at
+ * 1.00, because its hfRatio sits mostly below 0.65). Weak steady noise
+ * and a weak fricative after a noisy pause measure the same hfRatio
+ * range, so no cap tweak can separate them in the guard's feature space.
+ * This control therefore pins the BOUNDED residual, not a fix: the
+ * borrowing is contained to the 350 ms lookahead window before the vowel
+ * (processor test) and costs 1.00 dB of suppression on this control
+ * (worker test, bound 2 dB) — the same class as the design's accepted
+ * post-vocalic noise protection. A structural fix (e.g. an HF-onset
+ * detector) is future work, not a cap tweak. */
+function buildWeakNoiseBeforeVowelControl(seed) {
+  const n = Math.round(DUR * SR);
+  const noise = S.whiteNoise(n, seed);
+  const clean = new Float32Array(n);
+  const noiseFrom = Math.round(0.50 * SR);
+  const noiseTo = Math.round(1.10 * SR);
+  for (let i = noiseFrom; i < noiseTo; i++) clean[i] += noise[i];
+  S.normalizeRms(clean, -20);
+  // Vowel after the noise (loud, f0 150) — the following-vowel bait.
+  const { signal } = vowelSegment(Math.round(0.60 * SR), 150, VOWEL_A, seed + 7);
+  const vowelTarget = Math.pow(10, -12 / 20);
+  const r = rmsOver(signal, 0, signal.length);
+  const g = r > 0 ? vowelTarget / r : 0;
+  const vowelFrom = Math.round(1.10 * SR);
+  for (let i = 0; i < signal.length; i++) clean[vowelFrom + i] += signal[i] * g;
+  const mask = new Uint8Array(n);
+  for (let i = noiseFrom; i < noiseTo; i++) mask[i] = 1;
+  return {
+    id: 'control-weak-noise-before-vowel',
+    phoneme: 'weak-noise-before-vowel',
+    phonemeLabel: 'weak-noise-before-vowel',
+    level: 'control',
+    f0: 0,
+    kind: 'control',
+    position: 'control',
+    clean,
+    mix: clean.slice(),
+    fricMask: mask,
+    speechMask: mask,
+    controlBand: [1000, 9000],
+    fricSamples: [noiseFrom, noiseTo],
+  };
+}
+
+/**
+ * Boundary-sweep fixture (nit 3, ChatGPT on PR #979): a 12 s signal of
+ * /s/ loud tokens (180 ms fricative + 320 ms vowel, >= 400 ms silence
+ * gap between tokens so the past-vowel path can never confirm a token).
+ * Token onsets are on a 0.90 s grid, except one token whose fricative
+ * straddles the worker's first batch boundary: bsrnn_vocals has
+ * batchMax 192 frames (MLWorker effectiveBatchFrames, WASM non-mobile),
+ * so the boundary is between frames 191 and 192, sample 196608
+ * (4.096 s). That token's fricative runs 3.92-4.10 s: its tail frames
+ * are in batch 1 while the vowel starts in batch 2, so only the
+ * cross-batch lookahead can confirm them. If the worker's batch size
+ * changes, move the boundary token to the new boundary.
+ * Returns the signal plus one mask per token.
+ */
+function buildBoundarySweepFixture(seed = 9101) {
+  const dur = 12.0;
+  const n = Math.round(dur * SR);
+  const clean = new Float32Array(n);
+  const speechMask = new Uint8Array(n);
+  const vowelTarget = Math.pow(10, -12 / 20);
+  const p = PHONEMES.s;
+  const starts = [0.10, 1.00, 1.90, 2.80, 3.92, 4.90, 5.80, 6.70, 7.60, 8.50, 9.40, 10.30, 11.20];
+  const tokens = [];
+  for (let i = 0; i < starts.length; i++) {
+    const fricFrom = starts[i];
+    const fricTo = fricFrom + 0.18;
+    const vowelTo = fricTo + 0.32;
+    const fric = fricativeSegment(Math.round(0.18 * SR), 's', 150, seed + i * 31);
+    const rf = rmsOver(fric, 0, fric.length);
+    const gf = rf > 0 ? (vowelTarget * p.gain) / rf : 0;
+    const fricMask = new Uint8Array(n);
+    for (let j = Math.round(fricFrom * SR); j < Math.round(fricTo * SR); j++) {
+      clean[j] += fric[j - Math.round(fricFrom * SR)] * gf;
+      fricMask[j] = 1;
+      speechMask[j] = 1;
+    }
+    const { signal } = vowelSegment(Math.round(0.32 * SR), 150, VOWEL_A, seed + i * 31 + 7);
+    const rv = rmsOver(signal, 0, signal.length);
+    const gv = rv > 0 ? vowelTarget / rv : 0;
+    for (let j = Math.round(fricTo * SR); j < Math.round(vowelTo * SR); j++) {
+      clean[j] += signal[j - Math.round(fricTo * SR)] * gv;
+      speechMask[j] = 1;
+    }
+    tokens.push({
+      id: `sweep-token-${i}`,
+      fricMask,
+      fricSamples: [Math.round(fricFrom * SR), Math.round(fricTo * SR)],
+      boundary: i === 4,
+    });
+  }
+  const { mix } = S.mixAtSnr(clean, S.whiteNoise(n, seed + 999), 5, speechMask);
+  return {
+    id: 'boundary-sweep-s-loud',
+    phoneme: 's',
+    phonemeLabel: '/s/',
+    level: 'loud',
+    f0: 150,
+    kind: 'speech',
+    position: 'sweep',
+    clean,
+    mix,
+    speechMask,
+    tokens,
+  };
+}
+
 function buildFricativeFixtures() {
   const fixtures = [];
   let seed = 4101;
@@ -438,6 +560,8 @@ function buildFricativeFixtures() {
     seed += 17;
   }
   fixtures.push(buildHissBeforeVowelControl(seed));
+  seed += 17;
+  fixtures.push(buildWeakNoiseBeforeVowelControl(seed));
   return fixtures;
 }
 
@@ -465,4 +589,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildFricativeFixtures, PHONEMES, SR, DUR };
+module.exports = { buildFricativeFixtures, buildBoundarySweepFixture, PHONEMES, SR, DUR };
