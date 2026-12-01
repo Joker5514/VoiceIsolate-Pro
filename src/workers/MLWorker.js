@@ -1609,6 +1609,17 @@ async function runFusedSpectralMaskChain(
       }
     }
 
+    // Nit 3 / Issue A: the prefetched next batch's magnitudes, as a view
+    // for the guard's cross-batch lookahead — computed once per batch,
+    // not once per frame (a subarray is a view, not a copy, so sharing
+    // it across frames is safe). The `&& nxt` guards a failed or
+    // unresolved prefetch: the old ternary guarded nextCount only, so a
+    // null nxt would throw on nxt.batchMags; with the guard the
+    // lookahead degrades to in-batch-only instead of crashing the file.
+    const nextMags = nextCount > 0 && nxt
+      ? nxt.batchMags.subarray(0, nextCount * bins)
+      : null;
+
     for (let b = 0; b < count; b++) {
       const off = b * bins;
       for (let k = 0; k < bins; k++) {
@@ -1634,9 +1645,11 @@ async function runFusedSpectralMaskChain(
         // The prefetch microtask was queued before the model-inference
         // awaits above, so nxt is filled by the time this loop runs; on
         // the last batch nextCount is 0 and null preserves the old
-        // in-batch-only behavior.
+        // in-batch-only behavior. nextMags is the once-per-batch view
+        // computed above (Issue A: hoisted out of this loop, && nxt
+        // guarded).
         engineerProcessor.applyFrame(re, im, cur.batchMags, off, (f0 + b) * hop < pad, count - b,
-          nextCount > 0 ? nxt.batchMags.subarray(0, nextCount * bins) : null);
+          nextMags);
       }
       if (reroute) {
         rerouteConfidentResidual(re, im, cur.batchRe, cur.batchIm, off, rerouteK0, bins, WHISPER_REROUTE_P);
