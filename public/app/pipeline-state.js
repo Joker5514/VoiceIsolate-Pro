@@ -1,5 +1,5 @@
 /* ============================================
-   VoiceIsolate Pro v24.0 — PipelineState
+   VoiceIsolate Pro v25.0.2 — PipelineState
    Threads from Space v13 · State Management
    52-Param Pub/Sub · Undo/Redo · Wildcard
    ============================================ */

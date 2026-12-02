@@ -1,5 +1,5 @@
 /**
- * VoiceIsolate Pro — Paywall UI v24
+ * VoiceIsolate Pro — Paywall UI v25.0.2
  * Renders pricing cards, upgrade modals, feature gates, and trial banners.
  * Integrates with LicenseManager and Stripe Checkout (via backend redirect).
  */

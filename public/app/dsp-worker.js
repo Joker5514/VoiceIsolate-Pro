@@ -1,5 +1,5 @@
 /* ============================================
-   VoiceIsolate Pro v24.0 — DSP Worker
+   VoiceIsolate Pro v25.0.2 — DSP Worker
    Threads from Space v13 · ML Inference Thread
    Runs in a dedicated Worker. Owns all ONNX sessions.
    ============================================ */

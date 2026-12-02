@@ -1313,3 +1313,44 @@ body.eng-console.ws .vip-panel-reset:hover {
   border-color: var(--ec-border-hi);
   background: rgba(56, 189, 248, 0.08);
 }
+
+/* Honest disclosure for the canonical Standard processing profile. */
+.standard-default-disclosure {
+  margin: 6px 0 10px;
+  font-size: 0.7rem;
+  line-height: 1.45;
+  color: var(--ec-muted);
+}
+
+/* Wide workstation: rack left, main workspace right.
+   Debug/Audit retains its independent 440px dock. */
+@media (min-width: 1280px) and (min-height: 560px) {
+  body.eng-console.ws .main-grid.ec-grid {
+    grid-template-columns:
+      var(--vip-rack-w, clamp(300px, 19vw, 360px))
+      minmax(0, 1fr);
+
+    grid-template-rows:
+      minmax(0, 1fr)
+      minmax(0, 1fr);
+  }
+
+  body.eng-console.ws .ec-col-rack {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+
+    position: sticky;
+    top: calc(var(--vip-hdr-h, 48px) + 8px);
+    max-height: calc(100vh - var(--vip-hdr-h, 48px) - 24px);
+  }
+
+  body.eng-console.ws .ec-col-stage {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  body.eng-console.ws .ec-col-session {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}

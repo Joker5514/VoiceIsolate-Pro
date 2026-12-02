@@ -324,3 +324,70 @@ describe('cached plans and config versions', () => {
     expect(a).toBe(b);
   });
 });
+
+describe('fail-closed preset resolution (fix 3 §4.1-4.2)', () => {
+  test('unknown preset name resolves to null, never to Voice Clarity', () => {
+    expect(Preset.resolvePresetName('Voice Clarty')).toBeNull();
+    expect(Preset.resolvePresetName('Not A Preset')).toBeNull();
+    expect(Preset.resolveEngineerPreset('Voice Clarty')).toBeNull();
+  });
+
+  test('empty preset name still resolves to Voice Clarity', () => {
+    expect(Preset.resolvePresetName('')).toBe('Voice Clarity');
+    expect(Preset.resolvePresetName(null)).toBe('Voice Clarity');
+    expect(Preset.resolvePresetName(undefined)).toBe('Voice Clarity');
+  });
+
+  test('alias still resolves to its redirect target', () => {
+    expect(Preset.resolvePresetName('Whisper in a Club')).toBe('Aggressive Isolate');
+    expect(Preset.resolvePresetName('Stadium Crowd')).toBe('Surveillance');
+  });
+
+  test('resolveEngineerProcessingConfig throws on an unknown preset', () => {
+    expect(() => Preset.resolveEngineerProcessingConfig({}, 'Voice Clarty'))
+      .toThrow(/Unknown Engineer preset: Voice Clarty/);
+  });
+
+  test('custom preset resolves only through the explicit custom-preset path', () => {
+    // Without the passthrough the core catalog does not know the name.
+    expect(() => Preset.resolveEngineerProcessingConfig({}, 'My Custom'))
+      .toThrow(/Unknown Engineer preset: My Custom/);
+    // With it, the custom name is accepted as the preset.
+    const out = Preset.resolveEngineerProcessingConfig(
+      {},
+      'My Custom',
+      { customPresetName: 'My Custom' },
+    );
+    expect(out.resolution.mode).toBe('preset');
+    // A mismatched passthrough does not smuggle the name through.
+    expect(() => Preset.resolveEngineerProcessingConfig(
+      {},
+      'My Custom',
+      { customPresetName: 'Some Other' },
+    )).toThrow(/Unknown Engineer preset: My Custom/);
+  });
+
+  test('disabled preset cannot be processed without acknowledgement', () => {
+    expect(() => Preset.resolveEngineerProcessingConfig({}, 'Aggressive Isolate'))
+      .toThrow(/Preset unavailable: Aggressive Isolate/);
+    // The alias hits the same gate.
+    expect(() => Preset.resolveEngineerProcessingConfig({}, 'Whisper in a Club'))
+      .toThrow(/Preset unavailable: Aggressive Isolate/);
+    // Explicit acknowledgement remains supported.
+    const out = Preset.resolveEngineerProcessingConfig(
+      {},
+      'Aggressive Isolate',
+      { acknowledged: true },
+    );
+    expect(out.resolution.mode).toBe('preset');
+  });
+
+  test('unknown names are flagged, never silently normalised', () => {
+    expect(Registry.findDisabledPresetsInRecommendation({ recommendedPreset: 'Not A Preset' }))
+      .toEqual(['Not A Preset']);
+    const checked = Registry.revalidatePreset('Not A Preset');
+    expect(checked.substituted).toBe(true);
+    expect(checked.preset).toBe('Voice Clarity');
+    expect(checked.reason).toMatch(/Unknown preset/);
+  });
+});

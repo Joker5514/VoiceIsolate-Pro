@@ -51,11 +51,14 @@ describe('preset capabilities', () => {
     expect(Registry.getPresetCapability('Voice Clarity').status).toBe('ready');
   });
 
-  test('unknown preset names resolve to the Standard profile (fail-safe)', () => {
-    // resolvePresetName falls back to 'Voice Clarity' for unknown names,
-    // so an unknown name can never smuggle in a disabled preset.
-    expect(Registry.getPresetCapability('Not A Preset').id).toBe('Voice Clarity');
-    expect(Registry.isPresetEnabled('Not A Preset')).toBe(true);
+  test('unknown preset names fail closed (fix 3 §4.1)', () => {
+    // resolvePresetName returns null for unknown names instead of silently
+    // falling back to 'Voice Clarity', so an unknown name must never report
+    // as an enabled, ready preset.
+    expect(Registry.getPresetCapability('Not A Preset').enabled).toBe(false);
+    expect(Registry.getPresetCapability('Not A Preset').status).toBe('unknown');
+    expect(Registry.getPresetCapability('Not A Preset').reason).toMatch(/Unknown preset/);
+    expect(Registry.isPresetEnabled('Not A Preset')).toBe(false);
   });
 });
 

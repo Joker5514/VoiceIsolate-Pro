@@ -43,7 +43,7 @@ function buildHarness({ skipAuto = false, suggestions = {} } = {}) {
   const factory = new Function(
     'PRESETS', 'BRIDGE_RT_SLIDER_IDS', 'SLIDER_REG_BY_ID', 'SLIDER_BY_ID', 'WorkflowTier',
     'recommendEngineerPreset', 'createYieldBudget', 'structuredLog', 'globalThis',
-    'window', 'WORKER_ONLY_SPECTRAL_IDS',
+    'window', 'WORKER_ONLY_SPECTRAL_IDS', 'resolvePresetNameLocal',
     `return class Harness {
       constructor() { this.writes = []; this.params = {}; this._fileSeq = 1; this._userTouchedSliders = new Set(); }
       _isSliderLocked() { return false; }
@@ -68,11 +68,22 @@ function buildHarness({ skipAuto = false, suggestions = {} } = {}) {
     };`,
   );
   const win = { VIP_PARAMS: {} };
+  // Faithful mirror of public/app/app.js resolvePresetNameLocal (aliases
+  // redirect, unknown names are preserved) — _applyPresetValues (§4.4)
+  // normalises through it.
+  const resolvePresetNameLocal = (n) => {
+    const redirects = { 'Whisper in a Club': 'Aggressive Isolate', 'Stadium Crowd': 'Surveillance' };
+    if (!n) return 'Voice Clarity';
+    if (PRESETS[n] && !redirects[n]) return n;
+    if (redirects[n] && PRESETS[redirects[n]]) return redirects[n];
+    if (PRESETS[n]) return n;
+    return redirects[n] || n || 'Voice Clarity';
+  };
   const Harness = factory(
     PRESETS, liveIds, byId, byId,
     { shouldSkipAutoCalibrate: () => skipAuto, getDefaultPreset: () => 'Podcast Clean' },
     recommendEngineerPreset, () => ({}), () => {}, { AIIntelligence: AI }, win,
-    S.WORKER_ONLY_SPECTRAL_IDS,
+    S.WORKER_ONLY_SPECTRAL_IDS, resolvePresetNameLocal,
   );
   return { app: new Harness(), liveIds };
 }

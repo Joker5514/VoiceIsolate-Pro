@@ -52,6 +52,12 @@ import { MODEL_MANIFEST } from './ModelManifest.js';
  */
 export function getPresetCapability(name) {
   const resolved = resolvePresetName(name);
+  // Fail closed on unknown names (fix 3 §4.1): resolvePresetName no longer
+  // silently maps them to Voice Clarity, so without this guard an unknown
+  // name would report id null + enabled true + ready.
+  if (resolved === null) {
+    return { id: name, kind: 'preset', enabled: false, status: 'unknown', reason: 'Unknown preset.' };
+  }
   const preset = CALIBRATED_ENGINEER_PRESETS[resolved];
   const reason = PRESET_DISABLED[resolved] || preset?.disabledReason || null;
   if (preset?.disabled === true || reason) {
@@ -248,7 +254,7 @@ export function revalidateRecommendation(rec) {
 export function findDisabledPresetsInRecommendation(rec) {
   const found = [];
   const name = rec?.recommendedPreset;
-  if (typeof name === 'string' && !isPresetEnabled(name)) found.push(resolvePresetName(name));
+  if (typeof name === 'string' && !isPresetEnabled(name)) found.push(resolvePresetName(name) ?? name);
   return found;
 }
 

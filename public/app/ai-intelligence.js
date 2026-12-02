@@ -1,5 +1,5 @@
 /* ============================================
-   VoiceIsolate Pro v24.0 — AI Intelligence Module
+   VoiceIsolate Pro v25.0.2 — AI Intelligence Module
    Threads from Space v13 · Smart Audio Analysis
    Adaptive noise floor · Auto-preset selection
    Voice activity confidence · Scene detection

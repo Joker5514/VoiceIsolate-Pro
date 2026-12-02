@@ -1,5 +1,5 @@
 /* ============================================
-   VoiceIsolate Pro v24.0 — DSPCore
+   VoiceIsolate Pro v25.0.2 — DSPCore
    Threads from Space v13 · Pure DSP Math
    STFT/iSTFT · Biquad · Spectral · ERB
    Adaptive Wiener · Harmonic v2 · Noise Class

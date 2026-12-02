@@ -239,14 +239,14 @@
   <!-- Unified Premium Nav — Issue #820: Home, Analyze, Enhance, Compare, Export, Settings -->
   <nav class="vip-engineer-nav vip-unified-nav" aria-label="Primary">
     <a class="vip-engineer-nav__item vip-engineer-nav__item--active" href="/" data-nav="home"><span class="vip-nav__dot" aria-hidden="true"></span>Home</a>
-    <a class="vip-engineer-nav__item" href="#section-analysis" data-nav="analyze"><span class="vip-nav__dot" aria-hidden="true"></span>Analyze</a>
-    <a class="vip-engineer-nav__item" href="#section-presets" data-nav="enhance"><span class="vip-nav__dot" aria-hidden="true"></span>Enhance</a>
+    <a class="vip-engineer-nav__item" href="#section-analysis" data-nav="analyze"><span class="vip-nav__dot" aria-hidden="true"></span>Analysis</a>
+    <a class="vip-engineer-nav__item" href="#section-presets" data-nav="enhance"><span class="vip-nav__dot" aria-hidden="true"></span>Rack</a>
     <a class="vip-engineer-nav__item" href="#vizCard" data-nav="compare"><span class="vip-nav__dot" aria-hidden="true"></span>Compare</a>
     <a class="vip-engineer-nav__item" href="#section-processing" data-nav="export"><span class="vip-nav__dot" aria-hidden="true"></span>Export</a>
     <a class="vip-engineer-nav__item" href="#settings" data-nav="settings"><span class="vip-nav__dot" aria-hidden="true"></span>Settings</a>
     <!-- E4 — Audit used to be reachable only via the backtick key or the DBG
          toggle. It opens the debug panel (wired in debug-menu.js). -->
-    <a class="vip-engineer-nav__item" href="#vip-debug-panel" data-nav="audit" title="Open the debug panel and run the audit"><span class="vip-nav__dot" aria-hidden="true"></span>Audit</a>
+    <a class="vip-engineer-nav__item" href="#vip-debug-panel" data-nav="audit" title="Open the debug panel and run the audit"><span class="vip-nav__dot" aria-hidden="true"></span>Debug / Audit</a>
     <span class="vip-engineer-nav__spacer" style="flex:1"></span>
     <span class="vip-ondevice" id="engineerOnDeviceBadge"><span class="vip-ondevice__dot"></span>On-device · Private · Zero Cloud</span>
   </nav>
@@ -586,7 +586,7 @@
           <button id="btnCancelAnalysis" class="btn btn-danger" type="button" hidden>Cancel</button>
           <button id="btnExportAnalysisWav" class="btn btn-save-proc" type="button">Export WAV</button>
         </div>
-        <p class="analysis-action-hint">Analyze: findings and recommended settings only. Analyze &amp; Process: automatically processes using the recommendation. Analyze &amp; Isolate: uses the WhisperHunter collaboration workflow.</p>
+        <p class="analysis-action-hint">Analyze: findings and recommended settings only. Analyze &amp; Process: automatically processes using the recommendation. Analyze &amp; Isolate: uses the WhisperHunter collaboration workflow. Apply Recommendation: applies the recommended settings to the current controls.</p>
         <div id="analysisCollabStatus" class="analysis-collab" hidden role="status" aria-live="polite"></div>
         <div id="analysisProgress" class="analysis-progress" hidden>
           <div class="analysis-progress-bar"><div id="analysisProgressFill" class="analysis-progress-fill"></div></div>
@@ -682,13 +682,18 @@
             </select>
             <button id="openPresetModalBtn" class="btn btn-outline" type="button">Save Custom</button>
           </div>
+          <p id="standardDefaultDisclosure"
+             class="hint standard-default-disclosure">
+            Canonical default: Voice Clarity — provisional, pending
+            validation on external music beds.
+          </p>
           <div class="presets-grid" role="group" aria-label="Example presets">
             <button class="btn btn-preset" type="button" data-preset="Voice Clarity">Voice Clarity</button>
             <button class="btn btn-preset" type="button" data-preset="Podcast Clean">Podcast Clean</button>
             <button class="btn btn-preset" type="button" data-preset="Forensic Extract">Forensic Extract</button>
             <button class="btn btn-preset" type="button" data-preset="Whisper Boost">Whisper Boost</button>
             <button class="btn btn-preset" type="button" data-preset="Phone/Radio">Phone/Radio</button>
-            <button class="btn btn-preset" type="button" data-preset="Room Echo Reduction">Room Echo</button>
+            <button class="btn btn-preset" type="button" data-preset="Room Echo Reduction">Room Echo Reduction</button>
             <button class="btn btn-preset" type="button" data-preset="Hum Removal">Hum Removal</button>
             <button class="btn btn-preset" type="button" data-preset="Aggressive Isolate">Aggressive Isolate</button>
             <button class="btn btn-preset" type="button" data-preset="Surveillance">Surveillance</button>

@@ -438,6 +438,32 @@ body.v3 .v3-lanes__wave { grid-column: 2; grid-row: 1 / span 2; position: relati
 /* Absolutely positioned: the visualizer sizes the bitmap from clientHeight, so the canvas must not drive layout. */
 body.v3 .v3-lanes__wave canvas { position: absolute; inset: 12px 16px; width: calc(100% - 32px); height: calc(100% - 24px); display: block; border: 0; border-radius: 6px; background: transparent; }
 
+/* Voice and background are side-by-side stem cards. */
+body.v3 .v3-lanes {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: auto auto;
+}
+
+body.v3 .v3-lane--voice {
+  grid-column: 1;
+  grid-row: 1;
+  border-right: 1px solid var(--v3-line);
+  border-bottom: 0;
+}
+
+body.v3 .v3-lane--bg {
+  grid-column: 2;
+  grid-row: 1;
+  border-right: 0;
+  border-bottom: 0;
+}
+
+body.v3 .v3-lanes__wave {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-height: 180px;
+}
+
 /* Mute switch → compact M toggle feel */
 body.v3 .v3-lane .vip-switch {
   display: inline-flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px 0 4px; width: max-content;
@@ -474,6 +500,21 @@ body.v3 .v3-workspace .v3-transport .v3-play {
 }
 body.v3 .v3-workspace .v3-transport .v3-play:hover:not(:disabled) { background: #ff5c8a; color: #061018; }
 body.v3 .v3-workspace .v3-transport .v3-play:active:not(:disabled) { transform: scale(0.95); }
+
+/* Consistent transport targets. */
+body.v3 .v3-workspace .v3-transport .btn-tp {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+}
+
+body.v3 .v3-workspace .v3-transport .v3-play {
+  width: 56px;
+  height: 56px;
+  min-height: 56px;
+  border-radius: 50%;
+}
 body.v3 .v3-transport .time-readout { font: 400 13px/1 var(--v3-mono); font-variant-numeric: tabular-nums; color: var(--v3-fg); white-space: nowrap; }
 body.v3 .v3-seek { position: relative; flex: 1 1 160px; min-width: 120px; margin: 0; padding: 0; }
 body.v3 .v3-volume { flex: 0 1 180px; min-width: 140px; }
@@ -744,23 +785,52 @@ body.v3 .v3-local i { box-shadow: 0 0 8px rgba(49, 207, 125, .7); }
 /* Narrow: the stage wrapper is transparent, so DOM order is the stacking order. */
 body.v3 .v3-ws-stage { display: contents; }
 
-/* Wide Stems: session column left, signal + mixer stage right. The last row
-   is 1fr so a stage taller than the session column grows that filler row
-   instead of opening gaps between the session panels. */
-@media (min-width: 1280px) {
+/* Wide Stems: main processing workspace + analysis sidebar. */
+@media (min-width: 861px) {
   body.v3 #stems .v3-wrap { max-width: 1600px; }
   body.v3 .v3-workspace {
-    display: grid; gap: 0 16px; align-items: start;
-    grid-template-columns: minmax(340px, 400px) minmax(0, 1fr);
-    grid-template-rows: repeat(5, auto) 1fr;
+    display: grid;
+    grid-template-columns:
+      minmax(0, 1.55fr)
+      minmax(320px, 0.85fr);
+    gap: 0 16px;
+    align-items: start;
   }
-  body.v3 .v3-workspace > .v3-card { grid-column: 1; min-width: 0; margin-bottom: 16px; }
-  body.v3 .v3-workspace > #uploadPanel { grid-row: 1; }
-  body.v3 .v3-workspace > #analyzePanel { grid-row: 2; }
-  body.v3 .v3-workspace > #mixPanel { grid-column: 1; grid-row: 3; min-width: 0; }
-  body.v3 .v3-workspace > #speakersPanel { grid-row: 4; }
-  body.v3 .v3-workspace > #targetSpeakerLandingPanel { grid-row: 5; }
-  body.v3 .v3-ws-stage { grid-column: 2; grid-row: 1 / span 6; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+
+  body.v3 .v3-ws-stage {
+    display: contents;
+  }
+
+  body.v3 .v3-workspace > #uploadPanel {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+
+  /* Correction (LOCAL 2026-12-01): the draft assigned #stemsTilt to column 2,
+     but #stemsTilt is a child of #enhancePanel, not of .v3-workspace — the
+     selector never matched. The stems/mixer card is #enhancePanel, so it
+     takes the sidebar slot; #signalCanvasSection and #analyzePanel
+     auto-place into the free main-column rows 3 and 4. */
+  body.v3 .v3-workspace > #enhancePanel {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  body.v3 .v3-workspace > #landingTransport {
+    grid-column: 2;
+    grid-row: 3;
+  }
+
+  body.v3 .v3-workspace > #targetSpeakerLandingPanel {
+    grid-column: 2;
+    grid-row: 4;
+  }
+
+  body.v3 .v3-workspace > .v3-sticky-cta {
+    grid-column: 1 / -1;
+    grid-row: 5;
+  }
+
   body.v3 #uploadPanel .v3-drop { min-height: 200px; }
   body.v3 #signalCanvasSection .vip-signal-canvas-host { min-height: 360px; }
 }
@@ -818,4 +888,29 @@ body.v3 details.v3-mixer > summary.v3-label {
   border: 1px solid var(--v3-line);
   border-radius: 10px;
   background: var(--v3-panel);
+}
+
+body.v3 .v3-sticky-cta {
+  position: sticky;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  z-index: 30;
+
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+
+  margin-top: 12px;
+  padding: 10px 12px;
+
+  border: 1px solid var(--v3-line);
+  border-radius: 12px;
+  background: rgba(10, 14, 20, 0.94);
+  backdrop-filter: blur(16px);
+}
+
+body.v3 .v3-sticky-cta #processBtn {
+  min-width: 190px;
+  height: 44px;
+  min-height: 44px;
 }
