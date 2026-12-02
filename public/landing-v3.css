@@ -806,19 +806,36 @@ body.v3 .v3-ws-stage { display: contents; }
     grid-row: 1 / span 2;
   }
 
-  /* Correction (LOCAL 2026-12-01): the draft assigned #stemsTilt to column 2,
+  /* Correction (LOCAL 2026-12-02): the draft assigned #stemsTilt to column 2,
      but #stemsTilt is a child of #enhancePanel, not of .v3-workspace — the
-     selector never matched. The stems/mixer card is #enhancePanel, so it
-     takes the sidebar slot; #signalCanvasSection and #analyzePanel
-     auto-place into the free main-column rows 3 and 4. */
-  body.v3 .v3-workspace > #enhancePanel {
+     selector never matched. The first fix retargeted it to #enhancePanel,
+     which is ALSO nested: it lives inside .v3-tilt-host, and .v3-ws-stage is
+     display:contents, so the real grid item is .v3-tilt-host. It takes the
+     sidebar slot; #signalCanvasSection and #analyzePanel are placed
+     explicitly in the free main-column rows 3 and 4. */
+  body.v3 .v3-workspace > .v3-tilt-host {
     grid-column: 2;
     grid-row: 1 / span 2;
   }
 
-  body.v3 .v3-workspace > #landingTransport {
-    grid-column: 2;
+  body.v3 .v3-workspace > #signalCanvasSection {
+    grid-column: 1;
     grid-row: 3;
+  }
+
+  /* No rule for #landingTransport — it is NOT a grid item by design. The
+     #984 rule `> #landingTransport` could never match: nested inside
+     #enhancePanel in the static HTML, and landing.js appends it to
+     document.body on init so it renders as the fixed bottom dock
+     (premium-audio-control.css `body.v3 > details.v3-transport.pac`).
+     position:fixed would be trapped by the tilt host's perspective while
+     it stayed inside #enhancePanel, so the dock must leave the workspace.
+     Deleted, not moved — see the parse-level guard in
+     tests/ui-fix-layout-guards.test.js, which fails if this rule returns. */
+
+  body.v3 .v3-workspace > #analyzePanel {
+    grid-column: 1;
+    grid-row: 4;
   }
 
   body.v3 .v3-workspace > #targetSpeakerLandingPanel {

@@ -10,6 +10,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { JSDOM } = require('jsdom');
 
 const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
@@ -80,12 +81,50 @@ describe('Landing layout (fix 5 §6.1)', () => {
     const block = landingCss.match(/@media \(min-width: 861px\) \{[\s\S]*?\n\}/);
     expect(block).not.toBeNull();
     expect(block[0]).toMatch(/grid-template-columns:\s*minmax\(0, 1\.55fr\)\s*minmax\(320px, 0\.85fr\)/);
-    expect(block[0]).toContain('.v3-workspace > #uploadPanel');
-    expect(block[0]).toContain('.v3-workspace > #enhancePanel');
-    expect(block[0]).toContain('.v3-workspace > #landingTransport');
-    expect(block[0]).toContain('.v3-workspace > .v3-sticky-cta');
     // The old 1280px session-column layout is gone.
     expect(landingCss).not.toContain('grid-template-columns: minmax(340px, 400px)');
+  });
+
+  test('every grid-targeted selector matches a real grid item (parse-level)', () => {
+    // The old guard only checked the CSS text contained the selectors
+    // (.toContain('.v3-workspace > #enhancePanel')) — and it PASSED while
+    // the rules were dead: #enhancePanel is nested inside .v3-tilt-host,
+    // #landingTransport inside #enhancePanel, and the transport is
+    // reparented to document.body at runtime anyway (landing.js). So parse
+    // the DOM and the CSS and compute what actually matches.
+    const dom = new JSDOM(landingHtml);
+    const workspace = dom.window.document.querySelector('.v3-workspace');
+    expect(workspace).not.toBeNull();
+
+    // Grid items are the workspace's direct children, expanding any
+    // display:contents wrapper. Which wrappers those are comes from the
+    // CSS itself, not from a hardcoded class list.
+    const contentsSelectors = [...code(landingCss).matchAll(/([^{}]+)\{\s*display:\s*contents\s*;/g)]
+      .map((m) => m[1].trim())
+      .filter(Boolean);
+    expect(contentsSelectors.length).toBeGreaterThan(0);
+    const gridItems = [];
+    for (const child of workspace.children) {
+      const transparent = contentsSelectors.some((sel) => {
+        try { return child.matches(sel); } catch { return false; }
+      });
+      if (transparent) gridItems.push(...child.children);
+      else gridItems.push(child);
+    }
+
+    // Every `body.v3 .v3-workspace > X` selector in the 861px block must
+    // match one of those grid items — otherwise the rule can never apply.
+    const block = landingCss.match(/@media \(min-width: 861px\) \{[\s\S]*?\n\}/);
+    expect(block).not.toBeNull();
+    const targets = [...code(block[0]).matchAll(/\.v3-workspace\s*>\s*([#.][\w-]+)\s*\{/g)]
+      .map((m) => m[1]);
+    expect(targets.length).toBeGreaterThan(0);
+    for (const target of targets) {
+      const matched = gridItems.some((el) => {
+        try { return el.matches(target); } catch { return false; }
+      });
+      expect(matched).toBe(true);
+    }
   });
 
   test('stems are two side-by-side cards with the wave below', () => {
