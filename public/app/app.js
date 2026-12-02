@@ -3637,6 +3637,10 @@ class VoiceIsolatePro {
       }
     }
     this._activePresetName = name;
+    // Manual-only acknowledgement of a disabled preset is recorded for
+    // this session only, so the Process-time config resolver can honour
+    // it (§4.2). Any ordinary selection clears it. Never persisted.
+    this._acknowledgedPresetName = acknowledged === true ? name : null;
     // A button or dropdown pick is the user's choice: post-Process
     // calibration must not swap it for its own recommendation (t24u).
     // Programmatic applies (tier switch, WhisperHunter) replace it: the UI now
@@ -3663,9 +3667,10 @@ class VoiceIsolatePro {
     // Disabled presets (session 2): programmatic application (auto-calibrate,
     // recommendations) never applies them — there is no acknowledgement path
     // here by design.
-    if (PRESETS[presetName]?.disabled) return;
-    const preset = PRESETS[presetName];
+    const resolvedName = resolvePresetNameLocal(presetName);
+    const preset = PRESETS[resolvedName] || PRESETS[presetName];
     if (!preset) return;
+    if (preset.disabled) return;
     // Z.ai F5 (LOCAL 2026-12-01): never clear worker-only params on a
     // Live-Mix-only apply. That path moves bridge RT slider values only;
     // the filter below skips every non-bridge key, so an unconditional
@@ -3944,6 +3949,26 @@ class VoiceIsolatePro {
       const migrated = migrateParamSnapshot(row.params, {
         version: row.meta?.paramContractVersion,
       });
+      // A saved session can name a preset that has since been disabled.
+      // Validate before restoring its saved slider values, so the restore
+      // path cannot route around the disabled-preset selection policy
+      // (§4.3). The process-config disabled check (§4.2) is the second
+      // line of defense.
+      const savedName = row.presetName
+        ? resolvePresetNameLocal(row.presetName)
+        : null;
+      const savedPreset = savedName
+        ? (PRESETS[savedName] || PRESETS[row.presetName])
+        : null;
+      if (row.presetName && (!savedPreset || savedPreset.disabled)) {
+        const fallback = WorkflowTier.getDefaultPreset() || 'Voice Clarity';
+        this.applyPreset(fallback, { source: 'default' });
+        this.showNotification?.(
+          `Saved preset "${row.presetName}" is unavailable. Using ${fallback} instead.`,
+          'warn',
+        );
+        return;
+      }
       window.VIP_PARAMS = window.VIP_PARAMS || {};
       Object.assign(window.VIP_PARAMS, migrated.params);
       Object.assign(this.params, migrated.params);
@@ -6414,8 +6439,21 @@ class VoiceIsolatePro {
     let processingConfig;
     let processingResolution;
     try {
+      // Custom presets are not in the core catalog: pass the name only
+      // when it actually exists in the app catalog and is not a built-in
+      // or alias (§4.2). Acknowledgement is session-only (§4.2).
+      const customPresetName =
+        this._activePresetName &&
+        PRESETS[this._activePresetName] &&
+        !resolveCalibratedPresetName(this._activePresetName)
+          ? this._activePresetName
+          : null;
       ({ config: processingConfig, resolution: processingResolution } =
-        resolveEngineerProcessingConfig(effectiveParams, this._activePresetName, { source: 'engineer-process' }));
+        resolveEngineerProcessingConfig(effectiveParams, this._activePresetName, {
+          source: 'engineer-process',
+          customPresetName,
+          acknowledged: this._acknowledgedPresetName != null && this._acknowledgedPresetName === this._activePresetName,
+        }));
     } catch (err) {
       structuredLog('error', '[VIP] Process refused — invalid processing config', { error: String(err?.message || err) });
       this.showNotification?.(`Process refused: invalid processing config — ${err?.message || err}`, 'error');

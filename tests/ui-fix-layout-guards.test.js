@@ -1,0 +1,154 @@
+/**
+ * Layout / source guards for the UI fix (fixes 1, 2, 5 §6.3).
+ *
+ * Pins the disclosure, the corrected version headers, the Landing
+ * two-column grid, the Engineer rack-left reflow, and the debug-panel
+ * stacking decision — all as source guards, since there is no Chrome
+ * binary in this VM for a live layout check.
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+const root = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+
+/** Strip comments so prose examples never satisfy a guard. */
+const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, '');
+
+const engineerHtml = read('public/app/index.html');
+const engineerCss = read('public/app/engineer-console.css');
+const landingHtml = read('public/index.html');
+const landingCss = read('public/landing-v3.css');
+const debugCss = read('public/app/debug-menu.css');
+const overlayCss = read('public/app/processing-overlay.css');
+const presetCalibration = read('src/core/PresetCalibration.js');
+
+function duplicateIds(html) {
+  const ids = [...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
+  return ids.filter((v, i) => ids.indexOf(v) !== i);
+}
+
+describe('provisional disclosure (fix 1)', () => {
+  test('the disclosure sits between the presets header and the preset grid', () => {
+    const headAt = engineerHtml.indexOf('class="presets-head"');
+    const discAt = engineerHtml.indexOf('id="standardDefaultDisclosure"');
+    const gridAt = engineerHtml.indexOf('class="presets-grid"');
+    expect(headAt).toBeGreaterThan(-1);
+    expect(discAt).toBeGreaterThan(headAt);
+    expect(gridAt).toBeGreaterThan(discAt);
+  });
+
+  test('the disclosure names Voice Clarity as the canonical provisional default', () => {
+    expect(engineerHtml).toMatch(/id="standardDefaultDisclosure"[\s\S]*?Canonical default: Voice Clarity — provisional, pending\s+validation on external music beds\./);
+    expect(engineerCss).toContain('.standard-default-disclosure');
+  });
+
+  test('the canonical default is still provisional in the core module', () => {
+    expect(presetCalibration).toContain("STANDARD_DEFAULT_STATUS = 'provisional'");
+  });
+});
+
+describe('version headers (fix 2)', () => {
+  const files = [
+    'public/app/ai-intelligence.js',
+    'public/app/batch-orchestrator.js',
+    'public/app/dsp-core.js',
+    'public/app/dsp-worker.js',
+    'public/app/pipeline-state.js',
+    'public/app/ring-buffer.js',
+    'public/app/paywall.js',
+    'public/app/diarization-timeline.js',
+    'public/app/batch-processor.js',
+    'public/app/revenuecat.js',
+  ];
+  test.each(files)('%s says v25.0.2 and has no v24 header', (f) => {
+    const src = read(f);
+    expect(src).toContain('v25.0.2');
+    expect(src).not.toMatch(/v24(\.0)?\b/);
+  });
+});
+
+describe('Landing layout (fix 5 §6.1)', () => {
+  test('no duplicated IDs in either HTML shell', () => {
+    expect(duplicateIds(landingHtml)).toEqual([]);
+    expect(duplicateIds(engineerHtml)).toEqual([]);
+  });
+
+  test('two-column grid starts at 861px with main + sidebar tracks', () => {
+    const block = landingCss.match(/@media \(min-width: 861px\) \{[\s\S]*?\n\}/);
+    expect(block).not.toBeNull();
+    expect(block[0]).toMatch(/grid-template-columns:\s*minmax\(0, 1\.55fr\)\s*minmax\(320px, 0\.85fr\)/);
+    expect(block[0]).toContain('.v3-workspace > #uploadPanel');
+    expect(block[0]).toContain('.v3-workspace > #enhancePanel');
+    expect(block[0]).toContain('.v3-workspace > #landingTransport');
+    expect(block[0]).toContain('.v3-workspace > .v3-sticky-cta');
+    // The old 1280px session-column layout is gone.
+    expect(landingCss).not.toContain('grid-template-columns: minmax(340px, 400px)');
+  });
+
+  test('stems are two side-by-side cards with the wave below', () => {
+    expect(code(landingCss)).toMatch(/body\.v3 \.v3-lane--bg \{\s*grid-column: 2;/);
+    expect(code(landingCss)).toMatch(/body\.v3 \.v3-lanes__wave \{\s*grid-column: 1 \/ -1;\s*grid-row: 2;/);
+  });
+
+  test('transport targets are 40px with a 56px Play button', () => {
+    expect(code(landingCss)).toMatch(/\.v3-workspace \.v3-transport \.v3-play \{\s*width: 56px;\s*height: 56px;/);
+  });
+
+  test('sticky CTA is sticky at the bottom of the workspace', () => {
+    expect(code(landingCss)).toMatch(/body\.v3 \.v3-sticky-cta \{\s*position: sticky;\s*bottom: calc\(12px \+ env\(safe-area-inset-bottom, 0px\)\);/);
+  });
+});
+
+describe('Engineer layout (fix 5 §6.2)', () => {
+  test('top navigation uses the clearer labels with data-nav unchanged', () => {
+    expect(engineerHtml).toContain('data-nav="analyze"');
+    expect(engineerHtml).toContain('data-nav="enhance"');
+    expect(engineerHtml).toContain('data-nav="audit"');
+    expect(engineerHtml).toContain('data-nav="analyze"><span class="vip-nav__dot" aria-hidden="true"></span>Analysis</a>');
+    expect(engineerHtml).toContain('data-nav="enhance"><span class="vip-nav__dot" aria-hidden="true"></span>Rack</a>');
+    expect(engineerHtml).toContain('data-nav="audit" title="Open the debug panel and run the audit"><span class="vip-nav__dot" aria-hidden="true"></span>Debug / Audit</a>');
+  });
+
+  test('the preset button shows the full real preset name', () => {
+    expect(engineerHtml).toContain('data-preset="Room Echo Reduction">Room Echo Reduction</button>');
+    expect(engineerHtml).not.toContain('>Room Echo</button>');
+  });
+
+  test('every Analysis action is explained in visible text, not hover-only titles', () => {
+    // Fix 10 (PR #980): descriptions are visible text in the hint paragraph;
+    // the buttons must NOT carry title attributes. ChatGPT's draft proposed
+    // titles — reverted, because the repo's own guard forbids them and the
+    // visible hint already carries the explanations (extended here with the
+    // fourth action, Apply Recommendation).
+    for (const id of ['btnAnalyzeFull', 'btnApplyRecommendations', 'btnAnalyzeProcessAuto', 'btnAnalyzeWhisperCollab']) {
+      const tag = engineerHtml.match(new RegExp(`<button[^>]*id="${id}"[^>]*>`));
+      expect(tag).not.toBeNull();
+      expect(tag[0]).not.toMatch(/title="/);
+    }
+    expect(engineerHtml).toMatch(/Analyze: findings and recommended settings only\./);
+    expect(engineerHtml).toMatch(/Analyze &amp; Process: automatically processes using the recommendation\./);
+    expect(engineerHtml).toMatch(/Analyze &amp; Isolate: uses the WhisperHunter collaboration workflow\./);
+    expect(engineerHtml).toMatch(/Apply Recommendation: applies the recommended settings to the current controls\./);
+    // The button text itself is unchanged (singular "Recommendation").
+    expect(engineerHtml).toContain('id="btnApplyRecommendations"');
+    expect(engineerHtml).toContain('>Apply Recommendation</button>');
+  });
+
+  test('wide-screen rack-left reflow exists', () => {
+    const block = engineerCss.match(/@media \(min-width: 1280px\) and \(min-height: 560px\) \{[\s\S]*?\n\}/);
+    expect(block).not.toBeNull();
+    expect(block[0]).toContain('body.eng-console.ws .ec-col-rack');
+    expect(block[0]).toMatch(/\.ec-col-rack \{\s*grid-column: 1;\s*grid-row: 1 \/ span 2;/);
+  });
+
+  test('the debug panel stays above the processing overlay', () => {
+    const debugZ = Number(debugCss.match(/--z-debug-panel,\s*(\d+)/)[1]);
+    const overlayZ = Number(overlayCss.match(/--z-processing-overlay,\s*(\d+)/)[1]);
+    expect(debugZ).toBeGreaterThan(overlayZ);
+    expect(debugZ).toBe(100100);
+    expect(overlayZ).toBe(99999);
+  });
+});

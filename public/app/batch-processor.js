@@ -1,5 +1,5 @@
 /**
- * VoiceIsolate Pro — Batch Processor v24
+ * VoiceIsolate Pro — Batch Processor v25.0.2
  * Studio/Enterprise tier feature: process multiple files concurrently.
  * Offline / creator worker only — live AudioContext routing remains in
  * pipeline-orchestrator.js and queue coordination lives in batch-orchestrator.js.

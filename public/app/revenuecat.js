@@ -1,5 +1,5 @@
 /**
- * VoiceIsolate Pro — RevenueCat Integration v24
+ * VoiceIsolate Pro — RevenueCat Integration v25.0.2
  *
  * Handles in-app purchases for Android and iOS via RevenueCat SDK.
  * Falls back to Stripe web checkout when running in browser.

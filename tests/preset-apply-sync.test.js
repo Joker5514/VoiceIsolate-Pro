@@ -92,7 +92,17 @@ function buildHarness() {
     PRESETS, liveIds, byId, byId,
     { shouldSkipAutoCalibrate: () => false, getDefaultPreset: () => 'Podcast Clean' },
     recommendEngineerPreset, () => ({}), (level, msg, data) => logs.push({ level, msg, data }), {},
-    (n) => (PRESETS[n] ? n : 'Voice Clarity'), S.buildMlProcessingConfig, S.diffProcessingConfig, win,
+    // Faithful mirror of public/app/app.js resolvePresetNameLocal (aliases
+    // redirect, unknown names are preserved, empty names become Voice
+    // Clarity) so alias tests exercise the real resolution rules.
+    (n) => {
+      const redirects = { 'Whisper in a Club': 'Aggressive Isolate', 'Stadium Crowd': 'Surveillance' };
+      if (!n) return 'Voice Clarity';
+      if (PRESETS[n] && !redirects[n]) return n;
+      if (redirects[n] && PRESETS[redirects[n]]) return redirects[n];
+      if (PRESETS[n]) return n;
+      return redirects[n] || n || 'Voice Clarity';
+    }, S.buildMlProcessingConfig, S.diffProcessingConfig, win,
     S.WORKER_ONLY_SPECTRAL_IDS,
   );
   const sel = fakeSelect('Podcast Clean');
@@ -289,5 +299,55 @@ describe('programmatic applies clear the user pick (t26u follow-up)', () => {
     app.applyPreset('Podcast Clean');
     app.applyPreset('Aggressive Isolate', { source: 'user' });
     expect(app._userPresetName).toBeNull();
+  });
+});
+
+describe('_applyPresetValues alias normalisation (fix 3 §4.4)', () => {
+  test('an enabled alias applies its target preset values', () => {
+    const { app, win } = buildHarness();
+    app.applyPreset('Voice Clarity', { source: 'user' });
+    app._applyPresetValues('Stadium Crowd');
+    expect(win.VIP_PARAMS.nrAmount).toBe(PRESETS.Surveillance.nrAmount);
+    expect(app.params.nrAmount).toBe(PRESETS.Surveillance.nrAmount);
+  });
+
+  test('a disabled alias is refused, like its target', () => {
+    const { app, win } = buildHarness();
+    app.applyPreset('Voice Clarity', { source: 'user' });
+    const before = { ...app.params };
+    app._applyPresetValues('Whisper in a Club');
+    expect(app.params).toEqual(before);
+    expect(win.VIP_PARAMS.maskStrength).toBe(0.15);
+  });
+
+  test('_applyPresetValues never moves the active preset or dropdown', () => {
+    const { app, sel } = buildHarness();
+    app.applyPreset('Voice Clarity', { source: 'user' });
+    expect(app._activePresetName).toBe('Voice Clarity');
+    app._applyPresetValues('Podcast Clean', { liveMixOnly: true });
+    expect(app._activePresetName).toBe('Voice Clarity');
+    expect(sel.value).toBe('Voice Clarity');
+  });
+});
+
+describe('acknowledgement is recorded for the session only (fix 3 §4.2)', () => {
+  test('an acknowledged disabled apply records the preset; an ordinary selection clears it', () => {
+    const { app } = buildHarness();
+    app.applyPreset('Aggressive Isolate', { source: 'user', acknowledged: true });
+    expect(app._activePresetName).toBe('Aggressive Isolate');
+    expect(app._acknowledgedPresetName).toBe('Aggressive Isolate');
+    app.applyPreset('Podcast Clean', { source: 'user' });
+    expect(app._activePresetName).toBe('Podcast Clean');
+    expect(app._acknowledgedPresetName).toBeNull();
+  });
+
+  test('a refused ordinary pick of the still-active acknowledged preset does not clear the record', () => {
+    const { app } = buildHarness();
+    app.applyPreset('Aggressive Isolate', { source: 'user', acknowledged: true });
+    // Unacknowledged re-pick is refused before any state changes, so the
+    // acknowledgement of the still-active preset stands.
+    app.applyPreset('Aggressive Isolate', { source: 'user' });
+    expect(app._activePresetName).toBe('Aggressive Isolate');
+    expect(app._acknowledgedPresetName).toBe('Aggressive Isolate');
   });
 });

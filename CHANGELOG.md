@@ -11,6 +11,14 @@ and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html)
 
 - Landing hero is “Bring the voice forward.” with the Signal Glass helix on the shared Web, Android-browser, and desktop shell. The filled action is the cyan pill. Upload, stem split, and Live-Mix are unchanged.
 
+### Fixed
+
+- **Engineer preset paths fail closed** — unknown preset names now resolve to `null` (never silently to Voice Clarity); `resolveEngineerProcessingConfig()` throws on unknown or unacknowledged disabled presets, with an explicit custom-preset passthrough; saved sessions naming a disabled, aliased, or unknown preset fall back to the workflow default with a warning instead of restoring it; `_applyPresetValues()` normalises aliases without moving the active preset. The Live-Mix-only `maskStrength` protection from #982 is preserved. `src/core/PresetCalibration.js` · `src/core/CapabilityRegistry.js` · `public/app/app.js`.
+- **Provisional Standard default is disclosed in the UI** — the Engineer preset section states the canonical default (Voice Clarity) is provisional pending validation on external music beds. `public/app/index.html` · `public/app/engineer-console.css`.
+- **Process-button hint can no longer disagree with the button** — a single `refreshProcessAvailability()` authority in `public/landing.js` owns both the disabled state and the explanation across all eight Landing transitions.
+- **Stale v24 source headers** — ten `public/app/*.js` file headers corrected to v25.0.2 (comment-only).
+- **Landing and Engineer layout** — Landing gets a two-column workspace from 861px, a sticky bottom Process CTA, side-by-side stem cards, and 40px transport controls with a 56px Play button; Engineer gets clearer nav labels, the full "Room Echo Reduction" preset name, explanations on the Analysis actions, and a wide-screen rack-left reflow. Debug/Audit keeps its 440px dock above the processing overlay; a literal sticky grid sidebar for it is still open.
+
 ### Added
 
 - Release provenance (`docs/releases/release-provenance.json`) and

@@ -220,6 +220,8 @@ let ingestSeq = 0;
 let ingestInFlight = false;
 let processingInFlight = false;
 let downloadInFlight = false;
+/** Last preflight verdict, cached so every Process-button refresh agrees. */
+let lastPreflightAvailable = false;
 let hasProcessed = false;
 let processPlan = null;
 let processWatch = null;
@@ -310,21 +312,55 @@ function getAnalysisInsights() {
   return analysisInsights;
 }
 
-/** Fix 11 — the Process button's disabled reason, in visible text next to
- * the button, updated whenever its disabled state changes. The messages
- * mirror refreshPreflight's disabled expression, most specific first. */
-function updateProcessAvailabilityHint(state) {
-  const el = ui.processAvailabilityHint;
-  if (!el) return;
+/**
+ * One authority for the Landing Process button and its explanation.
+ * Every state transition updates both together.
+ */
+function refreshProcessAvailability(overrides = {}) {
+  const state = {
+    available: lastPreflightAvailable,
+    workerPresent: worker !== null,
+    ingested: Boolean(ingested),
+    ingestInFlight,
+    processingInFlight,
+    stemsInstalling,
+    downloadInFlight,
+    ...overrides,
+  };
+
+  const disabled = state.disabled ?? (
+    (!state.available && state.workerPresent) ||
+    !state.ingested ||
+    state.ingestInFlight ||
+    state.processingInFlight ||
+    state.stemsInstalling ||
+    state.downloadInFlight
+  );
+
+  if (ui.processBtn) {
+    ui.processBtn.disabled = disabled;
+  }
+
   let text;
-  if (state.processingInFlight) text = 'Processing your audio — please wait.';
-  else if (state.ingestInFlight) text = 'Decoding your recording — please wait.';
-  else if (state.stemsInstalling) text = 'Installing stems — please wait.';
-  else if (state.downloadInFlight) text = 'Preparing your download — please wait.';
-  else if (!state.available && state.workerPresent) text = 'The selected model is not available on this device — try another model.';
-  else if (!state.ingested) text = 'Import a supported recording to enable processing.';
-  else text = 'Ready — process your recording.';
-  el.textContent = text;
+  if (state.processingInFlight) {
+    text = 'Processing your audio — please wait.';
+  } else if (state.ingestInFlight) {
+    text = 'Decoding your recording — please wait.';
+  } else if (state.stemsInstalling) {
+    text = 'Installing stems — please wait.';
+  } else if (state.downloadInFlight) {
+    text = 'Preparing your download — please wait.';
+  } else if (!state.available && state.workerPresent) {
+    text = 'The selected model is not available on this device — try another model.';
+  } else if (!state.ingested) {
+    text = 'Import a supported recording to enable processing.';
+  } else {
+    text = 'Ready — process your recording.';
+  }
+
+  if (ui.processAvailabilityHint) {
+    ui.processAvailabilityHint.textContent = text;
+  }
 }
 
 async function refreshPreflight() {
@@ -332,9 +368,13 @@ async function refreshPreflight() {
   const device = await inspectQuickCleanDevice();
   if (seq !== preflightSeq) return;
   const available = quickClean.preflight(device, ingested);
+  lastPreflightAvailable = available;
   ui.modelSelect.disabled = !['wasm', 'webgpu'].includes(quickClean.backend) || processingInFlight || ingestInFlight;
-  ui.processBtn.disabled = (!available && worker !== null) || !ingested || ingestInFlight || processingInFlight || stemsInstalling || downloadInFlight;
-  updateProcessAvailabilityHint({ available, workerPresent: worker !== null, ingested, ingestInFlight, processingInFlight, stemsInstalling, downloadInFlight });
+  refreshProcessAvailability({
+    available,
+    workerPresent: worker !== null,
+    ingested: Boolean(ingested),
+  });
 }
 
 function clearProcessWatch() { clearInterval(processWatch); processWatch = null; }
@@ -893,7 +933,7 @@ async function onDownloadProcessed({ video = false, drive = false } = {}) {
   if (!hasProcessed || !mixer?.cleanBuffer || downloadInFlight || processingInFlight || ingestInFlight) return;
   downloadInFlight = true;
   updateDownloadButton();
-  ui.processBtn.disabled = true;
+  refreshProcessAvailability({ disabled: true });
   const job = beginJob('Export processed', { kind: 'export' });
   const signal = job.controller.signal;
   setProcStage('export', 5, 'Rendering current mix…');
@@ -1180,7 +1220,7 @@ function getWorker() {
           if (jid) endJob(jid, 'cancelled');
           window.__vipLandingJobId = null;
         }
-        ui.processBtn.disabled = !ingested;
+        refreshProcessAvailability({ disabled: !ingested });
         ui.fileInput.disabled = false;
         ui.modelSelect.disabled = false;
         break;
@@ -1600,7 +1640,7 @@ async function ingestFrom(file) {
   lastProvenance = null;
   if (globalThis.__vipDiagnostics) globalThis.__vipDiagnostics.lastProvenance = null;
   sourceFile = file;
-  ui.processBtn.disabled = true;
+  refreshProcessAvailability({ disabled: true });
   ui.fileInput.disabled = true;
   if (ui.downloadBtn) ui.downloadBtn.disabled = true;
   const provBtn = $('downloadProvenanceBtn');
@@ -1774,7 +1814,7 @@ async function ingestFrom(file) {
     window.__vipLandingJobId = null;
     ingested = null;
     sourceFile = null;
-    ui.processBtn.disabled = true;
+    refreshProcessAvailability({ disabled: true, ingested: false });
     updateDownloadButton();
   } finally {
     if (seq === ingestSeq) {
@@ -1950,7 +1990,7 @@ function recomputeMemoryPlan() {
   ingested.ingestionPlan = next;
   ingested.strategy = next.strategy;
   showIngestionPlan(next, sourceFile?.name || ingested.sourceName);
-  ui.processBtn.disabled = next.strategy === 'refuse';
+  refreshProcessAvailability({ disabled: next.strategy === 'refuse', ingested: next.strategy !== 'refuse' });
 }
 
 /**
@@ -2000,7 +2040,7 @@ async function processChunked() {
   hasProcessed = false;
   firstWindowPublished = false;
   chunkedExportFile = null;
-  ui.processBtn.disabled = true;
+  refreshProcessAvailability({ disabled: true });
   ui.fileInput.disabled = true;
   const job = beginJob('Chunked extraction', { kind: 'separate' });
   window.__vipLandingJobId = job.id;
@@ -2090,7 +2130,7 @@ async function onProcess() {
     lastProvenance = null;
     resetComparison();
     updateDownloadButton();
-    ui.processBtn.disabled = true;
+    refreshProcessAvailability({ disabled: true });
     ui.fileInput.disabled = true;
     ui.modelSelect.disabled = true;
     const modelIds = processPlan.modelIds;

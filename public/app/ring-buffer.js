@@ -1,5 +1,5 @@
 /* ============================================
-   VoiceIsolate Pro v24.0 — SharedRingBuffer
+   VoiceIsolate Pro v25.0.2 — SharedRingBuffer
    Threads from Space v13 · Zero-Copy Transfer
    Lock-Free · SharedArrayBuffer + Atomics
    ============================================ */

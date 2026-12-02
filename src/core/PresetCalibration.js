@@ -228,13 +228,31 @@ export function buildStandardProcessingConfig(values = {}, options = {}) {
  *
  * @param {Record<string, number>} [effectiveValues]
  * @param {string|null} [activePresetName]
- * @param {{ source?: string }} [options]
+ * @param {{ source?: string, customPresetName?: string|null, acknowledged?: boolean }} [options]
+ *   customPresetName: a user custom preset name, accepted only when it
+ *   equals activePresetName. acknowledged: session-only manual
+ *   acknowledgement of a disabled preset (never persisted).
  * @returns {{ config: object, resolution: { mode: 'standard'|'diverged'|'preset', divergences: Array<object>, substitutions: Array<object> } }}
  */
 export function resolveEngineerProcessingConfig(effectiveValues = {}, activePresetName = null, options = {}) {
-  const { source = 'engineer-process' } = options;
+  const {
+    source = 'engineer-process',
+    customPresetName = null,
+    acknowledged = false,
+  } = options;
   const values = effectiveValues || {};
-  const presetName = resolvePresetName(activePresetName);
+  const builtinName = resolvePresetName(activePresetName);
+  const presetName = builtinName ||
+    (customPresetName === activePresetName ? customPresetName : null);
+
+  if (!presetName) {
+    throw new Error(`[VIP] Unknown Engineer preset: ${activePresetName}`);
+  }
+  if (PRESET_DISABLED[presetName] && acknowledged !== true) {
+    throw new Error(
+      `[VIP] Preset unavailable: ${presetName} — ${PRESET_DISABLED[presetName]}`,
+    );
+  }
   const profileId = presetName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   if (presetName === STANDARD_DEFAULT.profile) {
     // Validate FIRST: an out-of-range / non-number canonical value is a
@@ -695,6 +713,7 @@ export function presetDisabledReason(name) {
  */
 export function resolveEngineerPreset(name, options = {}) {
   const resolved = resolvePresetName(name);
+  if (!resolved) return null;
   if (Object.prototype.hasOwnProperty.call(PRESET_DISABLED, resolved) && options.acknowledged !== true) {
     return null;
   }
@@ -702,14 +721,17 @@ export function resolveEngineerPreset(name, options = {}) {
 }
 
 /**
- * Resolve a preset name through redirects.
+ * Resolve a preset name through redirects. Missing names become
+ * 'Voice Clarity'; unknown names return null (fail closed, never a
+ * silent fallback to the Standard profile).
  * @param {string} name
+ * @returns {string|null}
  */
 export function resolvePresetName(name) {
   if (!name) return 'Voice Clarity';
   if (CALIBRATED_ENGINEER_PRESETS[name]) return name;
   if (PRESET_REDIRECTS[name]) return PRESET_REDIRECTS[name];
-  return 'Voice Clarity';
+  return null;
 }
 
 /**
