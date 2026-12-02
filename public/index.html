@@ -459,7 +459,25 @@
                     </section>
                     <section class="pac-group" aria-label="Processing">
                       <h3 class="pac-label">Processing</h3>
-                      <div class="pac-process vip-dock-process" id="landingProcessSlot"></div>
+                      <div class="pac-process vip-dock-process" id="landingProcessSlot">
+                        <button
+                          id="processBtn"
+                          class="vip-btn vip-btn--primary vip-tap"
+                          type="button"
+                          disabled
+                          aria-describedby="quickCleanStatus processAvailabilityHint">
+                          Isolate &amp; Enhance
+                        </button>
+                      </div>
+                      <button
+                        id="cancelProcessBtn"
+                        class="vip-btn vip-btn--ghost vip-tap"
+                        type="button"
+                        hidden
+                        disabled
+                        aria-label="Cancel processing">
+                        Cancel
+                      </button>
                       <p id="landingTransportStatus" class="pac-status" role="status">Ready</p>
                     </section>
                   </div>
@@ -553,27 +571,6 @@
           <summary id="targetSpeakerLandingLabel" class="v3-label">Focus on one voice</summary>
           <div id="targetSpeakerPanel" aria-label="Target speaker enrollment and isolation"></div>
         </details>
-
-        <div class="v3-sticky-cta" role="group" aria-label="Processing actions">
-          <button
-            id="cancelProcessBtn"
-            class="vip-btn vip-btn--ghost vip-tap"
-            type="button"
-            hidden
-            disabled
-            aria-label="Cancel processing">
-            Cancel
-          </button>
-
-          <button
-            id="processBtn"
-            class="vip-btn vip-btn--primary vip-tap"
-            type="button"
-            disabled
-            aria-describedby="quickCleanStatus processAvailabilityHint">
-            Isolate &amp; Enhance
-          </button>
-        </div>
       </main>
 
       <p class="v3-aside">Need per-band EQ, dynamics, gate, per-speaker lanes or forensic views? <a href="#engineer">Open the Engineer Console</a>.</p>

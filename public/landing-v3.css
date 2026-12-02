@@ -843,11 +843,6 @@ body.v3 .v3-ws-stage { display: contents; }
     grid-row: 4;
   }
 
-  body.v3 .v3-workspace > .v3-sticky-cta {
-    grid-column: 1 / -1;
-    grid-row: 5;
-  }
-
   body.v3 #uploadPanel .v3-drop { min-height: 200px; }
   body.v3 #signalCanvasSection .vip-signal-canvas-host { min-height: 360px; }
 }
@@ -905,29 +900,4 @@ body.v3 details.v3-mixer > summary.v3-label {
   border: 1px solid var(--v3-line);
   border-radius: 10px;
   background: var(--v3-panel);
-}
-
-body.v3 .v3-sticky-cta {
-  position: sticky;
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  z-index: 30;
-
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 8px;
-
-  margin-top: 12px;
-  padding: 10px 12px;
-
-  border: 1px solid var(--v3-line);
-  border-radius: 12px;
-  background: rgba(10, 14, 20, 0.94);
-  backdrop-filter: blur(16px);
-}
-
-body.v3 .v3-sticky-cta #processBtn {
-  min-width: 190px;
-  height: 44px;
-  min-height: 44px;
 }

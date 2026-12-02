@@ -136,8 +136,23 @@ describe('Landing layout (fix 5 §6.1)', () => {
     expect(code(landingCss)).toMatch(/\.v3-workspace \.v3-transport \.v3-play \{\s*width: 56px;\s*height: 56px;/);
   });
 
-  test('sticky CTA is sticky at the bottom of the workspace', () => {
-    expect(code(landingCss)).toMatch(/body\.v3 \.v3-sticky-cta \{\s*position: sticky;\s*bottom: calc\(12px \+ env\(safe-area-inset-bottom, 0px\)\);/);
+  test('no sticky CTA remains: Process lives in the transport dock', () => {
+    // Randy's call (2026-12-02): Process lives in the transport dock. The
+    // .v3-sticky-cta container is gone — no empty bar holding only a hidden
+    // Cancel — and its grid + sticky rules go with it. #processBtn starts
+    // inside #landingProcessSlot; #cancelProcessBtn sits beside it in the
+    // same Processing group; placeProcess() still moves Process to the
+    // collapsed bar on init, unchanged.
+    expect(landingHtml).not.toContain('v3-sticky-cta');
+    expect(code(landingCss)).not.toContain('v3-sticky-cta');
+    const slot = landingHtml.match(/<div[^>]*id="landingProcessSlot"[^>]*>[\s\S]*?<\/div>/);
+    expect(slot).not.toBeNull();
+    expect(slot[0]).toContain('id="processBtn"');
+    const slotAt = landingHtml.indexOf('id="landingProcessSlot"');
+    const cancelAt = landingHtml.indexOf('id="cancelProcessBtn"');
+    const statusAt = landingHtml.indexOf('id="landingTransportStatus"');
+    expect(cancelAt).toBeGreaterThan(slotAt);
+    expect(statusAt).toBeGreaterThan(cancelAt);
   });
 });
 
