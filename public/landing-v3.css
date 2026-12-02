@@ -806,29 +806,41 @@ body.v3 .v3-ws-stage { display: contents; }
     grid-row: 1 / span 2;
   }
 
-  /* Correction (LOCAL 2026-12-01): the draft assigned #stemsTilt to column 2,
+  /* Correction (LOCAL 2026-12-02): the draft assigned #stemsTilt to column 2,
      but #stemsTilt is a child of #enhancePanel, not of .v3-workspace — the
-     selector never matched. The stems/mixer card is #enhancePanel, so it
-     takes the sidebar slot; #signalCanvasSection and #analyzePanel
-     auto-place into the free main-column rows 3 and 4. */
-  body.v3 .v3-workspace > #enhancePanel {
+     selector never matched. The first fix retargeted it to #enhancePanel,
+     which is ALSO nested: it lives inside .v3-tilt-host, and .v3-ws-stage is
+     display:contents, so the real grid item is .v3-tilt-host. It takes the
+     sidebar slot; #signalCanvasSection and #analyzePanel are placed
+     explicitly in the free main-column rows 3 and 4. */
+  body.v3 .v3-workspace > .v3-tilt-host {
     grid-column: 2;
     grid-row: 1 / span 2;
   }
 
-  body.v3 .v3-workspace > #landingTransport {
-    grid-column: 2;
+  body.v3 .v3-workspace > #signalCanvasSection {
+    grid-column: 1;
     grid-row: 3;
+  }
+
+  /* No rule for #landingTransport — it is NOT a grid item by design. The
+     #984 rule `> #landingTransport` could never match: nested inside
+     #enhancePanel in the static HTML, and landing.js appends it to
+     document.body on init so it renders as the fixed bottom dock
+     (premium-audio-control.css `body.v3 > details.v3-transport.pac`).
+     position:fixed would be trapped by the tilt host's perspective while
+     it stayed inside #enhancePanel, so the dock must leave the workspace.
+     Deleted, not moved — see the parse-level guard in
+     tests/ui-fix-layout-guards.test.js, which fails if this rule returns. */
+
+  body.v3 .v3-workspace > #analyzePanel {
+    grid-column: 1;
+    grid-row: 4;
   }
 
   body.v3 .v3-workspace > #targetSpeakerLandingPanel {
     grid-column: 2;
     grid-row: 4;
-  }
-
-  body.v3 .v3-workspace > .v3-sticky-cta {
-    grid-column: 1 / -1;
-    grid-row: 5;
   }
 
   body.v3 #uploadPanel .v3-drop { min-height: 200px; }
@@ -888,29 +900,4 @@ body.v3 details.v3-mixer > summary.v3-label {
   border: 1px solid var(--v3-line);
   border-radius: 10px;
   background: var(--v3-panel);
-}
-
-body.v3 .v3-sticky-cta {
-  position: sticky;
-  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-  z-index: 30;
-
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 8px;
-
-  margin-top: 12px;
-  padding: 10px 12px;
-
-  border: 1px solid var(--v3-line);
-  border-radius: 12px;
-  background: rgba(10, 14, 20, 0.94);
-  backdrop-filter: blur(16px);
-}
-
-body.v3 .v3-sticky-cta #processBtn {
-  min-width: 190px;
-  height: 44px;
-  min-height: 44px;
 }

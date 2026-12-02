@@ -171,11 +171,19 @@ describe('single-writer invariant (source guards)', () => {
     expect(landingHtml).toContain('id="processAvailabilityHint"');
   });
 
-  test('the Process button lives in the sticky CTA, not the upload row', () => {
-    const cta = landingHtml.match(/<div class="v3-sticky-cta"[\s\S]*?<\/div>/);
-    expect(cta).not.toBeNull();
-    expect(cta[0]).toContain('id="processBtn"');
-    expect(cta[0]).toContain('id="cancelProcessBtn"');
+  test('Process lives in the transport dock, not a sticky CTA (Randy, 2026-12-02)', () => {
+    expect(landingHtml).not.toContain('v3-sticky-cta');
+    // #processBtn starts inside #landingProcessSlot; #cancelProcessBtn sits
+    // beside it in the same Processing group. placeProcess() still moves
+    // Process to the collapsed bar on init — that behaviour is unchanged.
+    const slot = landingHtml.match(/<div[^>]*id="landingProcessSlot"[^>]*>[\s\S]*?<\/div>/);
+    expect(slot).not.toBeNull();
+    expect(slot[0]).toContain('id="processBtn"');
+    const slotAt = landingHtml.indexOf('id="landingProcessSlot"');
+    const cancelAt = landingHtml.indexOf('id="cancelProcessBtn"');
+    const statusAt = landingHtml.indexOf('id="landingTransportStatus"');
+    expect(cancelAt).toBeGreaterThan(slotAt);
+    expect(statusAt).toBeGreaterThan(cancelAt);
     expect(landingHtml).not.toContain('v3-row__end');
   });
 });
