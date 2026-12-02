@@ -4,6 +4,11 @@
   "buildCommand": "node scripts/vercel-build.js",
   "installCommand": "bash scripts/vercel-install.sh",
   "framework": null,
+  "git": {
+    "deploymentEnabled": {
+      "main": false
+    }
+  },
   "redirects": [
     {
       "source": "/download/VoiceIsolate-Pro-android-debug.apk",
