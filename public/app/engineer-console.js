@@ -156,11 +156,10 @@
     annotateSummary('#section-separation', 'Isolation depth');
     annotateSummary('#tab-extreme-group', 'Whisper / forensic');
 
-    // Collapse heavy panels by default for cleaner rack (IDs stay)
+    // Slider groups stay open by default (full-size boxes, sliders
+    // reachable without opening each group); only the whisper-hunter
+    // tool panel stays collapsed.
     collapseUnlessOpen([
-      '#section-advanced',
-      '#tab-extreme-group',
-      '#section-spectral',
       '#section-whisper-hunter',
     ]);
     main.append(colSession, colStage, colRack);
