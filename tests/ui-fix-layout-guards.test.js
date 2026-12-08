@@ -164,17 +164,13 @@ describe('Landing layout (fix 5 §6.1)', () => {
     );
   });
 
-  test('narrow engineer grid is one column for workstation bodies', () => {
-    // Live phone check (Dec 8): the <=780px single-column rule loses to
-    // the later <=1279px two-column rule for .ws bodies (higher
-    // specificity), so the Engineer grid stayed two columns on a phone
-    // and the column headings clipped at the right edge. This pins the
-    // later narrow override, placements included.
+  test('narrow engineer grid is one column without the workstation class', () => {
+    // The <=780px single-column rule must not require .ws: the Engineer
+    // page only adds .ws on desktops (min-width 1024px), so on phones the
+    // grid stacks by this rule alone. (A .ws-scoped narrow rule was tried
+    // Dec 8 and never matched live.)
     expect(code(engineerCss)).toMatch(
-      /@media \(max-width: 780px\) \{[\s\S]*?body\.eng-console\.ws \.main-grid\.ec-grid \{\s*grid-template-columns: minmax\(0, 1fr\);/,
-    );
-    expect(code(engineerCss)).toMatch(
-      /@media \(max-width: 780px\) \{[\s\S]*?body\.eng-console\.ws \.ec-col-rack \{\s*grid-column: 1;\s*grid-row: auto;/,
+      /@media \(max-width: 780px\) \{[\s\S]*?body\.eng-console \.main-grid\.ec-grid \{\s*grid-template-columns: minmax\(0, 1fr\);/,
     );
   });
 
@@ -182,9 +178,11 @@ describe('Landing layout (fix 5 §6.1)', () => {
     // Live phone check (Dec 8): the stage/session columns' overlay chrome
     // (a lone MAXIMIZE button) floats over the header label row and covers
     // the right-aligned micro label (WAVEFORM SCOPE, INPUT BUS). On phones
-    // the chrome goes back in flow at the top of the column.
+    // the chrome goes back in flow at the top of the column. The selector
+    // must not require .ws — the Engineer page only adds .ws on desktops
+    // (min-width 1024px), so a .ws-scoped rule never matches on a phone.
     expect(code(workspaceBlocksCss)).toMatch(
-      /@media \(max-width: 780px\) \{[\s\S]*?\.ec-col-stage\.vip-block--overlay > \.vip-block-chrome[\s\S]*?position: static;/,
+      /@media \(max-width: 780px\) \{[\s\S]*?body\.eng-console \.ec-col-stage\.vip-block--overlay > \.vip-block-chrome[\s\S]*?\{\s*position: static;/,
     );
   });
 

@@ -249,9 +249,11 @@ body.eng-console.ws .ec-col-stage {
      (a lone MAXIMIZE button) floats over the header label row and covers
      the right-aligned micro label (WAVEFORM SCOPE, INPUT BUS). Put the
      chrome back in flow at the top of the column so the labels read fully
-     and the button stays reachable. */
-  body.eng-console.ws .ec-col-stage.vip-block--overlay > .vip-block-chrome,
-  body.eng-console.ws .ec-col-session.vip-block--overlay > .vip-block-chrome {
+     and the button stays reachable. NOTE: do not scope this to .ws — the
+     Engineer page only adds .ws on desktops (min-width 1024px), so a
+     .ws-scoped rule never matches on a phone. */
+  body.eng-console .ec-col-stage.vip-block--overlay > .vip-block-chrome,
+  body.eng-console .ec-col-session.vip-block--overlay > .vip-block-chrome {
     position: static;
     order: -1;
     padding: 4px 0;

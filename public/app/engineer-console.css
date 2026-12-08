@@ -903,22 +903,10 @@ body.eng-console.ws .ec-col {
   body.eng-console.ws .ec-col-rack { grid-column: 2; grid-row: 1; }
   body.eng-console.ws .ec-col-session { grid-column: 2; grid-row: 2; }
 }
-/* Phones: the <=780px single-column rule above loses to this <=1279px
-   two-column rule for .ws bodies — higher specificity — so the Engineer
-   grid stayed two columns on a phone, squeezing the stage to a sliver
-   and clipping the column headings at the right edge. This later, equally
-   specific block restores the single column, and resets the two-column
-   placements (without the reset the rack/session would land in an
-   implicit second column — the same orphan trap as the Stems lanes). */
-@media (max-width: 780px) {
-  body.eng-console.ws .main-grid.ec-grid {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
-  }
-  body.eng-console.ws .ec-col-stage { grid-column: 1; grid-row: auto; }
-  body.eng-console.ws .ec-col-rack { grid-column: 1; grid-row: auto; }
-  body.eng-console.ws .ec-col-session { grid-column: 1; grid-row: auto; }
-}
+/* NOTE: do not add a .ws-scoped narrow override here — the Engineer page
+   only adds .ws on desktops (min-width 1024px, engineer-console.js), so
+   on phones the <=780px single-column rule above is what stacks the grid,
+   and a .ws-scoped rule would be dead code. */
 /* Fixed-height flex columns would otherwise squeeze every panel to fit. */
 body.eng-console.ws .ec-col > * { flex-shrink: 0; }
 body.eng-console.ws .ec-col-stage { order: 1; }
