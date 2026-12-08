@@ -473,6 +473,16 @@ body.eng-console.neural-console .nc-preset {
   body.eng-console.neural-console .hdr { margin: 0; border-radius: 0 !important; }
 }
 
+@media (max-width: 640px) {
+  /* Narrow: the three mode tabs' min-content (~380px at the base padding)
+     is wider than a phone viewport, and body overflow-x:hidden clips the
+     rest of the page's right edge with it (FORENSIC, the LOCAL DSP badge).
+     Shrink the tabs so the bar fits. */
+  body.eng-console.neural-console .nc-tabs-wrap { padding: 10px 8px 2px; }
+  body.eng-console.neural-console .nc-tabs { max-width: 100%; }
+  body.eng-console.neural-console .nc-tab { padding: 10px 12px; font-size: 10px; letter-spacing: 0.08em; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   body.eng-console.neural-console .nc-btn,
   body.eng-console.neural-console .nc-tab,

@@ -22,6 +22,8 @@ const engineerHtml = read('public/app/index.html');
 const engineerCss = read('public/app/engineer-console.css');
 const landingHtml = read('public/index.html');
 const landingCss = read('public/landing-v3.css');
+const workspaceBlocksCss = read('public/workspace-blocks.css');
+const neuralConsoleCss = read('public/app/neural-console.css');
 const debugCss = read('public/app/debug-menu.css');
 const overlayCss = read('public/app/processing-overlay.css');
 const presetCalibration = read('src/core/PresetCalibration.js');
@@ -130,6 +132,36 @@ describe('Landing layout (fix 5 §6.1)', () => {
   test('stems are two side-by-side cards with the wave below', () => {
     expect(code(landingCss)).toMatch(/body\.v3 \.v3-lane--bg \{\s*grid-column: 2;/);
     expect(code(landingCss)).toMatch(/body\.v3 \.v3-lanes__wave \{\s*grid-column: 1 \/ -1;\s*grid-row: 2;/);
+  });
+
+  test('narrow stems lanes stack full-width (no implicit second column)', () => {
+    // Phone screenshots (Dec 8): the background lane stayed pinned to
+    // grid-column 2 after the grid collapsed to one column, so it landed
+    // in an implicit second column squeezed beside the voice lane — the
+    // two sliders read as one doubled track. The base side-by-side rules
+    // above still stand; this pins the narrow reset.
+    expect(code(landingCss)).toMatch(
+      /@media \(max-width: 640px\) \{[\s\S]*?body\.v3 \.v3-lane--bg \{\s*grid-column: 1;\s*grid-row: 2;/,
+    );
+  });
+
+  test('narrow stems hides nested lane/wave chrome when expanded', () => {
+    // The voice lane, background lane, and wave are sub-blocks of the
+    // mixer; each injects its own Collapse/Maximize row — eight 44px
+    // buttons piled over the sliders on a phone. Only the mixer's own
+    // chrome stays; a collapsed lane keeps its chrome so it can expand.
+    expect(code(workspaceBlocksCss)).toMatch(
+      /@media \(max-width: 640px\) \{[\s\S]*?\.v3-lane:not\(\.vip-block--collapsed\) > \.vip-block-chrome[\s\S]*?display: none;/,
+    );
+  });
+
+  test('narrow neural-console tabs shrink to fit a phone viewport', () => {
+    // The three mode tabs' min-content (~380px at base padding) exceeds a
+    // phone viewport, and body overflow-x:hidden clips the page's right
+    // edge with it (FORENSIC, the LOCAL DSP badge).
+    expect(code(neuralConsoleCss)).toMatch(
+      /@media \(max-width: 640px\) \{[\s\S]*?body\.eng-console\.neural-console \.nc-tab \{\s*padding: 10px 12px;/,
+    );
   });
 
   test('transport targets are 40px with a 56px Play button', () => {

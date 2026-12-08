@@ -626,6 +626,12 @@ body.v3 .v3-close .vip-cta-band { display: flex; gap: 10px; flex-wrap: wrap; mar
   body.v3 .v3-actions .v3-btn--primary { flex: 1 1 auto; }
   body.v3 .v3-lanes { grid-template-columns: 1fr; }
   body.v3 .v3-lane { border-right: 0; border-bottom: 1px solid var(--v3-line); }
+  /* Narrow: the lanes stack full-width. The base rules pin the background
+     lane to column 2 for the side-by-side desktop layout — without this
+     reset it lands in an implicit second column, squeezed beside the voice
+     lane, and the two sliders read as one doubled track. */
+  body.v3 .v3-lane--voice { grid-column: 1; grid-row: 1; }
+  body.v3 .v3-lane--bg { grid-column: 1; grid-row: 2; }
   body.v3 .v3-lanes__wave { grid-column: 1; grid-row: auto; min-height: 160px; }
   body.v3 .v3-lanes__wave canvas { min-height: 136px; }
   body.v3 .v3-row #modelSelect { flex: 1 1 0; min-width: 0; width: auto; }

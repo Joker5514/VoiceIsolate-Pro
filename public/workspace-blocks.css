@@ -230,3 +230,16 @@ body.eng-console.ws .ec-col-stage {
     opacity: 1;
   }
 }
+
+@media (max-width: 640px) {
+  /* Narrow stems mixer: the voice lane, background lane, and wave are
+     sub-blocks of the mixer, and each injects its own Collapse/Maximize
+     row — eight 44px buttons piled over the sliders. Keep only the
+     mixer's own chrome; the lanes still collapse with it. The buttons
+     stay in the DOM (the parity suite clicks them); a collapsed lane
+     keeps its chrome so it can still be expanded. */
+  body.v3 #enhancePanel .v3-lane:not(.vip-block--collapsed) > .vip-block-chrome,
+  body.v3 #enhancePanel .v3-lanes__wave:not(.vip-block--collapsed) > .vip-block-chrome {
+    display: none;
+  }
+}
