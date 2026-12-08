@@ -178,6 +178,16 @@ describe('Landing layout (fix 5 §6.1)', () => {
     );
   });
 
+  test('narrow engineer columns keep their labels clear of floating chrome', () => {
+    // Live phone check (Dec 8): the stage/session columns' overlay chrome
+    // (a lone MAXIMIZE button) floats over the header label row and covers
+    // the right-aligned micro label (WAVEFORM SCOPE, INPUT BUS). On phones
+    // the chrome goes back in flow at the top of the column.
+    expect(code(workspaceBlocksCss)).toMatch(
+      /@media \(max-width: 780px\) \{[\s\S]*?\.ec-col-stage\.vip-block--overlay > \.vip-block-chrome[\s\S]*?position: static;/,
+    );
+  });
+
   test('transport targets are 40px with a 56px Play button', () => {
     expect(code(landingCss)).toMatch(/\.v3-workspace \.v3-transport \.v3-play \{\s*width: 56px;\s*height: 56px;/);
   });

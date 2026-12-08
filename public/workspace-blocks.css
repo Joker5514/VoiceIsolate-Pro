@@ -243,3 +243,17 @@ body.eng-console.ws .ec-col-stage {
     display: none;
   }
 }
+
+@media (max-width: 780px) {
+  /* Phones: the stage/session columns are overlay blocks, so their chrome
+     (a lone MAXIMIZE button) floats over the header label row and covers
+     the right-aligned micro label (WAVEFORM SCOPE, INPUT BUS). Put the
+     chrome back in flow at the top of the column so the labels read fully
+     and the button stays reachable. */
+  body.eng-console.ws .ec-col-stage.vip-block--overlay > .vip-block-chrome,
+  body.eng-console.ws .ec-col-session.vip-block--overlay > .vip-block-chrome {
+    position: static;
+    order: -1;
+    padding: 4px 0;
+  }
+}
