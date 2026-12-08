@@ -164,6 +164,20 @@ describe('Landing layout (fix 5 §6.1)', () => {
     );
   });
 
+  test('narrow engineer grid is one column for workstation bodies', () => {
+    // Live phone check (Dec 8): the <=780px single-column rule loses to
+    // the later <=1279px two-column rule for .ws bodies (higher
+    // specificity), so the Engineer grid stayed two columns on a phone
+    // and the column headings clipped at the right edge. This pins the
+    // later narrow override, placements included.
+    expect(code(engineerCss)).toMatch(
+      /@media \(max-width: 780px\) \{[\s\S]*?body\.eng-console\.ws \.main-grid\.ec-grid \{\s*grid-template-columns: minmax\(0, 1fr\);/,
+    );
+    expect(code(engineerCss)).toMatch(
+      /@media \(max-width: 780px\) \{[\s\S]*?body\.eng-console\.ws \.ec-col-rack \{\s*grid-column: 1;\s*grid-row: auto;/,
+    );
+  });
+
   test('transport targets are 40px with a 56px Play button', () => {
     expect(code(landingCss)).toMatch(/\.v3-workspace \.v3-transport \.v3-play \{\s*width: 56px;\s*height: 56px;/);
   });
