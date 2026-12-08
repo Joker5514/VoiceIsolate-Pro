@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VoiceIsolate-Pro — 7 Alternative UI Directions</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;700&family=Roboto+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,500;6..72,600;6..72,700&family=Inter:wght@400;500;600;700&family=Archivo:wght@400;600;700;900&family=Archivo+Black&family=IBM+Plex+Sans:wght@400;500;600;700&family=Fraunces:wght@500;600;700&family=Space+Mono:wght@400;700&family=DM+Serif+Display&family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#e8e6e0;color:#1d1d1f;font-family:Inter,system-ui,-apple-system,sans-serif;line-height:1.45}
+.wrap{max-width:1060px;margin:0 auto;padding:18px 14px 70px}
+.page-head h1{font-size:26px;line-height:1.15;margin:4px 0 6px;letter-spacing:-.01em}
+.page-head .sub{color:#55554f;font-size:14px;max-width:640px}
+.note{margin:16px 0 6px;padding:12px 14px;background:#fff8d6;border:1px solid #e3cd6a;border-radius:10px;font-size:13px}
+.toc{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+.toc a{font:600 12px Inter,system-ui,sans-serif;text-decoration:none;color:#1d1d1f;background:#fff;border:1px solid #cfccc2;border-radius:999px;padding:7px 12px}
+.toc a:hover{border-color:#1d1d1f}
+.design{border-radius:20px;overflow:hidden;margin:30px 0;box-shadow:0 12px 34px rgba(20,20,20,.16);background:var(--bg);color:var(--ink)}
+.d-head{padding:22px 22px 4px}
+.rank{font:600 11px var(--fm,monospace);letter-spacing:.16em;text-transform:uppercase;opacity:.72}
+.d-head h2{font-family:var(--fh);font-size:32px;line-height:1.05;margin:8px 0 4px}
+.d-head .concept{font-size:15px;opacity:.88;max-width:640px}
+.meta{display:grid;gap:14px;padding:16px 22px 4px}
+@media(min-width:660px){.meta{grid-template-columns:1.15fr .85fr}}
+.meta h3{font:600 11px var(--fm,monospace);letter-spacing:.14em;text-transform:uppercase;opacity:.65;margin:0 0 8px}
+.swatches{display:flex;gap:10px;flex-wrap:wrap}
+.sw{width:58px}
+.sw i{display:block;height:34px;border-radius:8px;border:1px solid rgba(0,0,0,.18)}
+.sw span{font:500 10px var(--fm,monospace);display:block;margin-top:4px;word-break:break-all}
+.fonts{font-size:13px;line-height:1.6}
+.trade{font-size:13px;border-top:1px solid var(--line);margin:2px 22px 0;padding:12px 0}
+.trade b{font-weight:700}
+.sig{margin:14px 22px 4px;border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--card)}
+.sig-cap{font:600 11px var(--fm,monospace);letter-spacing:.14em;text-transform:uppercase;opacity:.65;margin-bottom:10px}
+.mock{margin:14px 22px 20px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--card)}
+.mock-tag{font:600 11px var(--fm,monospace);letter-spacing:.14em;text-transform:uppercase;padding:9px 14px;border-bottom:1px solid var(--line);opacity:.85;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.mbody{padding:16px 14px}
+.mbody h3{font-family:var(--fh);font-size:21px;line-height:1.15;margin:0 0 4px}
+.mbody .lede{font-size:13px;opacity:.8;margin:0 0 12px}
+.up{border:1.5px dashed var(--line2);border-radius:10px;padding:18px 12px;text-align:center}
+.up b{display:block;font-size:14px}
+.up span{font-size:12px;opacity:.75}
+.up .browse{display:inline-block;margin-top:10px;padding:7px 16px;border-radius:999px;background:var(--acc);color:var(--onacc);font:600 12px var(--fb,inherit)}
+.stems{display:grid;gap:8px;margin-top:12px}
+.stem{display:flex;align-items:center;gap:10px}
+.stem b{width:104px;flex:none;font-size:12px;font-weight:600}
+.stem svg{flex:1;height:26px;min-width:0}
+.stem .lvl{font:500 11px var(--fm,monospace);opacity:.75;flex:none}
+.sliders{margin-top:14px;display:grid;gap:11px}
+.sl label{display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px}
+.sl label output{font:500 11px var(--fm,monospace);opacity:.8}
+input[type=range]{width:100%;accent-color:var(--acc);margin:0}
+.dock{display:flex;align-items:center;gap:8px;margin-top:16px;padding:9px 10px;border-radius:10px;background:var(--dockbg);border:1px solid var(--line)}
+.tbtn{flex:none;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:13px;line-height:1;cursor:pointer}
+.tbtn.play{width:42px;height:42px;background:var(--acc);color:var(--onacc);border-color:transparent;font-size:15px}
+.seek{flex:1;min-width:40px}
+.seek input{width:100%}
+.time{font:500 11px var(--fm,monospace);opacity:.8;flex:none;white-space:nowrap}
+.process{flex:none;margin-left:2px;padding:9px 16px;border-radius:999px;border:0;background:var(--acc);color:var(--onacc);font:700 13px var(--fb,inherit);cursor:pointer}
+.priv{font-size:11px;opacity:.72;margin:10px 2px 0;text-align:center}
+.presets{display:flex;flex-wrap:wrap;gap:6px}
+.pchip{padding:7px 11px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);font:600 12px var(--fb,inherit);cursor:pointer}
+.pchip.on{background:var(--acc);color:var(--onacc);border-color:transparent}
+.pchip:disabled{opacity:.6;border-style:dashed;cursor:not-allowed}
+.reason{flex-basis:100%;font-size:11px;opacity:.78;margin:-2px 0 2px}
+.disc{font-size:12px;border-left:3px solid var(--acc);padding:9px 11px;margin-top:12px;background:var(--discbg)}
+.wavebox{border:1px solid var(--line);border-radius:10px;padding:8px;margin-top:12px}
+.wavebox .cap{font:600 10px var(--fm,monospace);letter-spacing:.12em;text-transform:uppercase;opacity:.65;margin-bottom:6px}
+.wavebox svg{width:100%;height:56px;display:block}
+.analysis{margin-top:12px;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.analysis .cap{font:600 10px var(--fm,monospace);letter-spacing:.12em;text-transform:uppercase;opacity:.65;margin-bottom:6px}
+.arow{display:flex;justify-content:space-between;gap:10px;font-size:12px;padding:3px 0;border-top:1px dashed var(--line)}
+.arow:first-of-type{border-top:0}
+.arow output{font:500 11px var(--fm,monospace);text-align:right}
+.eng-grid{display:grid;gap:0}
+@media(min-width:660px){.eng-grid{grid-template-columns:1.15fr .85fr;gap:16px}.eng-grid .col2{margin-top:0}}
+.ver{font:500 11px var(--fm,monospace);opacity:.7}
+/* ---- design themes ---- */
+.d1{--bg:#F2F0E8;--card:#FBFAF5;--ink:#17212B;--muted:#5B6672;--line:#D8D4C4;--line2:#A9A48F;--acc:#3157D5;--onacc:#fff;--sage:#C6D5C8;--amber:#D8A45B;--dockbg:#E9E6DA;--discbg:#EAF0FB;--fh:Manrope,sans-serif;--fb:Manrope,sans-serif;--fm:'IBM Plex Mono',monospace}
+.d1 .mock-tag{color:#3157D5}
+.d2{--bg:#101417;--card:#181D22;--ink:#E8ECE8;--muted:#9AA7AD;--line:#2C353C;--line2:#52616B;--acc:#B7F34A;--onacc:#101417;--steel:#52616B;--orange:#FF6B3D;--dockbg:#0B0E11;--discbg:#1E2A12;--fh:'Space Grotesk',sans-serif;--fb:'Space Grotesk',sans-serif;--fm:'Roboto Mono',monospace}
+.d2 .sw i{border-color:#3a454d}
+.d3{--bg:#F7F4ED;--card:#FFFDF7;--ink:#171717;--muted:#6E6A60;--line:#DDD8CC;--line2:#B8B4AC;--acc:#E54835;--onacc:#fff;--gray:#B8B4AC;--green:#D7E3DC;--dockbg:#EFEAE0;--discbg:#FDECEA;--fh:Newsreader,serif;--fb:Inter,sans-serif;--fm:'IBM Plex Mono',monospace}
+.d4{--bg:#242522;--card:#2F302C;--ink:#E9E2D3;--muted:#B8B1A3;--line:#45463F;--line2:#7D8A7B;--acc:#E56A35;--onacc:#fff;--sage:#7D8A7B;--taupe:#B8B1A3;--dockbg:#1B1C19;--discbg:#3A241A;--fh:Archivo,sans-serif;--fb:Archivo,sans-serif;--fm:'IBM Plex Mono',monospace}
+.d4 input[type=range]{-webkit-appearance:none;appearance:none;height:12px;border-radius:99px;background:var(--line);outline:none}
+.d4 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:30px;height:30px;border-radius:50%;background:var(--acc);border:3px solid var(--card);cursor:pointer}
+.d4 input[type=range]::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--acc);border:3px solid var(--card);cursor:pointer}
+.d5{--bg:#F8F7F2;--card:#FFFFFF;--ink:#20252B;--muted:#5D6670;--line:#DEDDD5;--line2:#B9B8AC;--acc:#E85D4A;--onacc:#fff;--blue:#3676C9;--gold:#D6B84C;--dockbg:#EFEDE4;--discbg:#FCEEEB;--fh:'IBM Plex Sans',sans-serif;--fb:'IBM Plex Sans',sans-serif;--fm:'IBM Plex Mono',monospace}
+.d5 .mbody h3{font-family:Fraunces,serif}
+.d6{--bg:#171A24;--card:#1F2331;--ink:#F0F2F5;--muted:#9AA3B2;--line:#2E3448;--line2:#4D8DFF;--acc:#F05A47;--onacc:#fff;--blue:#4D8DFF;--green:#42C9A5;--dockbg:#10121B;--discbg:#2C1B19;--fh:'Space Grotesk',sans-serif;--fb:Inter,sans-serif;--fm:'Space Mono',monospace}
+.d7{--bg:#171316;--card:#221B1F;--ink:#F1E9D8;--muted:#C3B6A6;--line:#3A2F34;--line2:#B78B53;--acc:#B78B53;--onacc:#171316;--wine:#6D2638;--slate:#3D4851;--dockbg:#100C0E;--discbg:#2C1E22;--fh:'DM Serif Display',serif;--fb:'DM Sans',sans-serif;--fm:'JetBrains Mono',monospace}
+.d7 .mbody h3{font-weight:400}
+.d7 .d-head h2{font-weight:400}
+.foot{margin-top:34px;padding-top:16px;border-top:1px solid #cfccc2;font-size:12px;color:#55554f}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="page-head">
+<p class="ver">VOICEISOLATE-PRO · v25.0.2 · 100% ON-DEVICE</p>
+<h1>Seven alternative UI directions</h1>
+<p class="sub">Fresh looks for the same product: upload an audio file, separate voice from background, tune the mix, process locally. Pick a direction — or steal the best part of each.</p>
+</header>
+<p class="note">Static design concepts — buttons and sliders don't process audio. 7 fresh directions from ChatGPT, built by Medusa. None repeat the six November directions.</p>
+<nav class="toc" aria-label="Designs">
+<a href="#d1">1 · Atlas</a><a href="#d2">2 · Vector Forge</a><a href="#d3">3 · Monograph</a><a href="#d4">4 · Fieldnote</a><a href="#d5">5 · Pulse Index</a><a href="#d6">6 · Patchbay</a><a href="#d7">7 · CinemaScope</a>
+</nav>
+
+<!-- ============ 1 · ATLAS ============ -->
+<section class="design d1" id="d1">
+<div class="d-head"><p class="rank">Direction 01 · Ranked #1</p><h2>Atlas</h2><p class="concept">The Spatial Audio Workbench — audio as explorable terrain. Your recording is a landscape; the voice is the ridge line running through it.</p></div>
+<div class="meta">
+<div><h3>Palette</h3><div class="swatches">
+<div class="sw"><i style="background:#F2F0E8"></i><span>#F2F0E8</span></div>
+<div class="sw"><i style="background:#17212B"></i><span>#17212B</span></div>
+<div class="sw"><i style="background:#3157D5"></i><span>#3157D5</span></div>
+<div class="sw"><i style="background:#C6D5C8"></i><span>#C6D5C8</span></div>
+<div class="sw"><i style="background:#D8A45B"></i><span>#D8A45B</span></div>
+</div></div>
+<div><h3>Fonts</h3><p class="fonts">Manrope — headings &amp; UI<br>IBM Plex Mono — data, timecode, labels</p></div>
+</div>
+<p class="trade"><b>Trade-off:</b> richest visual metaphor of the seven, and the most custom drawing work to keep it honest at every screen size.</p>
+<div class="sig"><p class="sig-cap">Signature · Sound terrain</p>
+<svg viewBox="0 0 600 120" width="100%" height="110" role="img" aria-label="Layered sound terrain waveform with contour lines">
+<path d="M0,90 C60,70 90,95 140,75 C190,55 230,85 280,60 C330,38 370,70 420,55 C470,40 520,65 600,45 L600,120 L0,120 Z" fill="#C6D5C8" opacity=".55"/>
+<path d="M0,100 C70,85 120,100 180,88 C240,76 300,95 360,80 C420,66 500,85 600,70 L600,120 L0,120 Z" fill="#3157D5" opacity=".14"/>
+<path d="M0,78 C50,60 100,80 150,62 C200,44 250,66 300,48 C350,30 400,58 450,44 C500,30 550,50 600,36" fill="none" stroke="#17212B" stroke-width="2"/>
+<path d="M0,92 C60,76 110,92 170,78 C230,64 290,84 350,68 C410,54 480,72 600,58" fill="none" stroke="#3157D5" stroke-width="2" stroke-dasharray="1 0"/>
+<ellipse cx="300" cy="48" rx="120" ry="16" fill="none" stroke="#D8A45B" stroke-width="1.5"/>
+<ellipse cx="300" cy="48" rx="70" ry="9" fill="none" stroke="#D8A45B" stroke-width="1.5"/>
+<text x="12" y="18" font-family="IBM Plex Mono, monospace" font-size="10" fill="#5B6672">ELEV +12 dB · VOICE RIDGE</text>
+</svg></div>
+<div class="mock"><div class="mock-tag"><span>Landing · Stems</span><span>Atlas</span></div><div class="mbody">
+<h3>Sound, mapped.</h3><p class="lede">Drop a recording in. Atlas reads the terrain and lifts the voice out of the valley.</p>
+<div class="up"><b>Drop audio here</b><span>WAV · MP3 · M4A · up to 2 GB</span><br><span class="browse">Browse files</span></div>
+<div class="stems">
+<div class="stem"><b>Voice</b><svg viewBox="0 0 300 26" preserveAspectRatio="none"><path d="M0,13 L12,13 L16,5 L22,21 L28,9 L34,16 L40,13 L60,13 L64,4 L70,22 L76,10 L82,14 L88,13 L120,13 L124,6 L130,20 L136,11 L142,13 L180,13 L184,5 L190,21 L196,9 L202,14 L208,13 L250,13 L254,7 L260,19 L266,11 L272,13 L300,13" fill="none" stroke="#3157D5" stroke-width="1.8"/></svg><span class="lvl">−12 dB</span></div>
+<div class="stem"><b>Background</b><svg viewBox="0 0 300 26" preserveAspectRatio="none"><path d="M0,13 L15,13 L19,9 L25,17 L31,11 L37,14 L43,13 L80,13 L84,8 L90,18 L96,12 L102,13 L140,13 L144,10 L150,16 L156,12 L162,13 L200,13 L204,9 L210,17 L216,12 L222,13 L260,13 L264,10 L270,16 L276,12 L282,13 L300,13" fill="none" stroke="#D8A45B" stroke-width="1.8"/></svg><span class="lvl">−28 dB</span></div>
+</div>
+<div class="sliders">
+<div class="sl"><label>Noise Reduction <output>72</output></label><input type="range" value="72" aria-label="Noise Reduction"></div>
+<div class="sl"><label>Voice Level <output>108</output></label><input type="range" value="80" aria-label="Voice Level"></div>
+<div class="sl"><label>Gate <output>−48 dB</output></label><input type="range" value="45" aria-label="Gate"></div>
+<div class="sl"><label>De-ess <output>8</output></label><input type="range" value="40" aria-label="De-ess"></div>
+</div>
+<div class="dock"><button class="tbtn" aria-label="Previous">◀</button><button class="tbtn play" aria-label="Play">▶</button><button class="tbtn" aria-label="Next">▶</button><span class="seek"><input type="range" value="30" aria-label="Seek"></span><span class="time">00:12 / 00:42</span><button class="process">Process</button></div>
+<p class="priv">Your audio stays on this device. Processing runs locally.</p>
+</div></div>
+<div class="mock"><div class="mock-tag"><span>Engineer Console</span><span>Atlas</span></div><div class="mbody">
+<div class="eng-grid"><div>
+<h3>Engineer Console</h3><p class="lede">Nine presets, measured on the same fixtures. Pick one; the terrain redraws.</p>
+<div class="presets">
+<button class="pchip on">Voice Clarity</button><button class="pchip">Podcast Clean</button><button class="pchip">Whisper Boost</button><button class="pchip">Phone/Radio</button><button class="pchip">Hum Removal</button><button class="pchip">Forensic Extract</button><button class="pchip">Surveillance</button>
+<button class="pchip" disabled>Room Echo Reduction</button><span class="reason">Disabled — broad attenuation, speech level ≈ −10 dB</span>
+<button class="pchip" disabled>Aggressive Isolate</button><span class="reason">Disabled — fails every fixture at baseline</span>
+</div>
+<p class="disc">Canonical default: Voice Clarity — provisional, pending validation on external music beds.</p>
+</div><div class="col2">
+<div class="wavebox"><p class="cap">Signal canvas</p><svg viewBox="0 0 300 56" preserveAspectRatio="none"><path d="M0,28 L10,28 L14,12 L20,44 L26,20 L32,32 L38,28 L70,28 L74,10 L80,46 L86,22 L92,30 L98,28 L140,28 L144,14 L150,42 L156,20 L162,30 L168,28 L210,28 L214,12 L220,44 L226,20 L232,30 L238,28 L280,28 L284,14 L290,42 L296,24 L300,28" fill="none" stroke="#3157D5" stroke-width="1.6"/></svg></div>
+<div class="sliders">
+<div class="sl"><label>Mask strength <output>0.15</output></label><input type="range" value="15" aria-label="Mask strength"></div>
+<div class="sl"><label>HF detail <output>6</output></label><input type="range" value="60" aria-label="HF detail"></div>
+<div class="sl"><label>Output trim <output>−1 dB</output></label><input type="range" value="50" aria-label="Output trim"></div>
+</div>
+<div class="analysis"><p class="cap">Analysis</p>
+<div class="arow"><span>Voice level</span><output>−12.4 dB</output></div>
+<div class="arow"><span>Noise floor</span><output>−38 dB</output></div>
+<div class="arow"><span>Fricative guard</span><output>on · 350 ms</output></div>
+<div class="arow"><span>Recommendation</span><output>Voice Clarity</output></div>
+</div></div></div>
+</div></div>
+</section>
+
+<!-- ============ 2 · VECTOR FORGE ============ -->
+<section class="design d2" id="d2">
+<div class="d-head"><p class="rank">Direction 02 · Ranked #2</p><h2>Vector Forge</h2><p class="concept">The Precision Signal Lab — an engineering instrument. Every value measured, every edge ruled, nothing decorative.</p></div>
+<div class="meta">
+<div><h3>Palette</h3><div class="swatches">
+<div class="sw"><i style="background:#101417"></i><span>#101417</span></div>
+<div class="sw"><i style="background:#E8ECE8"></i><span>#E8ECE8</span></div>
+<div class="sw"><i style="background:#B7F34A"></i><span>#B7F34A</span></div>
+<div class="sw"><i style="background:#52616B"></i><span>#52616B</span></div>
+<div class="sw"><i style="background:#FF6B3D"></i><span>#FF6B3D</span></div>
+</div></div>
+<div><h3>Fonts</h3><p class="fonts">Space Grotesk — headings &amp; UI<br>Roboto Mono — readings, scales, labels</p></div>
+</div>
+<p class="trade"><b>Trade-off:</b> strongest Engineer fit of the seven; the same cold precision can feel unwelcoming on Landing.</p>
+<div class="sig"><p class="sig-cap">Signature · Signal ruler</p>
+<div style="border:1px solid var(--line);border-radius:4px;padding:12px 14px 8px;background:var(--card)">
+<div style="display:flex;justify-content:space-between;font:500 10px var(--fm);color:var(--muted)"><span>−60 dB</span><span>−40</span><span>−20</span><span>−12</span><span>−6</span><span>0 dBFS</span></div>
+<div style="height:14px;margin:6px 0 2px;background:repeating-linear-gradient(90deg,var(--steel) 0 1px,transparent 1px 10px);border-bottom:2px solid var(--ink)"></div>
+<div style="height:14px;background:repeating-linear-gradient(90deg,var(--steel) 0 1px,transparent 1px 50px);opacity:.55"></div>
+<div style="display:flex;justify-content:space-between;font:600 11px var(--fm);margin-top:8px"><span style="color:var(--acc)">VOICE −12.4 dB</span><span style="color:var(--orange)">CLIP +0.0</span><span>PEAK −3.1 dB</span></div>
+</div></div>
+<div class="mock"><div class="mock-tag"><span>Landing · Stems</span><span>Vector Forge</span></div><div class="mbody">
+<h3>Measure the signal.</h3><p class="lede">Import a file. The lab separates voice from background and shows every number it used.</p>
+<div class="up"><b>IMPORT FILE — DROP OR BROWSE</b><span>WAV · MP3 · M4A · ≤ 2 GB · ON-DEVICE ONLY</span><br><span class="browse">Browse files</span></div>
+<div class="stems">
+<div class="stem"><b>Voice</b><svg viewBox="0 0 300 26" preserveAspectRatio="none"><path d="M0,13 L10,13 L14,4 L20,22 L26,8 L32,17 L38,13 L70,13 L74,5 L80,21 L86,10 L92,14 L98,13 L140,13 L144,6 L150,20 L156,11 L162,13 L200,13 L204,4 L210,22 L216,9 L222,14 L228,13 L260,13 L264,6 L270,20 L276,11 L282,13 L300,13" fill="none" stroke="#B7F34A" stroke-width="1.8"/></svg><span class="lvl">−12 dB</span></div>
+<div class="stem"><b>Background</b><svg viewBox="0 0 300 26" preserveAspectRatio="none"><path d="M0,13 L15,13 L19,9 L25,17 L31,11 L37,14 L43,13 L80,13 L84,8 L90,18 L96,12 L102,13 L140,13 L144,10 L150,16 L156,12 L162,13 L200,13 L204,9 L210,17 L216,12 L222,13 L260,13 L264,10 L270,16 L276,12 L282,13 L300,13" fill="none" stroke="#52616B" stroke-width="1.8"/></svg><span class="lvl">−28 dB</span></div>
+</div>
+<div class="sliders">
+<div class="sl"><label>Noise Reduction <output>72</output></label><input type="range" value="72" aria-label="Noise Reduction"></div>
+<div class="sl"><label>Voice Level <output>108</output></label><input type="range" value="80" aria-label="Voice Level"></div>
+<div class="sl"><label>Gate <output>−48 dB</output></label><input type="range" value="45" aria-label="Gate"></div>
+<div class="sl"><label>De-ess <output>8</output></label><input type="range" value="40" aria-label="De-ess"></div>
+</div>
+<div class="dock"><button class="tbtn" aria-label="Previous">◀</button><button class="tbtn play" aria-label="Play">▶</button><button class="tbtn" aria-label="Next">▶</button><span class="seek"><input type="range" value="30" aria-label="Seek"></span><span class="time">00:12 / 00:42</span><button class="process">Process</button></div>
+<p class="priv">Your audio stays on this device. Processing runs locally.</p>
+</div></div>
+<div class="mock"><div class="mock-tag"><span>Engineer Console</span><span>Vector Forge</span></div><div class="mbody">
+<div class="eng-grid"><div>
+<h3>Engineer Console</h3><p class="lede">Calibration table. Every preset carries its measured result — no adjectives, just deltas.</p>
+<div class="presets">
+<button class="pchip on">Voice Clarity</button><button class="pchip">Podcast Clean</button><button class="pchip">Whisper Boost</button><button class="pchip">Phone/Radio</button><button class="pchip">Hum Removal</button><button class="pchip">Forensic Extract</button><button class="pchip">Surveillance</button>
+<button class="pchip" disabled>Room Echo Reduction</button><span class="reason">Disabled — broad attenuation, speech level ≈ −10 dB</span>
+<button class="pchip" disabled>Aggressive Isolate</button><span class="reason">Disabled — fails every fixture at baseline</span>
+</div>
+<p class="disc">Canonical default: Voice Clarity — provisional, pending validation on external music beds.</p>
+</div><div class="col2">
+<div class="wavebox"><p class="cap">Signal canvas · 48 kHz</p><svg viewBox="0 0 300 56" preserveAspectRatio="none"><path d="M0,28 L10,28 L14,12 L20,44 L26,20 L32,32 L38,28 L70,28 L74,10 L80,46 L86,22 L92,30 L98,28 L140,28 L144,14 L150,42 L156,20 L162,30 L168,28 L210,28 L214,12 L220,44 L226,20 L232,30 L238,28 L280,28 L284,14 L290,42 L296,24 L300,28" fill="none" stroke="#B7F34A" stroke-width="1.6"/><line x1="0" y1="28" x2="300" y2="28" stroke="#52616B" stroke-width="1" stroke-dasharray="4 4"/></svg></div>
+<div class="sliders">
+<div class="sl"><label>Mask strength <output>0.15</output></label><input type="range" value="15" aria-label="Mask strength"></div>
+<div class="sl"><label>HF detail <output>6</output></label><input type="range" value="60" aria-label="HF detail"></div>
+<div class="sl"><label>Output trim <output>−1 dB</output></label><input type="range" value="50" aria-label="Output trim"></div>
+</div>
+<div class="analysis"><p class="cap">Analysis</p>
+<div class="arow"><span>Voice level</span><output>−12.4 dB</output></div>
+<div class="arow"><span>Noise floor</span><output>−38 dB</output></div>
+<div class="arow"><span>Fricative guard</span><output>on · 350 ms</output></div>
+<div class="arow"><span>Recommendation</span><output>Voice Clarity</output></div>
+</div></div></div>
+</div></div>
+</section>
+
+<!-- ============ 3 · MONOGRAPH ============ -->
+<section class="design d3" id="d3">
+<div class="d-head"><p class="rank">Direction 03 · Ranked #3</p><h2>Monograph</h2><p class="concept">The Editorial Audio Instrument — a beautifully typeset technical publication. Three steps, numbered and set in type: 01 Import, 02 Separate, 03 Listen.</p></div>
+<div class="meta">
+<div><h3>Palette</h3><div class="swatches">
+<div class="sw"><i style="background:#F7F4ED"></i><span>#F7F4ED</span></div>
+<div class="sw"><i style="background:#171717"></i><span>#171717</span></div>
+<div class="sw"><i style="background:#E54835"></i><span>#E54835</span></div>
+<div class="sw"><i style="background:#B8B4AC"></i><span>#B8B4AC</span></div>
+<div class="sw"><i style="background:#D7E3DC"></i><span>#D7E3DC</span></div>
+</div></div>
+<div><h3>Fonts</h3><p class="fonts">Newsreader — display serif<br>Inter — body &amp; UI · IBM Plex Mono — labels</p></div>
+</div>
+<p class="trade"><b>Trade-off:</b> the clearest and most accessible of the seven; the least “studio” feeling if you want the room to feel like a console.</p>
+<div class="sig"><p class="sig-cap">Signature · Numbered workflow</p>
+<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-top:1px solid var(--ink);border-bottom:1px solid var(--ink)">
+<div style="padding:12px 12px 10px;border-right:1px solid var(--line)"><p style="font:700 34px Newsreader,serif;margin:0;line-height:1;color:var(--acc)">01</p><p style="font:600 11px var(--fm);letter-spacing:.14em;margin:6px 0 2px">IMPORT</p><p style="font-size:12px;margin:0;opacity:.8">One file. Nothing leaves the device.</p></div>
+<div style="padding:12px 12px 10px;border-right:1px solid var(--line)"><p style="font:700 34px Newsreader,serif;margin:0;line-height:1">02</p><p style="font:600 11px var(--fm);letter-spacing:.14em;margin:6px 0 2px">SEPARATE</p><p style="font-size:12px;margin:0;opacity:.8">Voice forward, background aside.</p></div>
+<div style="padding:12px 12px 10px"><p style="font:700 34px Newsreader,serif;margin:0;line-height:1">03</p><p style="font:600 11px var(--fm);letter-spacing:.14em;margin:6px 0 2px">LISTEN</p><p style="font-size:12px;margin:0;opacity:.8">Tune the mix. Export when sure.</p></div>
+</div></div>
+<div class="mock"><div class="mock-tag"><span>Landing · Stems</span><span>Monograph</span></div><div class="mbody">
+<h3>Separate, then listen.</h3><p class="lede">An instrument in three movements. Import the recording, separate the voice, listen to the result.</p>
+<div class="up"><b>01 — Import your audio</b><span>WAV · MP3 · M4A · up to 2 GB — drop the file or browse</span><br><span class="browse">Browse files</span></div>
+<div class="stems">
+<div class="stem"><b>Voice</b><svg viewBox="0 0 300 26" preserveAspectRatio="none"><path d="M0,13 L12,13 L16,5 L22,21 L28,9 L34,16 L40,13 L60,13 L64,4 L70,22 L76,10 L82,14 L88,13 L120,13 L124,6 L130,20 L136,11 L142,13 L180,13 L184,5 L190,21 L196,9 L202,14 L208,13 L250,13 L254,7 L260,19 L266,11 L272,13 L300,13" fill="none" stroke="#171717" stroke-width="1.8"/></svg><span class="lvl">−12 dB</span></div>
+<div class="stem"><b>Background</b><svg viewBox="0 0 300 26" preserveAspectRatio="none"><path d="M0,13 L15,13 L19,9 L25,17 L31,11 L37,14 L43,13 L80,13 L84,8 L90,18 L96,12 L102,13 L140,13 L144,10 L150,16 L156,12 L162,13 L200,13 L204,9 L210,17 L216,12 L222,13 L260,13 L264,10 L270,16 L276,12 L282,13 L300,13" fill="none" stroke="#B8B4AC" stroke-width="1.8"/></svg><span class="lvl">−28 dB</span></div>
+</div>
+<div class="sliders">
+<div class="sl"><label>Noise Reduction <output>72</output></label><input type="range" value="72" aria-label="Noise Reduction"></div>
+<div class="sl"><label>Voice Level <output>108</output></label><input type="range" value="80" aria-label="Voice Level"></div>
+<div class="sl"><label>Gate <output>−48 dB</output></label><input type="range" value="45" aria-label="Gate"></div>
+<div class="sl"><label>De-ess <output>8</output></label><input type="range" value="40" aria-label="De-ess"></div>
+</div>
+<div class="dock"><button class="tbtn" aria-label="Previous">◀</button><button class="tbtn play" aria-label="Play">▶</button><button class="tbtn" aria-label="Next">▶</button><span class="seek"><input type="range" value="30" aria-label="Seek"></span><span class="time">00:12 / 00:42</span><button class="process">Process</button></div>
+<p class="priv">Your audio stays on this device. Processing runs locally.</p>
+</div></div>
+<div class="mock"><div class="mock-tag"><span>Engineer Console</span><span>Monograph</span></div><div class="mbody">
+<div class="eng-grid"><div>
+<h3>Engineer Console</h3><p class="lede">The appendix. Nine presets, each with its measured record, set in the same type as the rest.</p>
+<div class="presets">
+<button class="pchip on">Voice Clarity</button><button class="pchip">Podcast Clean</button><button class="pchip">Whisper Boost</button><button class="pchip">Phone/Radio</button><button class="pchip">Hum Removal</button><button class="pchip">Forensic Extract</button><button class="pchip">Surveillance</button>
+<button class="pchip" disabled>Room Echo Reduction</button><span class="reason">Disabled — broad attenuation, speech level ≈ −10 dB</span>
+<button class="pchip" disabled>Aggressive Isolate</button><span class="reason">Disabled — fails every fixture at baseline</span>
+</div>
+<p class="disc">Canonical default: Voice Clarity — provisional, pending validation on external music beds.</p>
+</div><div class="col2">
+<div class="wavebox"><p class="cap">Signal canvas</p><svg viewBox="0 0 300 56" preserveAspectRatio="none"><path d="M0,28 L10,28 L14,12 L20,44 L26,20 L32,32 L38,28 L70,28 L74,10 L80,46 L86,22 L92,30 L98,28 L140,28 L144,14 L150,42 L156,20 L162,30 L168,28 L210,28 L214,12 L220,44 L226,20 L232,30 L238,28 L280,28 L284,14 L290,42 L296,24 L300,28" fill="none" stroke="#171717" stroke-width="1.6"/></svg></div>
+<div class="sliders">
+<div class="sl"><label>Mask strength <output>0.15</output></label><input type="range" value="15" aria-label="Mask strength"></div>
+<div class="sl"><label>HF detail <output>6</output></label><input type="range" value="60" aria-label="HF detail"></div>
+<div class="sl"><label>Output trim <output>−1 dB</output></label><input type="range" value="50" aria-label="Output trim"></div>
+</div>
+<div class="analysis"><p class="cap">Analysis</p>
+<div class="arow"><span>Voice level</span><output>−12.4 dB</output></div>
+<div class="arow"><span>Noise floor</span><output>−38 dB</output></div>
+<div class="arow"><span>Fricative guard</span><output>on · 350 ms</output></div>
+<div class="arow"><span>Recommendation</span><output>Voice Clarity</output></div>
+</div></div></div>
+</div></div>
+</section>
+
+<!-- ============ 4 · FIELDNOTE ============ -->
+<section class="design d4" id="d4">
+<div class="d-head"><p class="rank">Direction 04 · Ranked #4</p><h2>Fieldnote</h2><p class="concept">The Portable Sound Instrument — the language of a professional field recorder. Big tactile controls, readable at arm's length, built for thumbs.</p></div>
+<div class="meta">
+<div><h3>Palette</h3><div class="swatches">
+<div class="sw"><i style="background:#242522"></i><span>#242522</span></div>
+<div class="sw"><i style="background:#E9E2D3"></i><span>#E9E2D3</span></div>
+<div class="sw"><i style="background:#E56A35"></i><span>#E56A35</span></div>
+<div class="sw"><i style="background:#7D8A7B"></i><span>#7D8A7B</span></div>
+<div class="sw"><i style="background:#B8B1A3"></i><span>#B8B1A3</span></div>
+</div></div>
+<div><h3>Fonts</h3><p class="fonts">Archivo — UI &amp; body · Archivo Black — big labels<br>IBM Plex Mono — readings</p></div>
+</div>
+<p class="trade"><b>Trade-off:</b> strongest for mobile and one-handed use; the same chunky controls can feel oversized on a wide desktop.</p>
+<div class="sig"><p class="sig-cap">Signature · Tactile module</p>
+<div style="border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--card)">
+<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font:900 15px Archivo,sans-serif;letter-spacing:.04em">CH 1 · VOICE</span><span style="font:600 11px var(--fm);color:var(--sage)">● REC-READY</span></div>
+<div style="margin-top:14px"><div style="display:flex;justify-content:space-between;font:600 12px Archivo,sans-serif"><span>NOISE REDUCTION</span><output style="font:600 12px var(--fm)">72</output></div><input type="range" value="72" aria-label="Noise Reduction" style="margin-top:8px"></div>
+<div style="margin-top:12px"><div style="display:flex;justify-content:space-between;font:600 12px Archivo,sans-serif"><span>VOICE LEVEL</span><output style="font:600 12px var(--fm)">108</output></div><input type="range" value="80" aria-label="Voice Level" style="margin-top:8px"></div>
+</div></div>
+<div class="mock"><div class="mock-tag"><span>Landing · Stems</span><span>Fieldnote</span></div><div class="mbody">
+<h3 style="font-family:'Archivo Black',Archivo,sans-serif">Record. Separate. Keep.</h3><p class="lede">Built like the recorder in your bag. Everything reachable with one thumb.</p>
+<div class="up"><b>DROP AUDIO — OR TAP TO BROWSE</b><span>WAV · MP3 · M4A · up to 2 GB</span><br><span class="browse">Browse files</span></div>
+<div class="stems">
+<div class="stem"><b>Voice</b><svg viewBox="0 0 300 26" preserveAspectRatio="none"><path d="M0,13 L12,13 L16,5 L22,21 L28,9 L34,16 L40,13 L60,13 L64,4 L70,22 L76,10 L82,14 L88,13 L120,13 L124,6 L130,20 L136,11 L142,13 L180,13 L184,5 L190,21 L196,9 L202,14 L208,13 L250,13 L254,7 L260,19 L266,11 L272,13 L300,13" fill="none" stroke="#E56A35" stroke-width="2"/></svg><span class="lvl">−12 dB</span></div>
+<div class="stem"><b>Background</b><svg viewBox="0 0 300 26" preserveAspectRatio="none"><path d="M0,13 L15,13 L19,9 L25,17 L31,11 L37,14 L43,13 L80,13 L84,8 L90,18 L96,12 L102,13 L140,13 L144,10 L150,16 L156,12 L162,13 L200,13 L204,9 L210,17 L216,12 L222,13 L260,13 L264,10 L270,16 L276,12 L282,13 L300,13" fill="none" stroke="#7D8A7B" stroke-width="2"/></svg><span class="lvl">−28 dB</span></div>
+</div>
+<div class="sliders">
+<div class="sl"><label>Noise Reduction <output>72</output></label><input type="range" value="72" aria-label="Noise Reduction"></div>
+<div class="sl"><label>Voice Level <output>108</output></label><input type="range" value="80" aria-label="Voice Level"></div>
+<div class="sl"><label>Gate <output>−48 dB</output></label><input type="range" value="45" aria-label="Gate"></div>
+<div class="sl"><label>De-ess <output>8</output></label><input type="range" value="40" aria-label="De-ess"></div>
+</div>
+<div class="dock"><button class="tbtn" aria-label="Previous">◀</button><button class="tbtn play" aria-label="Play">▶</button><button class="tbtn" aria-label="Next">▶</button><span class="seek"><input type="range" value="30" aria-label="Seek"></span><span class="time">00:12 / 00:42</span><button class="process">Process</button></div>
+<p class="priv">Your audio stays on this device. Processing runs locally.</p>
+</div></div>
+<div class="mock"><div class="mock-tag"><span>Engineer Console</span><span>Fieldnote</span></div><div class="mbody">
+<div class="eng-grid"><div>
+<h3 style="font-family:'Archivo Black',Archivo,sans-serif">Engineer Console</h3><p class="lede">Nine presets on one panel. The two that failed measurement are locked out, with the reason printed on the lock.</p>
+<div class="presets">
+<button class="pchip on">Voice Clarity</button><button class="pchip">Podcast Clean</button><button class="pchip">Whisper Boost</button><button class="pchip">Phone/Radio</button><button class="pchip">Hum Removal</button><button class="pchip">Forensic Extract</button><button class="pchip">Surveillance</button>
+<button class="pchip" disabled>Room Echo Reduction</button><span class="reason">Disabled — broad attenuation, speech level ≈ −10 dB</span>
+<button class="pchip" disabled>Aggressive Isolate</button><span class="reason">Disabled — fails every fixture at baseline</span>
+</div>
+<p class="disc">Canonical default: Voice Clarity — provisional, pending validation on external music beds.</p>
+</div><div class="col2">
+<div class="wavebox"><p class="cap">Signal canvas</p><svg viewBox="0 0 300 56" preserveAspectRatio="none"><path d="M0,28 L10,28 L14,12 L20,44 L26,20 L32,32 L38,28 L70,28 L74,10 L80,46 L86,22 L92,30 L98,28 L140,28 L144,14 L150,42 L156,20 L162,30 L168,28 L210,28 L214,12 L220,44 L226,20 L232,30 L238,28 L280,28 L284,14 L290,42 L296,24 L300,28" fill="none" stroke="#E56A35" stroke-width="2"/></svg></div>
+<div class="sliders">
+<div class="sl"><label>Mask strength <output>0.15</output></label><input type="range" value="15" aria-label="Mask strength"></div>
+<div class="sl"><label>HF detail <output>6</output></label><input type="range" value="60" aria-label="HF detail"></div>
+<div class="sl"><label>Output trim <output>−1 dB</output></label><input type="range" value="50" aria-label="Output trim"></div>
+</div>
+<div class="analysis"><p class="cap">Analysis</p>
+<div class="arow"><span>Voice level</span><output>−12.4 dB</output></div>
+<div class="arow"><span>Noise floor</span><output>−38 dB</output></div>
+<div class="arow"><span>Fricative guard</span><output>on · 350 ms</output></div>
+<div class="arow"><span>Recommendation</span><output>Voice Clarity</output></div>
+</div></div></div>
+</div></div>
+</section>
+
+<!-- ============ 5 · PULSE INDEX ============ -->
+<section class="design d5" id="d5">
+<div class="d-head"><p class="rank">Direction 05 · Ranked #5</p><h2>Pulse Index</h2><p class="concept">The Data-Driven Audio Journal — every file is a measurable study. A record you can compare, revisit, and trust because it shows its work.</p></div>
+<div class="meta">
+<div><h3>Palette</h3><div class="swatches">
+<div class="sw"><i style="background:#F8F7F2"></i><span>#F8F7F2</span></div>
+<div class="sw"><i style="background:#20252B"></i><span>#20252B</span></div>
+<div class="sw"><i style="background:#E85D4A"></i><span>#E85D4A</span></div>
+<div class="sw"><i style="background:#3676C9"></i><span>#3676C9</span></div>
+<div class="sw"><i style="background:#D6B84C"></i><span>#D6B84C</span></div>
+</div></div>
+<div><h3>Fonts</h3><p class="fonts">IBM Plex Sans — UI &amp; body · Fraunces — display<br>IBM Plex Mono — data</p></div>
+</div>
+<p class="trade"><b>Trade-off:</b> strongest transparency and analysis story; every number shown must be labelled illustrative, or it will be mistaken for real measured analysis.</p>
+<div class="sig"><p class="sig-cap">Signature · Signal record card</p>
+<div style="border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--card)">
+<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><span style="font:600 16px Fraunces,serif">Record 041 — “Kitchen interview”</span><span style="font:500 11px var(--fm);color:var(--muted)">48 kHz · 24-bit · 00:42 · WAV</span></div>
+<svg viewBox="0 0 600 54" width="100%" height="48" style="margin-top:10px" role="img" aria-label="Illustrative waveform"><path d="M0,27 L12,27 L16,12 L22,42 L28,20 L34,31 L40,27 L70,27 L74,10 L80,44 L86,21 L92,30 L98,27 L140,27 L144,13 L150,41 L156,20 L162,30 L168,27 L210,27 L214,11 L220,43 L226,21 L232,30 L238,27 L280,27 L284,13 L290,41 L296,22 L300,27 L340,27 L344,12 L350,42 L356,20 L362,30 L368,27 L410,27 L414,11 L420,43 L426,21 L432,30 L438,27 L480,27 L484,13 L490,41 L496,22 L502,30 L508,27 L550,27 L554,12 L560,42 L566,21 L572,30 L578,27 L600,27" fill="none" stroke="#3676C9" stroke-width="1.8"/></svg>
+<div style="display:grid;gap:6px;margin-top:10px">
+<div><div style="display:flex;justify-content:space-between;font-size:12px"><span>Before — raw mix</span><span style="font:500 11px var(--fm)">SI-SDR 4.1 dB · illustrative</span></div><div style="height:8px;border-radius:99px;background:var(--line);margin-top:3px"><div style="width:38%;height:8px;border-radius:99px;background:var(--gold)"></div></div></div>
+<div><div style="display:flex;justify-content:space-between;font-size:12px"><span>After — Voice Clarity</span><span style="font:500 11px var(--fm)">SI-SDR 10.6 dB · illustrative</span></div><div style="height:8px;border-radius:99px;background:var(--line);margin-top:3px"><div style="width:82%;height:8px;border-radius:99px;background:var(--acc)"></div></div></div>
+</div>
+<p style="font-size:11px;color:var(--muted);margin:10px 0 0">All figures on this card are illustrative mock data, not measured analysis.</p>
+</div></div>
+<div class="mock"><div class="mock-tag"><span>Landing · Stems</span><span>Pulse Index</span></div><div class="mbody">
+<h3>Every file, a record.</h3><p class="lede">Import once. Pulse Index files the study — source, stems, mix, and the before/after — so the result is checkable.</p>
+<div class="up"><b>Drop audio here</b><span>WAV · MP3 · M4A · up to 2 GB · a new record opens on import</span><br><span class="browse">Browse files</span></div>
+<div class="stems">
+<div class="stem"><b>Voice</b><svg viewBox="0 0 300 26" preserveAspectRatio="none"><path d="M0,13 L12,13 L16,5 L22,21 L28,9 L34,16 L40,13 L60,13 L64,4 L70,22 L76,10 L82,14 L88,13 L120,13 L124,6 L130,20 L136,11 L142,13 L180,13 L184,5 L190,21 L196,9 L202,14 L208,13 L250,13 L254,7 L260,19 L266,11 L272,13 L300,13" fill="none" stroke="#E85D4A" stroke-width="1.8"/></svg><span class="lvl">−12 dB</span></div>
+<div class="stem"><b>Background</b><svg viewBox="0 0 300 26" preserveAspectRatio="none"><path d="M0,13 L15,13 L19,9 L25,17 L31,11 L37,14 L43,13 L80,13 L84,8 L90,18 L96,12 L102,13 L140,13 L144,10 L150,16 L156,12 L162,13 L200,13 L204,9 L210,17 L216,12 L222,13 L260,13 L264,10 L270,16 L276,12 L282,13 L300,13" fill="none" stroke="#3676C9" stroke-width="1.8"/></svg><span class="lvl">−28 dB</span></div>
+</div>
+<div class="sliders">
+<div class="sl"><label>Noise Reduction <output>72</output></label><input type="range" value="72" aria-label="Noise Reduction"></div>
+<div class="sl"><label>Voice Level <output>108</output></label><input type="range" value="80" aria-label="Voice Level"></div>
+<div class="sl"><label>Gate <output>−48 dB</output></label><input type="range" value="45" aria-label="Gate"></div>
+<div class="sl"><label>De-ess <output>8</output></label><input type="range" value="40" aria-label="De-ess"></div>
+</div>
+<div class="dock"><button class="tbtn" aria-label="Previous">◀</button><button class="tbtn play" aria-label="Play">▶</button><button class="tbtn" aria-label="Next">▶</button><span class="seek"><input type="range" value="30" aria-label="Seek"></span><span class="time">00:12 / 00:42</span><button class="process">Process</button></div>
+<p class="priv">Your audio stays on this device. Processing runs locally.</p>
+</div></div>
+<div class="mock"><div class="mock-tag"><span>Engineer Console</span><span>Pulse Index</span></div><div class="mbody">
+<div class="eng-grid"><div>
+<h3>Engineer Console</h3><p class="lede">The journal's appendix. Presets with their measured records, and the two that failed — printed, not hidden.</p>
+<div class="presets">
+<button class="pchip on">Voice Clarity</button><button class="pchip">Podcast Clean</button><button class="pchip">Whisper Boost</button><button class="pchip">Phone/Radio</button><button class="pchip">Hum Removal</button><button class="pchip">Forensic Extract</button><button class="pchip">Surveillance</button>
+<button class="pchip" disabled>Room Echo Reduction</button><span class="reason">Disabled — broad attenuation, speech level ≈ −10 dB</span>
+<button class="pchip" disabled>Aggressive Isolate</button><span class="reason">Disabled — fails every fixture at baseline</span>
+</div>
+<p class="disc">Canonical default: Voice Clarity — provisional, pending validation on external music beds.</p>
+</div><div class="col2">
+<div class="wavebox"><p class="cap">Signal canvas · illustrative</p><svg viewBox="0 0 300 56" preserveAspectRatio="none"><path d="M0,28 L10,28 L14,12 L20,44 L26,20 L32,32 L38,28 L70,28 L74,10 L80,46 L86,22 L92,30 L98,28 L140,28 L144,14 L150,42 L156,20 L162,30 L168,28 L210,28 L214,12 L220,44 L226,20 L232,30 L238,28 L280,28 L284,14 L290,42 L296,24 L300,28" fill="none" stroke="#3676C9" stroke-width="1.6"/></svg></div>
+<div class="sliders">
+<div class="sl"><label>Mask strength <output>0.15</output></label><input type="range" value="15" aria-label="Mask strength"></div>
+<div class="sl"><label>HF detail <output>6</output></label><input type="range" value="60" aria-label="HF detail"></div>
+<div class="sl"><label>Output trim <output>−1 dB</output></label><input type="range" value="50" aria-label="Output trim"></div>
+</div>
+<div class="analysis"><p class="cap">Analysis · illustrative</p>
+<div class="arow"><span>Voice level</span><output>−12.4 dB</output></div>
+<div class="arow"><span>Noise floor</span><output>−38 dB</output></div>
+<div class="arow"><span>Fricative guard</span><output>on · 350 ms</output></div>
+<div class="arow"><span>Recommendation</span><output>Voice Clarity</output></div>
+</div></div></div>
+</div></div>
+</section>
+
+<!-- ============ 6 · PATCHBAY ============ -->
+<section class="design d6" id="d6">
+<div class="d-head"><p class="rank">Direction 06 · Ranked #6</p><h2>Patchbay</h2><p class="concept">The Modular Signal Network — your audio as a signal path. Input feeds extraction, extraction splits voice and background, everything lands at output.</p></div>
+<div class="meta">
+<div><h3>Palette</h3><div class="swatches">
+<div class="sw"><i style="background:#171A24"></i><span>#171A24</span></div>
+<div class="sw"><i style="background:#F0F2F5"></i><span>#F0F2F5</span></div>
+<div class="sw"><i style="background:#F05A47"></i><span>#F05A47</span></div>
+<div class="sw"><i style="background:#4D8DFF"></i><span>#4D8DFF</span></div>
+<div class="sw"><i style="background:#42C9A5"></i><span>#42C9A5</span></div>
+</div></div>
+<div><h3>Fonts</h3><p class="fonts">Space Grotesk — headings · Inter — body<br>Space Mono — node labels</p></div>
+</div>
+<p class="trade"><b>Trade-off:</b> the most distinctive of the seven; it needs clear boundaries so nobody expects to re-route the path for real.</p>
+<div class="sig"><p class="sig-cap">Signature · Signal-node diagram</p>
+<svg viewBox="0 0 600 130" width="100%" height="120" role="img" aria-label="Signal path diagram: input to extraction to voice and background to output">
+<path d="M120,65 C170,65 170,30 220,30" fill="none" stroke="#4D8DFF" stroke-width="2"/>
+<path d="M120,65 C170,65 170,100 220,100" fill="none" stroke="#F05A47" stroke-width="2"/>
+<path d="M340,30 C390,30 390,65 440,65" fill="none" stroke="#42C9A5" stroke-width="2"/>
+<path d="M340,100 C390,100 390,65 440,65" fill="none" stroke="#F05A47" stroke-width="2" stroke-dasharray="5 4"/>
+<rect x="20" y="45" width="100" height="40" rx="8" fill="#1F2331" stroke="#4D8DFF" stroke-width="1.5"/>
+<rect x="220" y="10" width="120" height="40" rx="8" fill="#1F2331" stroke="#42C9A5" stroke-width="1.5"/>
+<rect x="220" y="80" width="120" height="40" rx="8" fill="#1F2331" stroke="#F05A47" stroke-width="1.5"/>
+<rect x="440" y="45" width="100" height="40" rx="8" fill="#1F2331" stroke="#F0F2F5" stroke-width="1.5"/>
+<text x="70" y="69" text-anchor="middle" font-family="Space Mono, monospace" font-size="11" fill="#F0F2F5">INPUT</text>
+<text x="280" y="34" text-anchor="middle" font-family="Space Mono, monospace" font-size="11" fill="#42C9A5">VOICE</text>
+<text x="280" y="104" text-anchor="middle" font-family="Space Mono, monospace" font-size="11" fill="#F05A47">BACKGROUND</text>
+<text x="490" y="69" text-anchor="middle" font-family="Space Mono, monospace" font-size="11" fill="#F0F2F5">OUTPUT</text>
+<text x="180" y="22" font-family="Space Mono, monospace" font-size="9" fill="#9AA3B2">EXTRACT →</text>
+</svg>
+<p style="font-size:11px;color:var(--muted);margin:8px 0 0">Fixed path — the diagram shows the flow, it does not re-route it.</p></div>
+<div class="mock"><div class="mock-tag"><span>Landing · Stems</span><span>Patchbay</span></div><div class="mbody">
+<h3>Route the signal.</h3><p class="lede">One path, four nodes: in, extract, split, out. The mix happens on the two live lanes.</p>
+<div class="up"><b>PATCH IN — DROP AUDIO</b><span>WAV · MP3 · M4A · up to 2 GB · input node 01</span><br><span class="browse">Browse files</span></div>
+<div class="stems">
+<div class="stem"><b>Voice</b><svg viewBox="0 0 300 26" preserveAspectRatio="none"><path d="M0,13 L12,13 L16,5 L22,21 L28,9 L34,16 L40,13 L60,13 L64,4 L70,22 L76,10 L82,14 L88,13 L120,13 L124,6 L130,20 L136,11 L142,13 L180,13 L184,5 L190,21 L196,9 L202,14 L208,13 L250,13 L254,7 L260,19 L266,11 L272,13 L300,13" fill="none" stroke="#42C9A5" stroke-width="1.8"/></svg><span class="lvl">−12 dB</span></div>
+<div class="stem"><b>Background</b><svg viewBox="0 0 300 26" preserveAspectRatio="none"><path d="M0,13 L15,13 L19,9 L25,17 L31,11 L37,14 L43,13 L80,13 L84,8 L90,18 L96,12 L102,13 L140,13 L144,10 L150,16 L156,12 L162,13 L200,13 L204,9 L210,17 L216,12 L222,13 L260,13 L264,10 L270,16 L276,12 L282,13 L300,13" fill="none" stroke="#F05A47" stroke-width="1.8"/></svg><span class="lvl">−28 dB</span></div>
+</div>
+<div class="sliders">
+<div class="sl"><label>Noise Reduction <output>72</output></label><input type="range" value="72" aria-label="Noise Reduction"></div>
+<div class="sl"><label>Voice Level <output>108</output></label><input type="range" value="80" aria-label="Voice Level"></div>
+<div class="sl"><label>Gate <output>−48 dB</output></label><input type="range" value="45" aria-label="Gate"></div>
+<div class="sl"><label>De-ess <output>8</output></label><input type="range" value="40" aria-label="De-ess"></div>
+</div>
+<div class="dock"><button class="tbtn" aria-label="Previous">◀</button><button class="tbtn play" aria-label="Play">▶</button><button class="tbtn" aria-label="Next">▶</button><span class="seek"><input type="range" value="30" aria-label="Seek"></span><span class="time">00:12 / 00:42</span><button class="process">Process</button></div>
+<p class="priv">Your audio stays on this device. Processing runs locally.</p>
+</div></div>
+<div class="mock"><div class="mock-tag"><span>Engineer Console</span><span>Patchbay</span></div><div class="mbody">
+<div class="eng-grid"><div>
+<h3>Engineer Console</h3><p class="lede">The patchbay, opened up. Presets are modules; the two failed modules are unpatched, with the reason on the jack.</p>
+<div class="presets">
+<button class="pchip on">Voice Clarity</button><button class="pchip">Podcast Clean</button><button class="pchip">Whisper Boost</button><button class="pchip">Phone/Radio</button><button class="pchip">Hum Removal</button><button class="pchip">Forensic Extract</button><button class="pchip">Surveillance</button>
+<button class="pchip" disabled>Room Echo Reduction</button><span class="reason">Disabled — broad attenuation, speech level ≈ −10 dB</span>
+<button class="pchip" disabled>Aggressive Isolate</button><span class="reason">Disabled — fails every fixture at baseline</span>
+</div>
+<p class="disc">Canonical default: Voice Clarity — provisional, pending validation on external music beds.</p>
+</div><div class="col2">
+<div class="wavebox"><p class="cap">Signal canvas</p><svg viewBox="0 0 300 56" preserveAspectRatio="none"><path d="M0,28 L10,28 L14,12 L20,44 L26,20 L32,32 L38,28 L70,28 L74,10 L80,46 L86,22 L92,30 L98,28 L140,28 L144,14 L150,42 L156,20 L162,30 L168,28 L210,28 L214,12 L220,44 L226,20 L232,30 L238,28 L280,28 L284,14 L290,42 L296,24 L300,28" fill="none" stroke="#42C9A5" stroke-width="1.6"/></svg></div>
+<div class="sliders">
+<div class="sl"><label>Mask strength <output>0.15</output></label><input type="range" value="15" aria-label="Mask strength"></div>
+<div class="sl"><label>HF detail <output>6</output></label><input type="range" value="60" aria-label="HF detail"></div>
+<div class="sl"><label>Output trim <output>−1 dB</output></label><input type="range" value="50" aria-label="Output trim"></div>
+</div>
+<div class="analysis"><p class="cap">Analysis</p>
+<div class="arow"><span>Voice level</span><output>−12.4 dB</output></div>
+<div class="arow"><span>Noise floor</span><output>−38 dB</output></div>
+<div class="arow"><span>Fricative guard</span><output>on · 350 ms</output></div>
+<div class="arow"><span>Recommendation</span><output>Voice Clarity</output></div>
+</div></div></div>
+</div></div>
+</section>
+
+<!-- ============ 7 · CINEMASCOPE ============ -->
+<section class="design d7" id="d7">
+<div class="d-head"><p class="rank">Direction 07 · Ranked #7</p><h2>CinemaScope</h2><p class="concept">The Voice Director — separation as directing a scene. The voice is the lead performance; the background is the set. Quiet, warm, deliberate.</p></div>
+<div class="meta">
+<div><h3>Palette</h3><div class="swatches">
+<div class="sw"><i style="background:#171316"></i><span>#171316</span></div>
+<div class="sw"><i style="background:#F1E9D8"></i><span>#F1E9D8</span></div>
+<div class="sw"><i style="background:#B78B53"></i><span>#B78B53</span></div>
+<div class="sw"><i style="background:#6D2638"></i><span>#6D2638</span></div>
+<div class="sw"><i style="background:#3D4851"></i><span>#3D4851</span></div>
+</div></div>
+<div><h3>Fonts</h3><p class="fonts">DM Serif Display — titles<br>DM Sans — body &amp; UI · JetBrains Mono — timecode</p></div>
+</div>
+<p class="trade"><b>Trade-off:</b> beautiful for dialogue and film work; the most specialised of the seven — it assumes the voice is a performance.</p>
+<div class="sig"><p class="sig-cap">Signature · Widescreen frame + slate</p>
+<div style="border:1px solid var(--line);border-radius:6px;overflow:hidden;background:#000">
+<div style="display:flex;justify-content:space-between;gap:8px;padding:8px 12px;background:var(--wine);font:600 11px var(--fm);letter-spacing:.06em;flex-wrap:wrap"><span>SCENE 04 · “KITCHEN INTERVIEW”</span><span>TAKE 2</span><span>TC 00:00:12:08</span></div>
+<svg viewBox="0 0 600 110" width="100%" height="96" role="img" aria-label="Widescreen waveform frame">
+<rect x="0" y="0" width="600" height="110" fill="#100C0E"/>
+<path d="M0,55 L15,55 L20,30 L28,80 L36,42 L44,62 L52,55 L90,55 L95,28 L103,82 L111,44 L119,60 L127,55 L170,55 L175,32 L183,78 L191,42 L199,60 L207,55 L250,55 L255,30 L263,80 L271,44 L279,60 L287,55 L330,55 L335,28 L343,82 L351,44 L359,60 L367,55 L410,55 L415,32 L423,78 L431,42 L439,60 L447,55 L490,55 L495,30 L503,80 L511,44 L519,60 L527,55 L570,55 L575,32 L583,78 L591,44 L599,55" fill="none" stroke="#B78B53" stroke-width="1.8"/>
+<line x1="300" y1="8" x2="300" y2="102" stroke="#F1E9D8" stroke-width="1.5"/>
+</svg>
+<div style="display:flex;justify-content:space-between;padding:7px 12px;font:500 11px var(--fm);color:var(--muted)"><span>DIR. VOICEISOLATE-PRO</span><span>48 kHz · 24-BIT</span><span>2.39 : 1</span></div>
+</div></div>
+<div class="mock"><div class="mock-tag"><span>Landing · Stems</span><span>CinemaScope</span></div><div class="mbody">
+<h3>Direct the voice.</h3><p class="lede">Every recording is a scene. The voice takes the lead; the room stays in the background where it belongs.</p>
+<div class="up"><b>Roll the scene — drop audio</b><span>WAV · MP3 · M4A · up to 2 GB · the set stays on this device</span><br><span class="browse">Browse files</span></div>
+<div class="stems">
+<div class="stem"><b>Voice · Lead</b><svg viewBox="0 0 300 26" preserveAspectRatio="none"><path d="M0,13 L12,13 L16,5 L22,21 L28,9 L34,16 L40,13 L60,13 L64,4 L70,22 L76,10 L82,14 L88,13 L120,13 L124,6 L130,20 L136,11 L142,13 L180,13 L184,5 L190,21 L196,9 L202,14 L208,13 L250,13 L254,7 L260,19 L266,11 L272,13 L300,13" fill="none" stroke="#B78B53" stroke-width="1.8"/></svg><span class="lvl">−12 dB</span></div>
+<div class="stem"><b>Background · Set</b><svg viewBox="0 0 300 26" preserveAspectRatio="none"><path d="M0,13 L15,13 L19,9 L25,17 L31,11 L37,14 L43,13 L80,13 L84,8 L90,18 L96,12 L102,13 L140,13 L144,10 L150,16 L156,12 L162,13 L200,13 L204,9 L210,17 L216,12 L222,13 L260,13 L264,10 L270,16 L276,12 L282,13 L300,13" fill="none" stroke="#6D2638" stroke-width="1.8"/></svg><span class="lvl">−28 dB</span></div>
+</div>
+<div class="sliders">
+<div class="sl"><label>Noise Reduction <output>72</output></label><input type="range" value="72" aria-label="Noise Reduction"></div>
+<div class="sl"><label>Voice Level <output>108</output></label><input type="range" value="80" aria-label="Voice Level"></div>
+<div class="sl"><label>Gate <output>−48 dB</output></label><input type="range" value="45" aria-label="Gate"></div>
+<div class="sl"><label>De-ess <output>8</output></label><input type="range" value="40" aria-label="De-ess"></div>
+</div>
+<div class="dock"><button class="tbtn" aria-label="Previous">◀</button><button class="tbtn play" aria-label="Play">▶</button><button class="tbtn" aria-label="Next">▶</button><span class="seek"><input type="range" value="30" aria-label="Seek"></span><span class="time">00:00:12:08</span><button class="process">Process</button></div>
+<p class="priv">Your audio stays on this device. Processing runs locally.</p>
+</div></div>
+<div class="mock"><div class="mock-tag"><span>Engineer Console</span><span>CinemaScope</span></div><div class="mbody">
+<div class="eng-grid"><div>
+<h3>Engineer Console</h3><p class="lede">The cutting room. Nine grades to choose from; two are struck from the slate, with the reason written on it.</p>
+<div class="presets">
+<button class="pchip on">Voice Clarity</button><button class="pchip">Podcast Clean</button><button class="pchip">Whisper Boost</button><button class="pchip">Phone/Radio</button><button class="pchip">Hum Removal</button><button class="pchip">Forensic Extract</button><button class="pchip">Surveillance</button>
+<button class="pchip" disabled>Room Echo Reduction</button><span class="reason">Disabled — broad attenuation, speech level ≈ −10 dB</span>
+<button class="pchip" disabled>Aggressive Isolate</button><span class="reason">Disabled — fails every fixture at baseline</span>
+</div>
+<p class="disc">Canonical default: Voice Clarity — provisional, pending validation on external music beds.</p>
+</div><div class="col2">
+<div class="wavebox"><p class="cap">Signal canvas · TC 00:00:12:08</p><svg viewBox="0 0 300 56" preserveAspectRatio="none"><path d="M0,28 L10,28 L14,12 L20,44 L26,20 L32,32 L38,28 L70,28 L74,10 L80,46 L86,22 L92,30 L98,28 L140,28 L144,14 L150,42 L156,20 L162,30 L168,28 L210,28 L214,12 L220,44 L226,20 L232,30 L238,28 L280,28 L284,14 L290,42 L296,24 L300,28" fill="none" stroke="#B78B53" stroke-width="1.6"/></svg></div>
+<div class="sliders">
+<div class="sl"><label>Mask strength <output>0.15</output></label><input type="range" value="15" aria-label="Mask strength"></div>
+<div class="sl"><label>HF detail <output>6</output></label><input type="range" value="60" aria-label="HF detail"></div>
+<div class="sl"><label>Output trim <output>−1 dB</output></label><input type="range" value="50" aria-label="Output trim"></div>
+</div>
+<div class="analysis"><p class="cap">Analysis</p>
+<div class="arow"><span>Voice level</span><output>−12.4 dB</output></div>
+<div class="arow"><span>Noise floor</span><output>−38 dB</output></div>
+<div class="arow"><span>Fricative guard</span><output>on · 350 ms</output></div>
+<div class="arow"><span>Recommendation</span><output>Voice Clarity</output></div>
+</div></div></div>
+</div></div>
+</section>
+
+<p class="foot">VoiceIsolate-Pro v25.0.2 — 7 alternative UI directions. Static concepts: nothing here processes audio. Built from ChatGPT's 7 ranked directions by Medusa, 2026-12-03. Your audio stays on this device. Processing runs locally.</p>
+</div>
+</body>
+</html>

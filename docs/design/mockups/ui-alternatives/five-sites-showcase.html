@@ -1,0 +1,1574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VoiceIsolate-Pro — Five ideas, one voice</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,400;1,9..144,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --stage:#0D1526; --panel:#111A2E; --ivory:#F2EFE9; --muted:#9AA4B8; --faint:#6B7690;
+  --voice:#e56a35; --border:rgba(242,239,233,.14); --border-strong:rgba(242,239,233,.24);
+  --mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --serif:'Fraunces',Georgia,'Times New Roman',serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--stage);color:var(--ivory);font:15px/1.55 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+.eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+
+/* --- Sticky header: the tool stays one tap away --- */
+.topbar{position:sticky;top:0;z-index:60;background:rgba(13,21,38,.9);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+.topbar-in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:12px}
+.brandmark{width:30px;height:30px;flex:none;display:block}
+.wordmark{font-weight:700;letter-spacing:-.01em;font-size:15px;white-space:nowrap}
+.ver{font-family:var(--mono);font-size:11px;color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:2px 6px;white-space:nowrap}
+.topbar-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+.btn-ghost{font:600 13px var(--sans);color:var(--ivory);text-decoration:none;border:1px solid var(--border-strong);border-radius:999px;padding:9px 16px;background:transparent;white-space:nowrap}
+.btn-ghost:hover{border-color:var(--voice);color:var(--voice)}
+.btn-process{font:600 13px var(--sans);color:#fff;background:linear-gradient(180deg,#ef7d4a,#d1542a);border:0;border-radius:999px;padding:10px 18px;cursor:pointer;white-space:nowrap}
+.btn-process:hover{filter:brightness(1.07)}
+
+/* --- Hero --- */
+.hero{min-height:88vh;min-height:88svh;display:flex;flex-direction:column;justify-content:center;max-width:1180px;margin:0 auto;padding:96px 20px 80px}
+.hero h1{font-family:var(--serif);font-size:clamp(54px,9vw,112px);line-height:1.02;letter-spacing:-.025em;margin:16px 0 0;font-weight:600;max-width:900px}
+.hero h1 em{font-style:italic;font-weight:500;color:var(--voice)}
+.hero .lede{font-size:18px;line-height:1.55;color:var(--muted);max-width:620px;margin:24px 0 0}
+
+/* --- Stage story: three steps, switched by buttons --- */
+.story{position:relative;border-top:1px solid var(--border)}
+.story-inner{width:min(1120px,100% - 32px);margin:0 auto;display:flex;flex-direction:column;gap:28px;padding:96px 0}
+.story-head{display:flex;gap:20px;align-items:flex-start;justify-content:space-between}
+.story-line{display:none}
+.story-line.active{display:block;animation:line-in .6s ease both}
+@keyframes line-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.story-no{font-family:var(--mono);font-size:11px;letter-spacing:.18em;color:var(--voice);text-transform:uppercase}
+.story-line h2{font-family:var(--serif);font-size:clamp(34px,5.6vw,64px);line-height:1.08;letter-spacing:-.015em;margin:10px 0 8px;font-weight:600}
+.story-line p{color:var(--muted);font-size:16px;margin:0;max-width:560px}
+.story-dots{display:flex;flex-direction:column;gap:8px;padding-top:6px;flex:none}
+.story-dot{width:48px;height:48px;border-radius:50%;border:1px solid var(--border-strong);background:transparent;color:var(--muted);font-family:var(--mono);font-size:12px;cursor:pointer}
+.story-dot:hover{border-color:var(--voice);color:var(--voice)}
+.story-dot.active{border-color:var(--voice);color:var(--voice);background:rgba(229,106,53,.10)}
+
+/* --- The Sculpture stage (same sculpture as the real-3D file) --- */
+.sculpt-check{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+.stage{position:relative;background:radial-gradient(120% 90% at 50% 0%,#1a2a47 0%,#101a2e 45%,#0a1120 100%);border:1px solid rgba(229,106,53,.28);border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 18px 48px rgba(229,106,53,.10)}
+.stage-pills{display:flex;justify-content:space-between;gap:8px;padding:14px 16px 0;position:relative;z-index:6}
+.pill{font-family:var(--mono);font-size:11.5px;letter-spacing:.14em;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:8px 12px;color:#fff;white-space:nowrap}
+.pill b{color:#f0a8a0;font-weight:500;margin-right:8px}
+.dust{position:absolute;border-radius:50%;pointer-events:none;z-index:1}
+.ring-viewport{position:relative;height:clamp(300px,48svh,440px);perspective:1100px;overflow:hidden;z-index:2}
+.ring-tilt{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d;transform:scale(.75);--r:120px;--bw:12px}
+.ring-spin{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d;animation:ring-spin 40s linear infinite}
+.bar{position:absolute;left:0;top:0;width:var(--bw);height:calc(var(--h)*1px*var(--s,1));margin:calc(var(--h)*-1px*var(--s,1)) 0 0 calc(var(--bw)/-2);transform:rotate(var(--a)) translateY(calc(var(--r) * -1));background:linear-gradient(to top,#7a1e2b 0%,#b32736 45%,#e56a35 100%);border-radius:3px 3px 0 0;box-shadow:inset -2px 0 0 rgba(255,255,255,.16),inset 2px 0 0 rgba(0,0,0,.28);transition:height .7s ease,margin-top .7s ease,opacity .7s ease}
+@keyframes ring-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+.orb-float{position:absolute;left:50%;top:50%;z-index:5;transform:translate(-50%,-50%);animation:orb-float 6s ease-in-out infinite}
+@keyframes orb-float{0%,100%{transform:translate(-50%,-50%) translateY(0)}50%{transform:translate(-50%,-50%) translateY(-7px)}}
+.medallion{width:76px;height:76px;border-radius:50%;background:#10141c;border:1px solid rgba(255,255,255,.16);box-shadow:0 0 0 1px rgba(229,106,53,.35),0 0 38px 8px rgba(229,106,53,.45),0 0 90px 30px rgba(229,106,53,.18);display:grid;place-items:center;transition:transform .7s ease,box-shadow .7s ease}
+.medallion svg{display:block}
+.stage-controls{display:flex;flex-direction:column;align-items:center;gap:14px;padding:6px 16px 20px;position:relative;z-index:6}
+.btn-demo{font-family:var(--mono);font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:#fff;background:linear-gradient(180deg,#ef7d4a 0%,#e56a35 45%,#d1542a 100%);border:0;border-radius:999px;padding:15px 30px;min-width:280px;box-shadow:0 6px 24px rgba(229,106,53,.45);cursor:pointer}
+.btn-demo:hover{filter:brightness(1.06)}
+.seg{display:inline-flex;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:4px}
+.seg-opt{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.55);border-radius:999px;padding:10px 22px;cursor:pointer;transition:background .4s ease,color .4s ease,box-shadow .4s ease}
+.seg-raw{background:linear-gradient(180deg,#ef7d4a,#d1542a);color:#fff;box-shadow:0 4px 16px rgba(229,106,53,.4)}
+#sculpt-iso:checked~.stage .seg-raw{background:transparent;color:rgba(255,255,255,.55);box-shadow:none}
+#sculpt-iso:checked~.stage .seg-iso{background:linear-gradient(180deg,#ef7d4a,#d1542a);color:#fff;box-shadow:0 4px 16px rgba(229,106,53,.4)}
+#sculpt-iso:checked~.stage .bar{--s:.35;opacity:.35}
+#sculpt-iso:checked~.stage .medallion{transform:scale(1.12);box-shadow:0 0 0 1px rgba(229,106,53,.55),0 0 55px 16px rgba(229,106,53,.6),0 0 120px 42px rgba(229,106,53,.28)}
+#sculpt-iso:checked~.stage .mode-raw{display:none}
+.mode-iso{display:none}
+#sculpt-iso:checked~.stage .mode-iso{display:inline}
+.sculpt-note{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:rgba(255,255,255,.45);text-align:center}
+.stage[data-step="2"][data-sep="1"] .bar[data-g="1"]{--s:.35;opacity:.3}
+.stage[data-step="2"][data-sep="2"] .bar[data-g="1"],.stage[data-step="2"][data-sep="2"] .bar[data-g="2"]{--s:.35;opacity:.3}
+.stage[data-step="2"][data-sep="3"] .bar[data-g="1"],.stage[data-step="2"][data-sep="3"] .bar[data-g="2"],.stage[data-step="2"][data-sep="3"] .bar[data-g="3"]{--s:.35;opacity:.3}
+#sculpt-iso:checked~.stage[data-step="3"] .bar[data-g="0"]{--s:1;opacity:1}
+#sculpt-iso:checked~.stage[data-step="3"] .bar[data-g="1"],#sculpt-iso:checked~.stage[data-step="3"] .bar[data-g="2"],#sculpt-iso:checked~.stage[data-step="3"] .bar[data-g="3"]{--s:.12;opacity:.15}
+.stage[data-step="3"] .medallion{transform:scale(1.1);box-shadow:0 0 0 1px rgba(229,106,53,.55),0 0 55px 16px rgba(229,106,53,.6),0 0 120px 42px rgba(229,106,53,.28)}
+.sculpt-check:focus-visible~.stage .seg{outline:2px solid var(--voice);outline-offset:2px}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .8s ease;z-index:3;touch-action:none}
+.stage.gl-live #gl{opacity:1}
+.stage.gl-live .ring-tilt,.stage.gl-live .orb-float{display:none}
+
+/* --- Payoff --- */
+.payoff{padding:28vh 20px;text-align:center}
+.payoff::before{content:"";display:block;width:64px;height:1px;background:rgba(242,239,233,.35);margin:0 auto 56px}
+.payoff h2{font-family:var(--serif);font-size:clamp(48px,9vw,108px);line-height:1.04;letter-spacing:-.02em;font-weight:600;margin:0}
+.payoff h2 em{font-style:italic;font-weight:500;color:var(--voice)}
+.payoff p{font-family:var(--mono);font-size:11px;letter-spacing:.22em;color:var(--faint);margin:28px 0 0;text-transform:uppercase}
+
+/* --- Tool section --- */
+.tool{max-width:1080px;margin:0 auto;padding:0 20px 96px}
+.tool-panel{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:32px 28px}
+.tool-kicker{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.tool h2{font-family:var(--serif);font-size:clamp(28px,4vw,40px);line-height:1.1;margin:10px 0 6px;font-weight:600}
+.tool-sub{color:var(--muted);margin:0;max-width:560px}
+.dropzone{border:1px dashed rgba(242,239,233,.35);border-radius:12px;padding:28px 16px;text-align:center;color:var(--muted);font-size:15px;margin-top:24px}
+.dropzone b{color:var(--ivory)}
+.dropzone .mono{font-family:var(--mono);font-size:11.5px;display:block;margin-top:6px}
+.tool-process{width:100%;margin-top:16px;padding:16px;font-size:15px}
+.preset-list{display:grid;gap:8px;margin-top:28px}
+.preset{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;border:1px solid var(--border);background:rgba(255,255,255,.03);border-radius:10px;padding:12px 14px;font:600 13px var(--sans);color:var(--ivory);width:100%}
+.preset small{font-family:var(--mono);font-weight:500;font-size:10px;color:var(--muted)}
+.preset.active{border-color:rgba(229,106,53,.65);background:rgba(229,106,53,.10)}
+.preset:hover{border-color:rgba(242,239,233,.35)}
+.preset.active small{color:var(--voice)}
+.tag{font-family:var(--mono);font-size:9px;letter-spacing:.12em;background:rgba(229,106,53,.16);color:var(--voice);border-radius:4px;padding:2px 5px;white-space:nowrap}
+.preset.disabled{opacity:.55}
+.preset.disabled .reason{display:block;color:var(--muted);font-weight:500}
+.disclosure{font-size:13.5px;line-height:1.6;color:var(--muted);border-left:3px solid var(--voice);border-top:1px solid var(--border);padding:18px 12px 12px;background:rgba(255,255,255,.03);margin:24px 0 0;border-radius:0 8px 8px 0}
+.privacy-line{font-size:12.5px;color:var(--muted);border-top:1px solid var(--border);padding-top:16px;margin-top:24px}
+.privacy-line b{color:var(--ivory)}
+footer{border-top:1px solid var(--border);padding:36px 20px 56px;text-align:center}
+.honest{font-size:12.5px;color:var(--faint);max-width:680px;margin:0 auto;line-height:1.6}
+.colophon{margin-top:28px;font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--faint)}
+
+@media (min-width:640px){.preset-list{grid-template-columns:1fr 1fr}}
+@media (max-width:860px){
+  .ring-viewport{height:clamp(280px,44svh,360px)}
+  .ring-tilt{--r:88px;--bw:9px}
+  .medallion{width:60px;height:60px}
+  .medallion svg{width:36px;height:36px}
+  .btn-demo{min-width:0;width:82%}
+  .seg-opt{padding:10px 16px}
+  .story-inner{padding-top:64px;padding-bottom:64px}
+  .story-dots{flex-direction:row}
+  .story-dot{width:42px;height:42px}
+  .tool-panel{padding:24px 16px}
+  .ver{display:none}
+  .btn-ghost{padding:9px 12px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-in">
+    <svg class="brandmark" viewBox="0 0 30 30" role="img" aria-label="VoiceIsolate-Pro logo" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <style type="text/css">
+          .st194{fill:#2D2D2D;stroke:#FFFFFF;stroke-width:0.6317;stroke-miterlimit:10;}
+          .st23{fill:#FFFFFF;}
+          .z-breathe{animation:breathe 2.5s ease-in-out infinite;}
+          @keyframes breathe{0%,100%{opacity:0.7;}50%{opacity:1;}}
+        </style>
+      </defs>
+      <g>
+        <path class="st194" d="M24.51,28.51H5.49c-2.21,0-4-1.79-4-4V5.49c0-2.21,1.79-4,4-4h19.03c2.21,0,4,1.79,4,4v19.03C28.51,26.72,26.72,28.51,24.51,28.51z"/>
+        <g class="z-breathe">
+          <path class="st23" d="M15.47,7.1l-1.3,1.85c-0.2,0.29-0.54,0.47-0.9,0.47h-7.1V7.09C6.16,7.1,15.47,7.1,15.47,7.1z"/>
+          <polygon class="st23" points="24.3,7.1 13.14,22.91 5.7,22.91 16.86,7.1"/>
+          <path class="st23" d="M14.53,22.91l1.31-1.86c0.2-0.29,0.54-0.47,0.9-0.47h7.09v2.33H14.53z"/>
+        </g>
+      </g>
+    </svg>
+    <span class="wordmark">VoiceIsolate-Pro</span>
+    <span class="ver">v25.0.2</span>
+    <div class="topbar-actions">
+      <a class="btn-ghost" href="#tool">Drop audio</a>
+      <button class="btn-process" type="button">Process</button>
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="eyebrow">VoiceIsolate-Pro · Anatomy of a Recording</div>
+  <h1>Hear the voice.<br><em>Leave the rest.</em></h1>
+  <p class="lede">One recording arrives whole — the room, the street, the voice, all of it at once. VoiceIsolate-Pro takes it apart, layer by layer, until only the voice remains.</p>
+</section>
+
+<section class="story" id="story" aria-label="The recording, taken apart layer by layer">
+  <div class="story-inner">
+      <div class="story-head">
+        <div class="story-headlines">
+          <div class="story-line active" data-line="1">
+            <div class="story-no">01 · Import</div>
+            <h2>The room, the street, the voice. All of it, at once.</h2>
+            <p>A recording arrives whole — every sound in the room, in one ring.</p>
+          </div>
+          <div class="story-line" data-line="2">
+            <div class="story-no">02 · Separate</div>
+            <h2>One by one, everything else steps aside.</h2>
+            <p>Noise, room echo, crowd — each layer peels away from the voice.</p>
+          </div>
+          <div class="story-line" data-line="3">
+            <div class="story-no">03 · Listen</div>
+            <h2>Only the voice remains.</h2>
+            <p>The voice, alone on the stage. Nothing else left to hear.</p>
+          </div>
+        </div>
+        <div class="story-dots" role="group" aria-label="Story steps">
+          <button class="story-dot active" type="button" data-goto="1" aria-label="Go to step 1: Import">01</button>
+          <button class="story-dot" type="button" data-goto="2" aria-label="Go to step 2: Separate">02</button>
+          <button class="story-dot" type="button" data-goto="3" aria-label="Go to step 3: Listen">03</button>
+        </div>
+      </div>
+      <div class="sculpt">
+        <input type="radio" name="sculpt-mode" id="sculpt-raw" class="sculpt-check" checked>
+        <input type="radio" name="sculpt-mode" id="sculpt-iso" class="sculpt-check">
+        <div class="stage" data-step="1" data-sep="0">
+          <i class="dust" style="left:64.9%;top:31.6%;width:1px;height:1px;opacity:0.51;background:rgba(255,255,255,.5)"></i>
+          <i class="dust" style="left:71.1%;top:63.7%;width:1px;height:1px;opacity:0.59;background:rgba(255,255,255,.5)"></i>
+          <i class="dust" style="left:87.9%;top:39.8%;width:1px;height:1px;opacity:0.42;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:83.4%;top:88.6%;width:1px;height:1px;opacity:0.25;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:46.1%;top:67.3%;width:2px;height:2px;opacity:0.19;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:54.0%;top:85.7%;width:1px;height:1px;opacity:0.27;background:rgba(255,255,255,.5)"></i>
+          <i class="dust" style="left:33.3%;top:85.3%;width:2px;height:2px;opacity:0.5;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:44.3%;top:10.2%;width:3px;height:3px;opacity:0.22;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:19.3%;top:62.3%;width:1px;height:1px;opacity:0.59;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:61.8%;top:46.9%;width:1px;height:1px;opacity:0.25;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:13.4%;top:91.8%;width:3px;height:3px;opacity:0.48;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:76.3%;top:38.0%;width:2px;height:2px;opacity:0.55;background:rgba(255,255,255,.5)"></i>
+          <i class="dust" style="left:4.9%;top:55.5%;width:1px;height:1px;opacity:0.44;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:64.4%;top:18.8%;width:1px;height:1px;opacity:0.17;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:68.6%;top:22.1%;width:2px;height:2px;opacity:0.56;background:rgba(255,255,255,.5)"></i>
+          <i class="dust" style="left:31.5%;top:16.5%;width:2px;height:2px;opacity:0.43;background:rgba(255,255,255,.5)"></i>
+          <i class="dust" style="left:85.4%;top:27.9%;width:3px;height:3px;opacity:0.34;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:49.2%;top:78.7%;width:1px;height:1px;opacity:0.38;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:24.4%;top:19.2%;width:2px;height:2px;opacity:0.28;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:47.3%;top:53.7%;width:2px;height:2px;opacity:0.17;background:rgba(255,255,255,.5)"></i>
+          <i class="dust" style="left:70.8%;top:66.0%;width:1px;height:1px;opacity:0.49;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:41.6%;top:47.4%;width:2px;height:2px;opacity:0.41;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:3.6%;top:17.7%;width:3px;height:3px;opacity:0.38;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:64.9%;top:50.2%;width:1px;height:1px;opacity:0.26;background:rgba(255,255,255,.5)"></i>
+          <i class="dust" style="left:61.7%;top:52.6%;width:3px;height:3px;opacity:0.48;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:19.9%;top:49.9%;width:3px;height:3px;opacity:0.38;background:rgba(229,106,53,.55)"></i>
+          <div class="stage-pills">
+            <span class="pill"><b>MODE</b><span class="mode-raw">RAW MIX</span><span class="mode-iso">ISOLATED</span></span>
+            <span class="pill"><b>PEAK</b><span id="peakVal">&minus;&infin; dB</span></span>
+          </div>
+          <div class="ring-viewport">
+            <canvas id="gl" aria-label="3D sculpture: a ring of raw sound with one voice at the center"></canvas>
+            <div class="ring-tilt">
+              <div class="ring-spin">
+                <i class="bar" data-g="0" style="--a:0.00deg;--h:59"></i>
+                <i class="bar" data-g="1" style="--a:6.43deg;--h:70"></i>
+                <i class="bar" data-g="2" style="--a:12.86deg;--h:75"></i>
+                <i class="bar" data-g="3" style="--a:19.29deg;--h:87"></i>
+                <i class="bar" data-g="0" style="--a:25.71deg;--h:72"></i>
+                <i class="bar" data-g="1" style="--a:32.14deg;--h:65"></i>
+                <i class="bar" data-g="2" style="--a:38.57deg;--h:58"></i>
+                <i class="bar" data-g="3" style="--a:45.00deg;--h:56"></i>
+                <i class="bar" data-g="0" style="--a:51.43deg;--h:67"></i>
+                <i class="bar" data-g="1" style="--a:57.86deg;--h:66"></i>
+                <i class="bar" data-g="2" style="--a:64.29deg;--h:66"></i>
+                <i class="bar" data-g="3" style="--a:70.71deg;--h:55"></i>
+                <i class="bar" data-g="0" style="--a:77.14deg;--h:50"></i>
+                <i class="bar" data-g="1" style="--a:83.57deg;--h:39"></i>
+                <i class="bar" data-g="2" style="--a:90.00deg;--h:41"></i>
+                <i class="bar" data-g="3" style="--a:96.43deg;--h:55"></i>
+                <i class="bar" data-g="0" style="--a:102.86deg;--h:81"></i>
+                <i class="bar" data-g="1" style="--a:109.29deg;--h:78"></i>
+                <i class="bar" data-g="2" style="--a:115.71deg;--h:86"></i>
+                <i class="bar" data-g="3" style="--a:122.14deg;--h:75"></i>
+                <i class="bar" data-g="0" style="--a:128.57deg;--h:52"></i>
+                <i class="bar" data-g="1" style="--a:135.00deg;--h:58"></i>
+                <i class="bar" data-g="2" style="--a:141.43deg;--h:42"></i>
+                <i class="bar" data-g="3" style="--a:147.86deg;--h:63"></i>
+                <i class="bar" data-g="0" style="--a:154.29deg;--h:67"></i>
+                <i class="bar" data-g="1" style="--a:160.71deg;--h:55"></i>
+                <i class="bar" data-g="2" style="--a:167.14deg;--h:60"></i>
+                <i class="bar" data-g="3" style="--a:173.57deg;--h:53"></i>
+                <i class="bar" data-g="0" style="--a:180.00deg;--h:38"></i>
+                <i class="bar" data-g="1" style="--a:186.43deg;--h:53"></i>
+                <i class="bar" data-g="2" style="--a:192.86deg;--h:55"></i>
+                <i class="bar" data-g="3" style="--a:199.29deg;--h:84"></i>
+                <i class="bar" data-g="0" style="--a:205.71deg;--h:89"></i>
+                <i class="bar" data-g="1" style="--a:212.14deg;--h:94"></i>
+                <i class="bar" data-g="2" style="--a:218.57deg;--h:65"></i>
+                <i class="bar" data-g="3" style="--a:225.00deg;--h:56"></i>
+                <i class="bar" data-g="0" style="--a:231.43deg;--h:51"></i>
+                <i class="bar" data-g="1" style="--a:237.86deg;--h:47"></i>
+                <i class="bar" data-g="2" style="--a:244.29deg;--h:43"></i>
+                <i class="bar" data-g="3" style="--a:250.71deg;--h:64"></i>
+                <i class="bar" data-g="0" style="--a:257.14deg;--h:68"></i>
+                <i class="bar" data-g="1" style="--a:263.57deg;--h:56"></i>
+                <i class="bar" data-g="2" style="--a:270.00deg;--h:48"></i>
+                <i class="bar" data-g="3" style="--a:276.43deg;--h:54"></i>
+                <i class="bar" data-g="0" style="--a:282.86deg;--h:51"></i>
+                <i class="bar" data-g="1" style="--a:289.29deg;--h:66"></i>
+                <i class="bar" data-g="2" style="--a:295.71deg;--h:75"></i>
+                <i class="bar" data-g="3" style="--a:302.14deg;--h:82"></i>
+                <i class="bar" data-g="0" style="--a:308.57deg;--h:75"></i>
+                <i class="bar" data-g="1" style="--a:315.00deg;--h:67"></i>
+                <i class="bar" data-g="2" style="--a:321.43deg;--h:58"></i>
+                <i class="bar" data-g="3" style="--a:327.86deg;--h:50"></i>
+                <i class="bar" data-g="0" style="--a:334.29deg;--h:39"></i>
+                <i class="bar" data-g="1" style="--a:340.71deg;--h:49"></i>
+                <i class="bar" data-g="2" style="--a:347.14deg;--h:54"></i>
+                <i class="bar" data-g="3" style="--a:353.57deg;--h:69"></i>
+              </div>
+            </div>
+            <div class="orb-float"><div class="medallion"><svg viewBox="0 0 30 30" width="46" height="46" role="img" aria-label="VoiceIsolate-Pro logo" xmlns="http://www.w3.org/2000/svg"><path fill="#FFFFFF" d="M15.47,7.1l-1.3,1.85c-0.2,0.29-0.54,0.47-0.9,0.47h-7.1V7.09C6.16,7.1,15.47,7.1,15.47,7.1z"/><polygon fill="#FFFFFF" points="24.3,7.1 13.14,22.91 5.7,22.91 16.86,7.1"/><path fill="#FFFFFF" d="M14.53,22.91l1.31-1.86c0.2-0.29,0.54-0.47,0.9-0.47h7.09v2.33H14.53z"/></svg></div></div>
+          </div>
+          <div class="stage-controls">
+            <button class="btn-demo" type="button" id="btnDemo">&#9654;&nbsp;&nbsp;PLAY DEMO</button>
+            <div class="seg">
+              <label for="sculpt-raw" class="seg-opt seg-raw">Raw Mix</label>
+              <label for="sculpt-iso" class="seg-opt seg-iso">Isolated</label>
+            </div>
+            <p class="sculpt-note">Live Three.js sculpture &mdash; PLAY DEMO drives it from synthesized energy. If WebGL is unavailable, the CSS ring shows instead. Separation runs on Process in the live product.</p>
+          </div>
+        </div>
+      </div>
+  </div>
+</section>
+
+<section class="payoff">
+  <h2>Only the <em>voice</em> remains.</h2>
+  <p>VoiceIsolate-Pro · On-device · Upload only · No live mic</p>
+</section>
+
+<!-- Showcase intro -->
+<section class="demo" id="showcase-intro">
+  <div class="eyebrow">Five ideas, stolen honestly</div>
+  <h2 style="font-family:var(--serif);font-size:clamp(30px,4.4vw,48px);line-height:1.08;margin:16px 0 0;font-weight:600;letter-spacing:-.01em">The best of five sites, working on one page.</h2>
+  <p class="demo-fit" style="color:var(--muted);font-size:14px;margin:12px 0 0;max-width:660px">Each section below is labeled with its source and why it fits VoiceIsolate-Pro. Every demo is real interaction, not a picture. Nothing here processes audio — the tool at the bottom is the same mockup as the baseline.</p>
+</section>
+
+<style>
+/* --- Showcase demo sections (Atlas discipline: one ground, one accent, hairlines, values) --- */
+.demo{max-width:1180px;margin:0 auto;padding:72px 20px 8px}
+.demo-label{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.demo-label b{color:var(--voice);font-weight:600}
+.demo-fit{color:var(--muted);font-size:14px;margin:10px 0 0;max-width:660px}
+.demo h2{font-family:var(--serif);font-size:clamp(30px,4.4vw,48px);line-height:1.08;margin:16px 0 24px;font-weight:600;letter-spacing:-.01em}
+.demo-panel{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:28px;position:relative;overflow:hidden}
+.demo-sub{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--faint);margin:0 0 16px}
+.demo-btn{font:600 12px var(--sans);letter-spacing:.08em;color:var(--ivory);background:transparent;border:1px solid var(--border-strong);border-radius:999px;padding:9px 16px;cursor:pointer}
+.demo-btn:hover{border-color:var(--voice);color:var(--voice)}
+.demo-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px}
+.demo-note{font-size:12.5px;color:var(--faint);margin:14px 0 0}
+
+/* 1a dither sweep */
+#ditherCanvas{width:100%;height:auto;display:block}
+/* 1b arc wave */
+.arc-wrap{margin-top:28px;border-top:1px solid var(--border);padding-top:24px}
+#arcCanvas{width:100%;height:260px;display:block}
+/* 1c magnetic glow-ring button */
+.mag-wrap{display:inline-flex;margin-top:28px;border-top:1px solid var(--border);padding-top:24px;width:100%}
+.mag-btn{position:relative;transition:transform .18s ease-out,box-shadow .3s ease;will-change:transform}
+.mag-btn::after{content:"";position:absolute;inset:-7px;border:1px solid rgba(229,106,53,.7);border-radius:999px;opacity:0;transition:opacity .3s ease;pointer-events:none}
+.mag-wrap:hover .mag-btn::after{opacity:1}
+.mag-wrap:hover .mag-btn{box-shadow:0 0 28px rgba(229,106,53,.35)}
+/* 1d scramble readout */
+.scramble-box{margin-top:28px;border-top:1px solid var(--border);padding-top:24px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+#scrambleVal{font-family:var(--mono);font-size:28px;letter-spacing:.04em;color:var(--ivory);min-width:230px}
+
+/* 2a shader background */
+.shader-panel{position:relative;min-height:340px}
+#shaderCanvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.shader-content{position:relative;z-index:2}
+.shader-content h3{font-family:var(--serif);font-size:clamp(24px,3.4vw,34px);margin:0 0 8px;font-weight:600}
+.shader-content p{color:var(--muted);margin:0;max-width:520px}
+/* 2b halftone dissolve */
+.halftone-wrap{display:flex;gap:28px;align-items:center;flex-wrap:wrap;margin-top:28px;border-top:1px solid var(--border);padding-top:24px}
+#halftoneCanvas{width:300px;height:300px;flex:none;background:#0a1120;border:1px solid var(--border);border-radius:12px}
+.halftone-side{max-width:420px}
+.halftone-side p{color:var(--muted);margin:0 0 16px}
+/* 2c shader-pulse button */
+.pulse-btn{position:relative;overflow:hidden}
+.pulse-btn::before{content:"";position:absolute;top:0;bottom:0;width:64px;left:-80px;background:radial-gradient(ellipse at center,rgba(229,106,53,.55),rgba(229,106,53,0) 70%);animation:pulse-sweep 2.6s ease-in-out infinite;pointer-events:none}
+@keyframes pulse-sweep{0%{left:-80px}60%,100%{left:calc(100% + 10px)}}
+
+/* 3 Engineer panel (AudioCN) */
+.eng{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
+.eng-card{background:#0a1120;border:1px solid var(--border);border-radius:12px;padding:18px}
+.eng-card h3{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:0 0 14px;font-weight:500}
+.eng-wide{grid-column:span 7}
+.eng-narrow{grid-column:span 5}
+.meters{display:flex;gap:18px;align-items:stretch}
+.meter-col{display:flex;gap:8px}
+.meter-track{position:relative;width:26px;height:180px;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:4px;overflow:hidden}
+.meter-fill{position:absolute;left:0;right:0;bottom:0;background:var(--ivory);height:0%}
+.meter-fill.hot{background:var(--voice)}
+.meter-peak{position:absolute;left:0;right:0;height:2px;background:var(--voice);bottom:0%}
+.meter-scale{display:flex;flex-direction:column;justify-content:space-between;font-family:var(--mono);font-size:9px;color:var(--faint);height:180px;padding:2px 0}
+.meter-lab{font-family:var(--mono);font-size:10px;letter-spacing:.14em;color:var(--muted);text-align:center;margin-top:8px}
+.clip{width:10px;height:10px;border-radius:50%;background:rgba(255,255,255,.12);margin:8px auto 0}
+.clip.on{background:var(--voice);box-shadow:0 0 10px var(--voice)}
+#waveCanvas{width:100%;height:120px;display:block}
+.fader-wrap{display:flex;gap:20px;align-items:center}
+.fader-track{position:relative;width:34px;height:180px;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:6px;cursor:pointer;touch-action:none;flex:none}
+.fader-thumb{position:absolute;left:3px;right:3px;height:16px;background:var(--ivory);border-radius:4px;bottom:0}
+.fader-side{font-size:13px;color:var(--muted)}
+.fader-side b{display:block;font-family:var(--mono);font-size:15px;color:var(--ivory);font-weight:600;margin-top:4px}
+#lcdCanvas{display:block;background:#05080f;border:1px solid var(--border);border-radius:8px}
+#lcdCanvas.clipping{filter:drop-shadow(0 0 8px rgba(229,106,53,.8))}
+.lcd-cap{font-family:var(--mono);font-size:10px;letter-spacing:.18em;color:var(--faint);margin-top:8px}
+
+/* 4a typing line */
+.type-line{font-family:var(--serif);font-size:clamp(28px,4vw,44px);font-weight:600;min-height:1.25em}
+.type-caret{display:inline-block;width:2px;height:1em;background:var(--voice);vertical-align:-0.12em;animation:caret-blink 1s steps(1) infinite}
+@keyframes caret-blink{50%{opacity:0}}
+/* 4b beam path */
+.beam-track{position:relative;margin-top:28px;border-top:1px solid var(--border);padding-top:28px}
+.beam-line{position:absolute;left:8%;right:8%;top:52px;height:1px;background:var(--border-strong)}
+.beam-dot{position:absolute;top:52px;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:var(--voice);box-shadow:0 0 16px 4px rgba(229,106,53,.55);z-index:2}
+.beam-cards{position:relative;display:grid;grid-template-columns:repeat(3,1fr);gap:16px;z-index:1}
+.beam-card{background:#0a1120;border:1px solid var(--border);border-radius:12px;padding:18px;cursor:pointer;text-align:left;color:var(--ivory);font:inherit;transition:box-shadow .25s ease,border-color .25s ease}
+.beam-card.active{border-color:rgba(229,106,53,.7);box-shadow:0 0 24px rgba(229,106,53,.25)}
+.beam-card .no{font-family:var(--mono);font-size:11px;letter-spacing:.18em;color:var(--voice)}
+.beam-card h3{font-family:var(--serif);font-size:22px;margin:8px 0 4px;font-weight:600}
+.beam-card p{color:var(--muted);font-size:13px;margin:0}
+/* 4c stat counters */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-top:28px;border-top:1px solid var(--border);padding-top:24px}
+.stat{background:#0a1120;border:1px solid var(--border);border-radius:12px;padding:18px}
+.stat .val{font-family:var(--mono);font-size:26px;color:var(--voice)}
+.stat .lab{font-size:12px;color:var(--muted);margin-top:6px}
+/* 4d preset cards */
+.preset-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:28px;border-top:1px solid var(--border);padding-top:24px}
+.pcard{background:#0a1120;border:1px solid var(--border);border-radius:12px;padding:16px;cursor:pointer;text-align:left;color:var(--ivory);font:inherit;transition:box-shadow .25s ease,border-color .25s ease}
+.pcard:hover,.pcard.sel{border-color:rgba(229,106,53,.7);box-shadow:0 0 24px rgba(229,106,53,.28)}
+.pcard.dis{opacity:.5;cursor:default}
+.pcard.dis:hover{border-color:var(--border);box-shadow:none}
+.pcard b{display:block;font-size:14px}
+.pcard small{display:block;color:var(--muted);font-size:12px;margin-top:4px}
+
+/* 5 SELENE layered reveal */
+.selene{position:relative;height:380px;border:1px solid var(--border);border-radius:14px;overflow:hidden;background:#0a1120}
+.aurora{position:absolute;left:50%;top:50%;width:520px;height:520px;margin:-260px 0 0 -260px;border-radius:50%;background:radial-gradient(circle,rgba(229,106,53,.28),rgba(229,106,53,0) 65%);animation:aurora-breathe 8s ease-in-out infinite;pointer-events:none}
+@keyframes aurora-breathe{0%,100%{opacity:.45;transform:scale(1)}50%{opacity:.85;transform:scale(1.12)}}
+.selene-core{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:1;opacity:0;transition:opacity .9s ease}
+.selene.parted .selene-core{opacity:1}
+.voice-bar{width:14px;height:150px;background:var(--voice);border-radius:7px;box-shadow:0 0 32px 8px rgba(229,106,53,.5)}
+.selene-payoff{font-family:var(--serif);font-size:clamp(28px,4vw,44px);font-weight:600;text-align:center;padding:0 16px;margin:0}
+.selene-payoff em{color:var(--voice);font-style:italic}
+.layer{position:absolute;inset:0;transition:transform .9s cubic-bezier(.22,.8,.24,1),opacity .9s ease;z-index:2}
+.layer span{position:absolute;top:12px;left:14px;font-family:var(--mono);font-size:10px;letter-spacing:.18em;color:rgba(242,239,233,.5)}
+/* Each layer's label sits in its own corner/edge (layers are children 3-8
+   of .selene, after .aurora and .selene-core) so they never overprint. */
+.layer:nth-child(4) span{top:12px;right:14px;left:auto}
+.layer:nth-child(5) span{top:50%;left:14px;transform:translateY(-50%)}
+.layer:nth-child(6) span{top:50%;right:14px;left:auto;transform:translateY(-50%)}
+.layer:nth-child(7) span{top:auto;bottom:12px;left:14px}
+.layer:nth-child(8) span{top:auto;bottom:12px;right:14px;left:auto}
+.layer:nth-child(1){background:repeating-linear-gradient(90deg,rgba(242,239,233,.10) 0 2px,transparent 2px 14px)}
+.layer:nth-child(2){background:repeating-linear-gradient(0deg,rgba(242,239,233,.08) 0 2px,transparent 2px 22px)}
+.layer:nth-child(3){background:repeating-linear-gradient(45deg,rgba(242,239,233,.07) 0 2px,transparent 2px 30px)}
+.layer:nth-child(4){background:repeating-linear-gradient(-45deg,rgba(242,239,233,.09) 0 2px,transparent 2px 18px)}
+.layer:nth-child(5){background:repeating-linear-gradient(90deg,rgba(242,239,233,.06) 0 1px,transparent 1px 8px)}
+.layer:nth-child(6){background:repeating-linear-gradient(0deg,rgba(242,239,233,.05) 0 1px,transparent 1px 10px)}
+.selene.parted .layer{opacity:.12}
+.selene.parted .layer:nth-child(1){transform:translateX(-38%)}
+.selene.parted .layer:nth-child(2){transform:translateX(38%)}
+.selene.parted .layer:nth-child(3){transform:translateY(-38%)}
+.selene.parted .layer:nth-child(4){transform:translateY(38%)}
+.selene.parted .layer:nth-child(5){transform:translate(-30%,-30%)}
+.selene.parted .layer:nth-child(6){transform:translate(30%,30%)}
+.discipline{font-family:var(--mono);font-size:12px;line-height:1.8;color:var(--muted);border:1px solid var(--border);border-radius:10px;padding:16px 18px;margin:20px 0 0}
+.discipline b{color:var(--ivory);font-weight:600}
+
+@media (max-width:860px){
+  .eng-wide,.eng-narrow{grid-column:span 12}
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .preset-cards{grid-template-columns:1fr 1fr}
+  .beam-cards{grid-template-columns:1fr}
+  .beam-line,.beam-dot{display:none}
+  .demo-panel{padding:20px 16px}
+  #halftoneCanvas{width:100%;height:auto;aspect-ratio:1}
+}
+@media (prefers-reduced-motion:reduce){
+  .aurora,.pulse-btn::before,.type-caret{animation:none!important}
+}
+</style>
+
+<!-- 01 · SNAPBLOCKS -->
+<section class="demo" id="demo-snapblocks">
+  <div class="demo-label"><b>01 · SNAPBLOCKS</b> — snapblocks.site · 136 scroll-driven React components</div>
+  <p class="demo-fit">Why it fits: the product story is layers coming apart. Snapblocks&rsquo; motion language — dither reveals, scroll-bent waveforms, magnetic buttons, scrambling digits — gives the hero movement without a video file.</p>
+  <h2>Motion that explains the product.</h2>
+  <div class="demo-panel">
+    <p class="demo-sub">A · Dither-sweep headline</p>
+    <canvas id="ditherCanvas" aria-label="Headline revealed through an ordered-dither sweep"></canvas>
+    <div class="demo-row"><button class="demo-btn" type="button" id="ditherReplay">Replay sweep</button></div>
+
+    <div class="arc-wrap">
+      <p class="demo-sub">B · Arc-wave waveform — bends with scroll</p>
+      <canvas id="arcCanvas" aria-label="Waveform arc that bends as you scroll"></canvas>
+      <p class="demo-note">Scroll the page: the arc flattens near the top of the section and curves as you move through it. The five red bars at the center are the voice.</p>
+    </div>
+
+    <div class="mag-wrap">
+      <button class="btn-process mag-btn" type="button" id="magBtn">Process</button>
+    </div>
+    <p class="demo-note">C · Magnetic glow-ring Process button — it leans toward the cursor and lights a red ring on hover.</p>
+
+    <div class="scramble-box">
+      <span id="scrambleVal" aria-live="polite">PEAK &minus;12.4 dB</span>
+      <button class="demo-btn" type="button" id="scrambleBtn">Re-run scramble</button>
+    </div>
+    <p class="demo-note">D · Scrambling dB readout — digits tumble into place every time the value changes.</p>
+  </div>
+</section>
+
+<!-- 02 · SCROLL SHADERS -->
+<section class="demo" id="demo-shaders">
+  <div class="demo-label"><b>02 · SCROLL SHADERS</b> — scrollshaders.com · single-file WebGL2 fragment shaders</div>
+  <p class="demo-fit">Why it fits: a hand-written fragment shader is the cheapest way to make the dark stage feel alive — film grain, dither and a soft red glow, no video file, no 3D scene. The shader below is written from scratch for this page; their code is paywalled and was not copied.</p>
+  <h2>One shader. No video.</h2>
+  <div class="demo-panel shader-panel">
+    <canvas id="shaderCanvas" aria-label="Live fragment shader background: film grain, dither and soft red glow"></canvas>
+    <div class="shader-content">
+      <h3>Film grain, dither, glow.</h3>
+      <p>Hand-written WebGL2, 8-second seamless loop. It pauses when this panel leaves the screen and renders a single still frame under prefers-reduced-motion.</p>
+    </div>
+  </div>
+  <div class="demo-panel" style="margin-top:16px">
+    <div class="halftone-wrap">
+      <canvas id="halftoneCanvas" width="300" height="300" aria-label="Halftone dot ring dissolving into one clean red voice bar"></canvas>
+      <div class="halftone-side">
+        <p class="demo-sub">B · Halftone-dot ring &rarr; one clean voice bar</p>
+        <p>A ring of halftone dots — the noise — dissolves dot by dot until a single red voice bar stands alone at the center.</p>
+        <button class="demo-btn" type="button" id="halftoneReplay">Replay dissolve</button>
+      </div>
+    </div>
+    <div class="demo-row" style="margin-top:24px;border-top:1px solid var(--border);padding-top:24px">
+      <button class="btn-process pulse-btn" type="button" id="pulseBtn">Process</button>
+      <span class="demo-note" style="margin:0">C · Shader-pulse Process button — a red pulse travels through the button every 2.6s. Click to re-trigger it.</span>
+    </div>
+  </div>
+</section>
+
+<!-- 03 · AUDIOCN -->
+<section class="demo" id="demo-audiocn">
+  <div class="demo-label"><b>03 · AUDIOCN</b> — audiocn.dev · FREE MIT shadcn-style audio components</div>
+  <p class="demo-fit">Why it fits: this is the Engineer panel upgrade. Meters with peak hold and a clip light, a live waveform that paints without re-rendering, and a fader with a real audio taper instead of a linear 0–100 slider.</p>
+  <h2>The Engineer panel, grown up.</h2>
+  <div class="demo-panel">
+    <div class="eng">
+      <div class="eng-card eng-wide">
+        <h3>Live waveform — paints without re-rendering</h3>
+        <canvas id="waveCanvas" aria-label="Live waveform bars, animated from synthesized levels"></canvas>
+      </div>
+      <div class="eng-card eng-narrow">
+        <h3>Peak dB — LCD readout</h3>
+        <canvas id="lcdCanvas" width="160" height="44" aria-label="LCD peak dB display"></canvas>
+        <div class="lcd-cap">DOT-MATRIX · GLOWS RED ON CLIP</div>
+      </div>
+      <div class="eng-card eng-wide">
+        <h3>Stereo level meters — peak hold + clip</h3>
+        <div class="meters">
+          <div class="meter-col">
+            <div>
+              <div class="meter-track"><div class="meter-fill" id="fillL"></div><div class="meter-peak" id="peakL"></div></div>
+              <div class="meter-lab">L</div><div class="clip" id="clipL"></div>
+            </div>
+            <div>
+              <div class="meter-track"><div class="meter-fill" id="fillR"></div><div class="meter-peak" id="peakR"></div></div>
+              <div class="meter-lab">R</div><div class="clip" id="clipR"></div>
+            </div>
+            <div class="meter-scale"><span>0</span><span>&minus;3</span><span>&minus;6</span><span>&minus;12</span><span>&minus;20</span><span>&minus;40</span><span>&minus;60</span></div>
+          </div>
+          <p style="color:var(--muted);font-size:13px;margin:0;max-width:280px">Synthesized levels, driven by the Voice fader on the right. Peak markers hold, then decay at 6 dB/s. The clip light latches for 1.5s.</p>
+        </div>
+      </div>
+      <div class="eng-card eng-narrow">
+        <h3>Voice level — dB taper, not linear</h3>
+        <div class="fader-wrap">
+          <div class="fader-track" id="faderTrack" role="slider" aria-label="Voice level fader" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-12" tabindex="0">
+            <div class="fader-thumb" id="faderThumb"></div>
+          </div>
+          <div class="fader-side">Drag the fader. Gain follows a square-law taper: position 0.50 reads &minus;12 dB, not &minus;30.<b id="faderVal">VOICE &minus;12.0 dB</b><span id="faderGain" style="font-family:var(--mono);font-size:12px;color:var(--faint)">gain 0.25</span></div>
+        </div>
+      </div>
+    </div>
+    <p class="demo-note">In-app UI upgrade: this panel is the shape of the Engineer screen — same meters, waveform and fader, wired to real levels in the product.</p>
+  </div>
+</section>
+
+<!-- 04 · ANIMATA -->
+<section class="demo" id="demo-animata">
+  <div class="demo-label"><b>04 · ANIMATA</b> — animata.design · FREE MIT, 155+ copy-paste animated components</div>
+  <p class="demo-fit">Why it fits: copy-paste animation for the story beats — a typing payoff, a beam traveling the Import &rarr; Separate &rarr; Listen path, count-up proof numbers, and preset cards that glow when they matter.</p>
+  <h2>The story beats, animated.</h2>
+  <div class="demo-panel">
+    <p class="demo-sub">A · Typing payoff line</p>
+    <div class="type-line"><span id="typeText"></span><span class="type-caret" aria-hidden="true"></span></div>
+    <div class="demo-row"><button class="demo-btn" type="button" id="typeReplay">Replay typing</button></div>
+
+    <div class="beam-track">
+      <p class="demo-sub">B · Beam signal path — Import &rarr; Separate &rarr; Listen</p>
+      <div class="beam-line"></div>
+      <div class="beam-dot" id="beamDot"></div>
+      <div class="beam-cards">
+        <button class="beam-card active" type="button" data-beam="0"><span class="no">01</span><h3>Import</h3><p>The room, the street, the voice. All of it, at once.</p></button>
+        <button class="beam-card" type="button" data-beam="1"><span class="no">02</span><h3>Separate</h3><p>One by one, everything else steps aside.</p></button>
+        <button class="beam-card" type="button" data-beam="2"><span class="no">03</span><h3>Listen</h3><p>Only the voice remains.</p></button>
+      </div>
+      <p class="demo-note">The beam travels the path on its own. Click a card to send it there.</p>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="val" data-target="1.56">+0.00 dB</div><div class="lab">White noise · dSI-SDR</div></div>
+      <div class="stat"><div class="val" data-target="1.05">+0.00 dB</div><div class="lab">HVAC · dSI-SDR</div></div>
+      <div class="stat"><div class="val" data-target="1.99">+0.00 dB</div><div class="lab">Hum · dSI-SDR</div></div>
+      <div class="stat"><div class="val" data-target="0.15">+0.00 dB</div><div class="lab">Music bed · dSI-SDR</div></div>
+    </div>
+    <p class="demo-note">C · Count-up proof — the real Voice Clarity 0.15 sweep numbers, re-run 2026-12-02. Counts start when the stats scroll into view.</p>
+
+    <div class="preset-cards" id="presetCards">
+      <button class="pcard sel" type="button"><b>Voice Clarity</b><small>Canonical default · maskStrength 0.15</small></button>
+      <button class="pcard" type="button"><b>Podcast Clean</b><small>Studio polish</small></button>
+      <button class="pcard" type="button"><b>Whisper Boost</b><small>Quiet speech</small></button>
+      <button class="pcard" type="button"><b>Phone / Radio</b><small>Band-limited</small></button>
+      <button class="pcard" type="button"><b>Hum Removal</b><small>Mains hum</small></button>
+      <button class="pcard" type="button"><b>Forensic Extract</b><small>Low-SNR analysis</small></button>
+      <button class="pcard" type="button"><b>Surveillance</b><small>Distant capture</small></button>
+      <button class="pcard dis" type="button" disabled><b>Room Echo Reduction</b><small>Disabled — broad attenuation, speech level ≈ −10 dB</small></button>
+      <button class="pcard dis" type="button" disabled><b>Aggressive Isolate</b><small>Disabled — fails every fixture at baseline</small></button>
+    </div>
+    <p class="demo-note">D · Glowing preset cards — red glow on hover and on the selected card. Disabled presets stay dimmed, with their real reasons.</p>
+  </div>
+</section>
+
+<!-- 05 · SCROLLTIDE -->
+<section class="demo" id="demo-scrolltide">
+  <div class="demo-label"><b>05 · SCROLLTIDE</b> — scrolltide.co · scroll-driven prompt library</div>
+  <p class="demo-fit">Why it fits: the discipline, not the scroll. One ground value, one accent used sparingly, measurements as values — that is what keeps a five-idea page from turning into noise. The reveal here is button-driven, not scroll-driven, so the tool stays one tap away.</p>
+  <h2>SELENE — the layers part.</h2>
+  <div class="demo-panel">
+    <div class="selene" id="selene">
+      <div class="aurora" aria-hidden="true"></div>
+      <div class="selene-core">
+        <div class="voice-bar" aria-hidden="true"></div>
+        <p class="selene-payoff">Only the <em>voice</em> remains.</p>
+      </div>
+      <div class="layer"><span>ROOM ECHO</span></div>
+      <div class="layer"><span>STREET</span></div>
+      <div class="layer"><span>CROWD</span></div>
+      <div class="layer"><span>HUM</span></div>
+      <div class="layer"><span>ROOM TONE</span></div>
+      <div class="layer"><span>CHATTER</span></div>
+    </div>
+    <div class="demo-row"><button class="demo-btn" type="button" id="seleneBtn">Part the layers</button></div>
+    <p class="demo-note">A · Six dim noise layers part on a button press — not on scroll — to reveal the voice core and the payoff. The red aurora behind the payoff breathes on an 8s cycle.</p>
+    <p class="discipline"><b>House discipline, as applied in this section</b> — Ground #0D1526 · Accent #e56a35, 3 uses (voice core, payoff italic, aurora) · 6 layers · 8s aurora cycle · 0.12 parted-layer opacity · 0.9s part transition · 1 ground, 1 accent, 0 adjectives.</p>
+  </div>
+</section>
+
+<section class="tool" id="tool">
+  <div class="tool-panel">
+    <div class="tool-kicker">The Tool</div>
+    <h2>Try it on your recording.</h2>
+    <p class="tool-sub">Drop a file, pick a preset, press Process. Your audio stays on this device.</p>
+    <div class="dropzone"><b>Drop your recording &mdash; or browse</b><span class="mono">WAV · MP3 · M4A · FLAC · up to 2 GB · processed on this device</span></div>
+    <button class="btn-process tool-process" type="button">Process</button>
+    <div class="preset-list">
+      <button class="preset active" type="button"><span>Voice Clarity</span><span class="tag">CANONICAL</span></button>
+      <button class="preset" type="button"><span>Podcast Clean</span><small>Studio polish</small></button>
+      <button class="preset" type="button"><span>Whisper Boost</span><small>Quiet speech</small></button>
+      <button class="preset" type="button"><span>Phone / Radio</span><small>Band-limited</small></button>
+      <button class="preset" type="button"><span>Hum Removal</span><small>Mains hum</small></button>
+      <button class="preset" type="button"><span>Forensic Extract</span><small>Low-SNR analysis</small></button>
+      <button class="preset" type="button"><span>Surveillance</span><small>Distant capture</small></button>
+      <button class="preset disabled" type="button" disabled><span>Room Echo Reduction<span class="reason">Disabled — broad attenuation, speech level ≈ −10 dB</span></span><span class="tag">DISABLED</span></button>
+      <button class="preset disabled" type="button" disabled><span>Aggressive Isolate<span class="reason">Disabled — fails every fixture at baseline</span></span><span class="tag">DISABLED</span></button>
+    </div>
+    <p class="disclosure">Canonical default: Voice Clarity — provisional, pending validation on external music beds.</p>
+    <p class="privacy-line"><b>On-device · Upload only · No live mic.</b> Your audio stays on this device. Processing runs locally.</p>
+  </div>
+</section>
+
+<footer>
+  <p class="honest">Static design concept — the sculpture is the one live piece (a real Three.js scene; the CSS ring shows if WebGL is unavailable). The five demo sections are working interactions driven by synthesized values. Buttons, sliders and presets don&rsquo;t process audio. Values shown are illustrative, not real processing claims — except the Animata stat counters, which are the measured Voice Clarity 0.15 sweep numbers.</p>
+  <div class="colophon">VoiceIsolate-Pro · v25.0.2 · Five-site showcase · Designed for listening</div>
+</footer>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* The Sculpture — live Three.js scene (same sculpture as the VoiceIsolate Pro hub,
+   reused from the real-3D mockup). UPRIGHT version: the ring stands vertical like
+   a wheel facing the camera (bars radiate outward in the XY plane, tips out),
+   the flat ground disc is gone (a thin dark ring-frame sits behind the wheel
+   instead), and the logo medallion sits dead center. If this module fails, or
+   WebGL init/render fails, nothing happens: the CSS ring underneath stays visible. */
+(function () {
+  var stage = document.querySelector('.stage');
+  var viewport = document.querySelector('.ring-viewport');
+  var canvas = document.getElementById('gl');
+  var btnDemo = document.getElementById('btnDemo');
+  var peakVal = document.getElementById('peakVal');
+  var rawRadio = document.getElementById('sculpt-raw');
+  var isoRadio = document.getElementById('sculpt-iso');
+  if (!stage || !viewport || !canvas || !btnDemo) return;
+
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+  } catch (err) { return; }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+
+  var scene = new THREE.Scene();
+  /* UPRIGHT: the wheel stands in the XY plane facing the camera. Its center
+     sits at WHEEL_Y; the camera is front-on, essentially level with it. */
+  var WHEEL_Y = 1.15;
+  var camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+  camera.position.set(0, WHEEL_Y + 0.4, 16.2);
+
+  var pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.5;
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+  var key = new THREE.DirectionalLight(0xfff2ea, 1.1);
+  key.position.set(5, 6, 8);
+  scene.add(key);
+  var coreLight = new THREE.PointLight(0xe56a35, 26, 18, 1.8);
+  coreLight.position.set(0, WHEEL_Y, 1.2);
+  scene.add(coreLight);
+
+  /* 96 instanced RoundedBox bars in a ring, red gradient baked as vertex colors
+     (deep crimson base -> mid red -> #e56a35 tip, same ramp as the CSS ring). */
+  var BAR_COUNT = 96;
+  var RING_R = 3.4;
+  var barGeo = new RoundedBoxGeometry(0.30, 1, 0.30, 2, 0.07);
+  (function paintGradient(geo) {
+    var pos = geo.attributes.position;
+    var colors = new Float32Array(pos.count * 3);
+    var cBottom = new THREE.Color(0x7a1e2b);
+    var cMid = new THREE.Color(0xb32736);
+    var cTop = new THREE.Color(0xe56a35);
+    var c = new THREE.Color();
+    for (var i = 0; i < pos.count; i++) {
+      var t = THREE.MathUtils.clamp(pos.getY(i) + 0.5, 0, 1);
+      if (t < 0.45) c.lerpColors(cBottom, cMid, t / 0.45);
+      else c.lerpColors(cMid, cTop, (t - 0.45) / 0.55);
+      colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  })(barGeo);
+  var bars = new THREE.InstancedMesh(
+    barGeo,
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.15 }),
+    BAR_COUNT
+  );
+  bars.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  bars.frustumCulled = false;
+  scene.add(bars);
+
+  /* Thin dark ring-frame behind the wheel — the only echo of the old disc.
+     It sits just outside the longest bars, well darker than them. */
+  var frame = new THREE.Mesh(
+    new THREE.TorusGeometry(RING_R + 1.75, 0.035, 8, 160),
+    new THREE.MeshStandardMaterial({ color: 0x161a21, roughness: 0.9, metalness: 0.1 })
+  );
+  frame.position.set(0, WHEEL_Y, -0.2);
+  scene.add(frame);
+
+  /* Deterministic per-bar base heights + phases (seeded LCG, stable across loads). */
+  var baseH = new Float32Array(BAR_COUNT);
+  var phase = new Float32Array(BAR_COUNT);
+  /* Bar groups for the stage story: 0 = voice (stands), 1 = noise,
+     2 = room echo, 3 = crowd (peel out in that order on step 02). */
+  var group = new Uint8Array(BAR_COUNT);
+  var seed = 1234567;
+  function rand() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+  for (var i = 0; i < BAR_COUNT; i++) {
+    baseH[i] = 0.55 + rand() * 1.05;
+    phase[i] = rand() * Math.PI * 2;
+    group[i] = i % 4;
+  }
+  /* Per-instance brightness (dim peeled bars); allocated once here. */
+  var tmpColor = new THREE.Color(1, 1, 1);
+  for (var ci = 0; ci < BAR_COUNT; ci++) bars.setColorAt(ci, tmpColor);
+
+  /* Voice core: pearlescent outer sphere + bright inner core, glowing at the center. */
+  var coreMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf6c9bd, roughness: 0.22, metalness: 0.05,
+    clearcoat: 1, clearcoatRoughness: 0.25,
+    emissive: 0xe56a35, emissiveIntensity: 0.55
+  });
+  var core = new THREE.Mesh(new THREE.SphereGeometry(0.55, 48, 32), coreMat);
+  core.position.set(0, WHEEL_Y, 0);
+  scene.add(core);
+  var innerCore = new THREE.Mesh(
+    new THREE.SphereGeometry(0.32, 32, 24),
+    new THREE.MeshBasicMaterial({ color: 0xfff6f1 })
+  );
+  innerCore.position.set(0, WHEEL_Y, 0);
+  scene.add(innerCore);
+
+  /* Logo medallion: a circular disc billboard, always facing the camera,
+     dead center of the ring — white glyph on a dark disc with a red glow.
+     The voice core's light stays behind it as its halo. */
+  var medallion = null;
+  try {
+    var mc = document.createElement('canvas');
+    mc.width = mc.height = 512;
+    var mx = mc.getContext('2d');
+    var halo = mx.createRadialGradient(256, 256, 120, 256, 256, 256);
+    halo.addColorStop(0, 'rgba(229,106,53,0.55)');
+    halo.addColorStop(0.55, 'rgba(229,106,53,0.18)');
+    halo.addColorStop(1, 'rgba(229,106,53,0)');
+    mx.fillStyle = halo;
+    mx.fillRect(0, 0, 512, 512);
+    mx.beginPath(); mx.arc(256, 256, 188, 0, Math.PI * 2);
+    mx.fillStyle = '#10141c'; mx.fill();
+    mx.lineWidth = 2; mx.strokeStyle = 'rgba(255,255,255,0.16)'; mx.stroke();
+    mx.beginPath(); mx.arc(256, 256, 176, 0, Math.PI * 2);
+    mx.lineWidth = 7; mx.strokeStyle = '#e56a35';
+    mx.shadowColor = '#e56a35'; mx.shadowBlur = 28; mx.stroke(); mx.shadowBlur = 0;
+    /* White glyph from logo.svg (30x30 viewBox, scaled into a 240px box). */
+    mx.save();
+    mx.translate(136, 136); mx.scale(8, 8);
+    mx.fillStyle = '#ffffff';
+    mx.fill(new Path2D('M15.47,7.1l-1.3,1.85c-0.2,0.29-0.54,0.47-0.9,0.47h-7.1V7.09C6.16,7.1,15.47,7.1,15.47,7.1z'));
+    mx.fill(new Path2D('M24.3,7.1L13.14,22.91L5.7,22.91L16.86,7.1Z'));
+    mx.fill(new Path2D('M14.53,22.91l1.31-1.86c0.2-0.29,0.54-0.47,0.9-0.47h7.09v2.33H14.53z'));
+    mx.restore();
+    var medTex = new THREE.CanvasTexture(mc);
+    medTex.colorSpace = THREE.SRGBColorSpace;
+    medallion = new THREE.Sprite(new THREE.SpriteMaterial({ map: medTex, transparent: true, depthWrite: false }));
+    medallion.scale.set(1.9, 1.9, 1);
+    medallion.position.set(0, WHEEL_Y, 0);
+    medallion.renderOrder = 5;
+    scene.add(medallion);
+  } catch (err) { medallion = null; }
+
+  /* 420 additive particles floating around the scene. */
+  var P_COUNT = 420;
+  var pPos = new Float32Array(P_COUNT * 3);
+  for (var p = 0; p < P_COUNT; p++) {
+    var a = rand() * Math.PI * 2;
+    var r = 1.6 + rand() * 5.6;
+    pPos[p * 3] = Math.cos(a) * r;
+    pPos[p * 3 + 1] = WHEEL_Y + Math.sin(a) * r * 0.75;
+    pPos[p * 3 + 2] = (rand() - 0.5) * 4;
+  }
+  var pGeo = new THREE.BufferGeometry();
+  pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+  var pMat = new THREE.PointsMaterial({
+    color: 0xf0a8a0, size: 0.05, transparent: true, opacity: 0.75,
+    blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+  });
+  var particles = new THREE.Points(pGeo, pMat);
+  scene.add(particles);
+
+  /* OrbitControls: drag to orbit, slow auto-rotate (off under reduced motion).
+     Home view is front-on (polar ~89° = 1.55 rad); limits let the viewer tilt
+     moderately above or below the wheel without losing it. */
+  var controls = new OrbitControls(camera, canvas);
+  controls.target.set(0, WHEEL_Y, 0);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.06;
+  controls.enablePan = false;
+  controls.minDistance = 9;
+  controls.maxDistance = 22;
+  controls.minPolarAngle = 1.05;
+  controls.maxPolarAngle = 2.0;
+  controls.autoRotate = !reduceMotion;
+  controls.autoRotateSpeed = 0.6;
+  controls.update();
+
+  /* Demo state: at rest the scene sits still; PLAY DEMO drives synthesized energy. */
+  var energy = 0, energyTarget = 0;
+  var playing = false;
+  var isolated = false, isoMix = 0;
+  var frame = 0;
+
+  /* Stage story state: step 1..3, and `separate` 0..1 = peel inside step 02
+     (0 = full ring, 1 = only the voice stands). Buttons drive it now — no
+     scroll. Step 2 animates the peel; steps 1 and 3 settle at the ends. */
+  var stageStep = 1;
+  var separate = 0;
+  var separateTarget = 0;
+
+  function setPlaying(on) {
+    playing = on;
+    energyTarget = on ? 1 : 0;
+    btnDemo.innerHTML = on ? '&#10074;&#10074;&nbsp;&nbsp;STOP DEMO' : '&#9654;&nbsp;&nbsp;PLAY DEMO';
+  }
+  btnDemo.addEventListener('click', function () { setPlaying(!playing); });
+  function syncMode() { isolated = !!(isoRadio && isoRadio.checked); }
+  if (rawRadio) rawRadio.addEventListener('change', syncMode);
+  if (isoRadio) isoRadio.addEventListener('change', syncMode);
+  syncMode();
+
+  /* Stage control: the 01 / 02 / 03 buttons switch the stage. Step 2
+     animates the peel (noise, then room echo, then crowd) by easing
+     `separate` toward its target in the tick; the tick also keeps the
+     CSS fallback's data-sep in sync. No scroll involved. */
+  var dots = Array.prototype.slice.call(document.querySelectorAll('.story-dot'));
+  var lines = Array.prototype.slice.call(document.querySelectorAll('.story-line'));
+  function setStepUI(step) {
+    lines.forEach(function (el) { el.classList.toggle('active', Number(el.dataset.line) === step); });
+    dots.forEach(function (el) { el.classList.toggle('active', Number(el.dataset.goto) === step); });
+  }
+  function setStep(step) {
+    if (step === stageStep) return;
+    stageStep = step;
+    separateTarget = step === 1 ? 0 : 1;
+    stage.dataset.step = String(stageStep);
+    setStepUI(stageStep);
+    /* On step change only, the story owns the mode: step 3 is isolated,
+       steps 1-2 are raw. A manual toggle in between is left alone. */
+    if (step === 3 && isoRadio && !isoRadio.checked) {
+      isoRadio.checked = true;
+      isoRadio.dispatchEvent(new Event('change'));
+    } else if (step !== 3 && rawRadio && !rawRadio.checked) {
+      rawRadio.checked = true;
+      rawRadio.dispatchEvent(new Event('change'));
+    }
+  }
+  dots.forEach(function (dot) {
+    dot.addEventListener('click', function () { setStep(Number(dot.dataset.goto)); });
+  });
+  setStepUI(1);
+
+  function resize() {
+    var w = viewport.clientWidth, h = viewport.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(viewport);
+  resize();
+
+  var dummy = new THREE.Object3D();
+  var clock = new THREE.Clock();
+  var firstFrame = true;
+
+  function tick() {
+    var dt = Math.min(clock.getDelta(), 0.05);
+    var t = clock.elapsedTime;
+    frame++;
+
+    energy += (energyTarget - energy) * Math.min(1, dt * 2.2);
+    var isoTarget = isolated ? 1 : 0;
+    isoMix += (isoTarget - isoMix) * Math.min(1, dt * 3.0);
+    /* Ease the peel toward its target (button-driven; step 2 animates in). */
+    separate += (separateTarget - separate) * Math.min(1, dt * 1.6);
+    if (Math.abs(separateTarget - separate) < 0.001) separate = separateTarget;
+    var sepStage = Math.round(separate * 3);
+    if (stage.dataset.sep !== String(sepStage)) stage.dataset.sep = String(sepStage);
+
+    /* Synthesized demo envelope: speech-like swell while playing, still at rest. */
+    var env = 0;
+    if (energy > 0.01) {
+      env = 0.55 + 0.45 * Math.sin(t * 1.7) * Math.sin(t * 0.9 + 1.3);
+      env = Math.max(0.08, env);
+    }
+    var drive = energy * env;
+
+    for (var i = 0; i < BAR_COUNT; i++) {
+      var a = (i / BAR_COUNT) * Math.PI * 2;
+      /* Peel: each non-voice group drops in its own third of the separate
+         progress — noise, then room echo, then crowd. Voice never peels. */
+      var g = group[i];
+      var peel = 1;
+      if (g > 0) {
+        var start = (g - 1) / 3;
+        peel = 1 - 0.94 * THREE.MathUtils.clamp((separate - start) * 3, 0, 1);
+      }
+      var dance = 1 + 0.38 * drive * Math.sin(t * 2.4 + phase[i]) + 0.12 * Math.sin(t * 0.8 + phase[i] * 1.7);
+      var isoShrink = g === 0 ? (1 - 0.10 * isoMix) : (1 - 0.65 * isoMix);
+      var h = baseH[i] * dance * peel * isoShrink;
+      if (h < 0.06) h = 0.06;
+      /* UPRIGHT: bar radiates outward in the XY plane — inner end anchored at
+         RING_R, tip (bright #e56a35 end) pointing away from the center. */
+      dummy.position.set(Math.cos(a) * (RING_R + h / 2), WHEEL_Y + Math.sin(a) * (RING_R + h / 2), 0);
+      dummy.rotation.set(0, 0, a - Math.PI / 2);
+      dummy.scale.set(1, h, 1);
+      dummy.updateMatrix();
+      bars.setMatrixAt(i, dummy.matrix);
+      /* Peeled bars dim toward the dark stage. */
+      var bright = 0.22 + 0.78 * peel;
+      bars.setColorAt(i, tmpColor.setRGB(bright, bright, bright));
+    }
+    bars.instanceMatrix.needsUpdate = true;
+    if (bars.instanceColor) bars.instanceColor.needsUpdate = true;
+
+    /* Voice core: float + pulse with the demo energy, brighter when isolated. */
+    var pulse = 1 + 0.07 * drive * Math.sin(t * 3.1) + 0.05 * isoMix;
+    core.scale.setScalar(pulse);
+    innerCore.scale.setScalar(pulse);
+    var cy = WHEEL_Y + Math.sin(t * 0.8) * 0.08;
+    core.position.set(0, cy, 0);
+    innerCore.position.set(0, cy, 0);
+    coreMat.emissiveIntensity = 0.55 + 0.85 * isoMix + 0.25 * drive;
+    coreLight.intensity = 26 + 14 * isoMix + 10 * drive;
+
+    /* Logo medallion rides with the core, lit brighter when isolated. */
+    if (medallion) {
+      var mScale = 1.9 * (1 + 0.03 * isoMix + 0.02 * drive);
+      medallion.scale.set(mScale, mScale, 1);
+      medallion.position.set(0, cy, 0);
+    }
+
+    /* Particles drift slowly and dim when isolated. */
+    particles.rotation.y = t * 0.02;
+    pMat.opacity = 0.75 - 0.45 * isoMix;
+
+    controls.update();
+    try {
+      renderer.render(scene, camera);
+    } catch (err) {
+      renderer.setAnimationLoop(null);
+      return;
+    }
+
+    /* PEAK HUD from the synthesized energy, every 8th frame (the hub's analyser cadence). */
+    if (frame % 8 === 0 && peakVal) {
+      if (energy < 0.05) {
+        peakVal.textContent = '−∞ dB';
+      } else {
+        var peakDb = -6 - (1 - Math.min(1, drive)) * 18;
+        peakVal.textContent = '−' + Math.abs(Math.round(peakDb)) + ' dB';
+      }
+    }
+
+    if (firstFrame) {
+      firstFrame = false;
+      stage.classList.add('gl-live'); /* only now: WebGL proved it can render */
+    }
+  }
+  renderer.setAnimationLoop(tick);
+})();
+</script>
+
+<script>
+/* Demo scripts for the five showcase sections. All values are synthesized;
+   nothing here processes audio. Each demo degrades quietly if its element
+   or API is missing. */
+(function () {
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function mulberry(seed) {
+    var s = seed;
+    return function () { s = (s + 0x6D2B79F5) | 0; var t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  function onFirstView(el, fn, threshold) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { if (e.isIntersecting) { fn(); io.disconnect(); } });
+    }, { threshold: threshold || 0.3 });
+    if (el) io.observe(el);
+    return io;
+  }
+
+  /* ---------- 1a · Dither-sweep headline ---------- */
+  var dCanvas = document.getElementById('ditherCanvas');
+  var BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]];
+  var ditherState = null;
+  function setupDither() {
+    var wrap = dCanvas.parentElement;
+    var W = Math.max(320, wrap.clientWidth);
+    var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    var off = document.createElement('canvas');
+    var octx = off.getContext('2d');
+    var text = 'Hear the voice. Leave the rest.';
+    var fs = 64;
+    function measure(f) { octx.font = '600 ' + f + 'px Fraunces, Georgia, serif'; return octx.measureText(text).width; }
+    while (fs > 28 && measure(fs) > W - 32) fs -= 4;
+    var H = Math.ceil(fs * 1.5);
+    dCanvas.width = Math.round(W * dpr);
+    dCanvas.height = Math.round(H * dpr);
+    dCanvas.style.height = H + 'px';
+    off.width = dCanvas.width;
+    off.height = dCanvas.height;
+    octx.font = '600 ' + (fs * dpr) + 'px Fraunces, Georgia, serif';
+    octx.textBaseline = 'middle';
+    octx.fillStyle = '#F2EFE9';
+    octx.fillText(text, 16 * dpr, (H * dpr) / 2);
+    return { W: off.width, H: off.height, dpr: dpr, src: octx.getImageData(0, 0, off.width, off.height) };
+  }
+  function drawDitherFrame(state, sweepX) {
+    var ctx = dCanvas.getContext('2d');
+    var img = ctx.createImageData(state.W, state.H);
+    var s = state.src.data, d = img.data;
+    var band = 140 * state.dpr;
+    for (var y = 0; y < state.H; y++) {
+      var row = y * state.W;
+      var brow = BAYER[y & 3];
+      for (var x = 0; x < state.W; x++) {
+        var i = (row + x) * 4;
+        var a = s[i + 3];
+        if (a === 0) continue;
+        var t = (sweepX - x) / band;
+        if (t <= 0) continue;
+        if (t > 1) t = 1;
+        var b = brow[x & 3] / 16;
+        if (b >= t) continue;
+        var v = t - b;
+        var glow = v < 0.12 ? 1 - v / 0.12 : 0;
+        d[i] = Math.round(242 + (229 - 242) * glow);
+        d[i + 1] = Math.round(239 + (106 - 239) * glow);
+        d[i + 2] = Math.round(233 + (53 - 233) * glow);
+        d[i + 3] = a;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+  function runDither() {
+    if (!ditherState) return;
+    var t0 = performance.now();
+    var band = 140 * ditherState.dpr;
+    function step(now) {
+      var p = Math.min(1, (now - t0) / 1600);
+      drawDitherFrame(ditherState, -band + p * (ditherState.W + 2 * band));
+      if (p < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+  function initDither() {
+    var go = function () {
+      ditherState = setupDither();
+      if (reduceMotion) drawDitherFrame(ditherState, 1e9);
+      else runDither();
+    };
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(go);
+    else go();
+  }
+  onFirstView(dCanvas, initDither, 0.3);
+  document.getElementById('ditherReplay').addEventListener('click', runDither);
+  var ditherResizeT = null;
+  window.addEventListener('resize', function () {
+    if (!ditherState) return;
+    clearTimeout(ditherResizeT);
+    ditherResizeT = setTimeout(function () { ditherState = setupDither(); drawDitherFrame(ditherState, 1e9); }, 250);
+  });
+
+  /* ---------- 1b · Arc-wave waveform, bends with scroll ---------- */
+  var arcCanvas = document.getElementById('arcCanvas');
+  var arcCtx = arcCanvas.getContext('2d');
+  var arcP = 0, arcVisible = false;
+  var arcBase = [];
+  (function () { var r = mulberry(42); for (var i = 0; i < 56; i++) arcBase.push(0.35 + r() * 0.65); })();
+  function drawArc(now) {
+    var W = arcCanvas.clientWidth, H = 260;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (arcCanvas.width !== Math.round(W * dpr)) { arcCanvas.width = Math.round(W * dpr); arcCanvas.height = H * dpr; }
+    arcCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    arcCtx.clearRect(0, 0, W, H);
+    /* Clamped bend, anchored from the apex: R is bounded so the arc's
+       vertical drop (ends below the apex) plus the tallest bar still fits
+       the 260px canvas, and the circle centre is placed from the apex so
+       the centre bars can never leave the top of the canvas. */
+    var cx = W / 2;
+    var amp = 0.6 + 0.7 * arcP;
+    var hMax = amp * 70 + 8;
+    var N = 56, span = 124;
+    var endDrop = 1 - Math.cos(span * Math.PI / 360);
+    var R = clamp(H * (2.4 - 1.5 * arcP), H * 0.9, (H - hMax - 13) / endDrop);
+    var apexY = (H + hMax - R * endDrop) / 2;
+    var cy = apexY + R;
+    for (var i = 0; i < N; i++) {
+      var a = (-span / 2 + span * i / (N - 1)) * Math.PI / 180;
+      var wob = 0.55 + 0.45 * Math.sin(now * 0.0012 + i * 0.35);
+      var h = arcBase[i] * wob * amp * 70 + 8;
+      var bx = cx + Math.sin(a) * R, by = cy - Math.cos(a) * R;
+      var tx = cx + Math.sin(a) * (R + h), ty = cy - Math.cos(a) * (R + h);
+      arcCtx.strokeStyle = (i >= 26 && i <= 30) ? '#e56a35' : 'rgba(242,239,233,.75)';
+      arcCtx.lineWidth = 5;
+      arcCtx.lineCap = 'round';
+      arcCtx.beginPath(); arcCtx.moveTo(bx, by); arcCtx.lineTo(tx, ty); arcCtx.stroke();
+    }
+  }
+  var arcSection = document.getElementById('demo-snapblocks');
+  function arcScrollUpdate() {
+    /* Section-relative progress, measured from the arc canvas itself (not
+       the whole tall section), so the bend plays out while the arc is on
+       screen: 0 when its top reaches 85% of the viewport, 1 near the top. */
+    var r = arcCanvas.getBoundingClientRect();
+    var vh = window.innerHeight;
+    arcP = clamp((vh * 0.85 - r.top) / (r.height + vh * 0.5), 0, 1);
+  }
+  window.addEventListener('scroll', arcScrollUpdate, { passive: true });
+  new IntersectionObserver(function (en) { arcVisible = en[0].isIntersecting; }, { threshold: 0.02 }).observe(arcSection);
+  arcScrollUpdate();
+  (function arcLoop(now) {
+    requestAnimationFrame(arcLoop);
+    if (arcVisible) drawArc(now);
+  })(performance.now());
+
+  /* ---------- 1c · Magnetic glow-ring button ---------- */
+  var magWrap = document.querySelector('.mag-wrap');
+  var magBtn = document.getElementById('magBtn');
+  magWrap.addEventListener('mousemove', function (e) {
+    var r = magBtn.getBoundingClientRect();
+    var dx = e.clientX - (r.left + r.width / 2);
+    var dy = e.clientY - (r.top + r.height / 2);
+    magBtn.style.transform = 'translate(' + clamp(dx * 0.25, -12, 12) + 'px,' + clamp(dy * 0.3, -10, 10) + 'px)';
+  });
+  magWrap.addEventListener('mouseleave', function () { magBtn.style.transform = ''; });
+
+  /* ---------- 1d · Scrambling dB readout ---------- */
+  var scrambleVal = document.getElementById('scrambleVal');
+  var SCRAMBLE_CHARS = '0123456789.';
+  function fmtDb(v) { return 'PEAK \u2212' + Math.abs(v).toFixed(1) + ' dB'; }
+  function scrambleTo(target) {
+    var final = fmtDb(target);
+    var resAt = final.split('').map(function (ch, i) {
+      return SCRAMBLE_CHARS.indexOf(ch) >= 0 ? i * 2 + Math.floor(Math.random() * 5) : 0;
+    });
+    var total = Math.max.apply(null, resAt) + 8;
+    var frame = 0;
+    var iv = setInterval(function () {
+      var out = '';
+      for (var j = 0; j < final.length; j++) {
+        var ch = final[j];
+        out += (frame >= resAt[j] || SCRAMBLE_CHARS.indexOf(ch) < 0) ? ch : SCRAMBLE_CHARS[Math.floor(Math.random() * SCRAMBLE_CHARS.length)];
+      }
+      scrambleVal.textContent = out;
+      frame++;
+      if (frame > total) { clearInterval(iv); scrambleVal.textContent = final; }
+    }, 30);
+  }
+  document.getElementById('scrambleBtn').addEventListener('click', function () { scrambleTo(-(4 + Math.random() * 20)); });
+  onFirstView(scrambleVal, function () { scrambleTo(-12.4); }, 0.5);
+
+  /* ---------- 2a · Hand-written WebGL2 fragment shader ---------- */
+  (function () {
+    var canvas = document.getElementById('shaderCanvas');
+    var gl = canvas.getContext('webgl2', { antialias: false });
+    if (!gl) return;
+    var vs = '#version 300 es\nlayout(location=0) in vec2 aPos;\nvoid main(){gl_Position=vec4(aPos,0.,1.);}';
+    var fs = '#version 300 es\nprecision highp float;\nuniform vec2 uRes;\nuniform float uTime;\nout vec4 frag;\n' +
+      'float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}\n' +
+      'void main(){\n' +
+      ' vec2 uv=gl_FragCoord.xy/uRes;\n' +
+      ' vec2 p=uv-0.5;p.x*=uRes.x/uRes.y;\n' +
+      ' float loop=mod(uTime,8.0);\n' +
+      ' float ang=6.2831853*loop/8.0;\n' +
+      ' float d=length(p);\n' +
+      ' float pulse=0.5+0.5*sin(ang);\n' +
+      ' float glow=exp(-d*d*2.6)*(0.10+0.07*pulse);\n' +
+      ' vec3 col=vec3(0.051,0.082,0.149);\n' +
+      ' col+=vec3(0.898,0.416,0.208)*glow;\n' +
+      ' col*=1.0-0.28*smoothstep(0.35,0.95,d);\n' +
+      ' float g=hash(gl_FragCoord.xy+vec2(cos(ang),sin(ang))*61.0)-0.5;\n' +
+      ' col+=g*0.035;\n' +
+      ' float th=hash(floor(gl_FragCoord.xy));\n' +
+      ' col=floor(col*32.0+th)/32.0;\n' +
+      ' frag=vec4(col,1.0);\n' +
+      '}';
+    function compile(type, src) {
+      var s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
+    }
+    var v = compile(gl.VERTEX_SHADER, vs), f = compile(gl.FRAGMENT_SHADER, fs);
+    if (!v || !f) return;
+    var prog = gl.createProgram();
+    gl.attachShader(prog, v); gl.attachShader(prog, f); gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return;
+    gl.useProgram(prog);
+    var buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    var uRes = gl.getUniformLocation(prog, 'uRes'), uTime = gl.getUniformLocation(prog, 'uTime');
+    function resize() {
+      var r = canvas.parentElement.getBoundingClientRect();
+      var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      var w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); }
+    }
+    function draw(ms) {
+      resize();
+      gl.uniform2f(uRes, canvas.width, canvas.height);
+      gl.uniform1f(uTime, ms / 1000);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    if (reduceMotion) { draw(0); return; }
+    var running = false, rafId = null, start = 0;
+    function loop(now) { draw(now - start); rafId = requestAnimationFrame(loop); }
+    new IntersectionObserver(function (en) {
+      en.forEach(function (e) {
+        if (e.isIntersecting && !running) { running = true; start = performance.now(); rafId = requestAnimationFrame(loop); }
+        else if (!e.isIntersecting && running) { running = false; cancelAnimationFrame(rafId); }
+      });
+    }, { threshold: 0.05 }).observe(canvas.parentElement);
+  })();
+
+  /* ---------- 2b · Halftone-dot ring dissolves into one voice bar ---------- */
+  var htCanvas = document.getElementById('halftoneCanvas');
+  var htCtx = htCanvas.getContext('2d');
+  var htDots = [];
+  (function () {
+    var r = mulberry(987654321);
+    [42, 64, 86, 108, 130].forEach(function (R, ri) {
+      var n = Math.floor(2 * Math.PI * R / 17);
+      for (var i = 0; i < n; i++) {
+        var a = i / n * Math.PI * 2 + ri * 0.35;
+        htDots.push({ x: 150 + Math.cos(a) * R, y: 150 + Math.sin(a) * R, th: r() * 0.85, r: 5.5 });
+      }
+    });
+  })();
+  function drawHalftone(p) {
+    htCtx.clearRect(0, 0, 300, 300);
+    htDots.forEach(function (d) {
+      var k = p <= d.th ? 1 : Math.max(0, 1 - (p - d.th) / 0.12);
+      if (k <= 0) return;
+      htCtx.globalAlpha = 0.75 * k;
+      htCtx.fillStyle = '#F2EFE9';
+      htCtx.beginPath(); htCtx.arc(d.x, d.y, d.r * k, 0, Math.PI * 2); htCtx.fill();
+    });
+    htCtx.globalAlpha = 1;
+    var bh = 190 * p;
+    if (bh > 0) {
+      htCtx.fillStyle = '#e56a35';
+      htCtx.shadowColor = 'rgba(229,106,53,.8)';
+      htCtx.shadowBlur = 18;
+      htCtx.fillRect(150 - 8, 150 - bh / 2, 16, bh);
+      htCtx.shadowBlur = 0;
+    }
+  }
+  var htAnim = null;
+  function runHalftone() {
+    if (htAnim) cancelAnimationFrame(htAnim);
+    var t0 = performance.now();
+    function step(now) {
+      var p = Math.min(1, (now - t0) / 1800);
+      drawHalftone(1 - Math.pow(1 - p, 2));
+      if (p < 1) htAnim = requestAnimationFrame(step);
+    }
+    htAnim = requestAnimationFrame(step);
+  }
+  document.getElementById('halftoneReplay').addEventListener('click', runHalftone);
+  onFirstView(htCanvas, runHalftone, 0.3);
+
+  /* ---------- 2c · Shader-pulse button re-trigger ---------- */
+  var pulseBtn = document.getElementById('pulseBtn');
+  pulseBtn.addEventListener('click', function () {
+    pulseBtn.classList.remove('pulse-btn');
+    void pulseBtn.offsetWidth;
+    pulseBtn.classList.add('pulse-btn');
+  });
+
+  /* ---------- 3 · Engineer panel: meters, waveform, fader, LCD ---------- */
+  var voicePos = 0.5, voiceGain = 0.25;
+  var levels = { L: -60, R: -60 };
+  var peakHold = { L: -60, R: -60 };
+  var clipUntil = { L: 0, R: 0 };
+  function dbToFrac(db) { return clamp((db + 60) / 60, 0, 1); }
+
+  var faderTrack = document.getElementById('faderTrack');
+  var faderThumb = document.getElementById('faderThumb');
+  var faderVal = document.getElementById('faderVal');
+  var faderGainEl = document.getElementById('faderGain');
+  function setFader(pos) {
+    pos = clamp(pos, 0, 1);
+    voicePos = pos;
+    voiceGain = pos * pos;
+    var trackH = faderTrack.clientHeight, thumbH = 16;
+    faderThumb.style.bottom = (pos * (trackH - thumbH)) + 'px';
+    var db = pos <= 0.01 ? null : Math.max(-60, 20 * Math.log10(voiceGain));
+    faderVal.textContent = db === null ? 'VOICE \u2212\u221E dB' : 'VOICE \u2212' + Math.abs(db).toFixed(1) + ' dB';
+    faderGainEl.textContent = 'gain ' + voiceGain.toFixed(2);
+    faderTrack.setAttribute('aria-valuenow', db === null ? -60 : Math.round(db));
+  }
+  function faderFromEvent(e) {
+    var r = faderTrack.getBoundingClientRect();
+    setFader(1 - (e.clientY - r.top) / r.height);
+  }
+  faderTrack.addEventListener('pointerdown', function (e) { faderTrack.setPointerCapture(e.pointerId); faderFromEvent(e); });
+  faderTrack.addEventListener('pointermove', function (e) { if (e.buttons) faderFromEvent(e); });
+  faderTrack.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowUp') { setFader(voicePos + 0.05); e.preventDefault(); }
+    if (e.key === 'ArrowDown') { setFader(voicePos - 0.05); e.preventDefault(); }
+  });
+  setFader(0.5);
+
+  var waveCanvas = document.getElementById('waveCanvas');
+  var waveCtx = waveCanvas.getContext('2d');
+  var waveBars = [];
+  function drawWave(now) {
+    var W = waveCanvas.clientWidth, H = 120;
+    var dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (waveCanvas.width !== Math.round(W * dpr)) { waveCanvas.width = Math.round(W * dpr); waveCanvas.height = H * dpr; }
+    waveCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    waveCtx.clearRect(0, 0, W, H);
+    var n = Math.floor(W / 7);
+    while (waveBars.length < n) waveBars.push(0);
+    if (waveBars.length > n) waveBars.splice(0, waveBars.length - n);
+    var t = now / 1000;
+    var amp = Math.min(1.6, 0.25 + 0.75 * voiceGain * 2);
+    var v = Math.abs(Math.sin(t * 2.3)) * 0.6 + Math.abs(Math.sin(t * 3.9 + 1)) * 0.4;
+    waveBars.push(Math.min(1, v * amp * (0.6 + Math.random() * 0.4)));
+    waveBars.shift();
+    for (var i = 0; i < waveBars.length; i++) {
+      var h = Math.max(2, waveBars[i] * H * 0.9);
+      waveCtx.fillStyle = 'rgba(242,239,233,.8)';
+      waveCtx.fillRect(i * 7, (H - h) / 2, 4, h);
+    }
+    waveCtx.fillStyle = '#e56a35';
+    waveCtx.fillRect(0, H / 2, W, 1);
+  }
+
+  var DOTFONT = {
+    '0': ['01110', '10001', '10011', '10101', '11001', '10001', '01110'],
+    '1': ['00100', '01100', '00100', '00100', '00100', '00100', '01110'],
+    '2': ['01110', '10001', '00001', '00010', '00100', '01000', '11111'],
+    '3': ['11111', '00010', '00100', '00010', '00001', '10001', '01110'],
+    '4': ['00010', '00110', '01010', '10010', '11111', '00010', '00010'],
+    '5': ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
+    '6': ['00110', '01000', '10000', '11110', '10001', '10001', '01110'],
+    '7': ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
+    '8': ['01110', '10001', '10001', '01110', '10001', '10001', '01110'],
+    '9': ['01110', '10001', '10001', '01111', '00001', '00010', '01100'],
+    '-': ['00000', '00000', '00000', '01110', '00000', '00000', '00000'],
+    '.': ['00000', '00000', '00000', '00000', '00000', '01100', '01100'],
+    ' ': ['00000', '00000', '00000', '00000', '00000', '00000', '00000']
+  };
+  var lcdCanvas = document.getElementById('lcdCanvas');
+  var lcdCtx = lcdCanvas.getContext('2d');
+  function drawLCD(text, clipping) {
+    lcdCtx.clearRect(0, 0, 160, 44);
+    var pitch = 5, dotR = 1.9, cw = 30;
+    var total = text.length * cw - 5;
+    var x0 = (160 - total) / 2, y0 = 6;
+    lcdCtx.fillStyle = clipping ? '#e56a35' : '#F2EFE9';
+    for (var ci = 0; ci < text.length; ci++) {
+      var g = DOTFONT[text[ci]] || DOTFONT[' '];
+      for (var r = 0; r < 7; r++) for (var c = 0; c < 5; c++) {
+        if (g[r][c] === '1') {
+          lcdCtx.beginPath();
+          lcdCtx.arc(x0 + ci * cw + c * pitch + pitch / 2, y0 + r * pitch + pitch / 2, dotR, 0, Math.PI * 2);
+          lcdCtx.fill();
+        }
+      }
+    }
+    lcdCanvas.classList.toggle('clipping', clipping);
+  }
+  drawLCD('-60.0', false);
+
+  var engVisible = false, engLastT = performance.now(), lcdLast = 0;
+  new IntersectionObserver(function (en) { engVisible = en[0].isIntersecting; }, { threshold: 0.05 }).observe(document.getElementById('demo-audiocn'));
+  var meterEls = {
+    L: { fill: document.getElementById('fillL'), peak: document.getElementById('peakL'), clip: document.getElementById('clipL') },
+    R: { fill: document.getElementById('fillR'), peak: document.getElementById('peakR'), clip: document.getElementById('clipR') }
+  };
+  function engTick(now) {
+    requestAnimationFrame(engTick);
+    if (!engVisible) { engLastT = now; return; }
+    var dt = Math.min(0.05, (now - engLastT) / 1000);
+    engLastT = now;
+    var t = now / 1000;
+    ['L', 'R'].forEach(function (ch, ci) {
+      var ph = ci === 0 ? 0 : 1.7;
+      var target = -34 + 12 * Math.sin(t * 2.1 + ph) + 6 * Math.sin(t * 3.7 + ph * 2) + (Math.random() * 4 - 2) + 18 * (voiceGain - 0.25);
+      target = clamp(target, -60, -0.5);
+      var k = 1 - Math.exp(-dt * 12);
+      levels[ch] += (target - levels[ch]) * k;
+      peakHold[ch] = Math.max(peakHold[ch] - 6 * dt, levels[ch]);
+      if (levels[ch] > -1) clipUntil[ch] = now + 1500;
+      var el = meterEls[ch];
+      el.fill.style.height = (dbToFrac(levels[ch]) * 100) + '%';
+      el.fill.classList.toggle('hot', levels[ch] > -6);
+      el.peak.style.bottom = (dbToFrac(peakHold[ch]) * 100) + '%';
+      el.clip.classList.toggle('on', now < clipUntil[ch]);
+    });
+    drawWave(now);
+    if (now - lcdLast > 100) {
+      lcdLast = now;
+      var peak = Math.max(peakHold.L, peakHold.R);
+      drawLCD(peak.toFixed(1), peak > -1);
+    }
+  }
+  requestAnimationFrame(engTick);
+
+  /* ---------- 4a · Typing payoff line ---------- */
+  var typeText = document.getElementById('typeText');
+  var TYPE_STR = 'Only the voice remains.';
+  var typeTimer = null;
+  function runTyping() {
+    if (typeTimer !== null) { clearInterval(typeTimer); typeTimer = null; }
+    var i = 0;
+    typeText.textContent = '';
+    typeTimer = setInterval(function () {
+      i++;
+      typeText.textContent = TYPE_STR.slice(0, i);
+      if (i >= TYPE_STR.length) { clearInterval(typeTimer); typeTimer = null; }
+    }, 55);
+  }
+  document.getElementById('typeReplay').addEventListener('click', runTyping);
+  onFirstView(typeText, runTyping, 0.5);
+
+  /* ---------- 4b · Beam signal path ---------- */
+  var beamTrack = document.querySelector('.beam-track');
+  var beamDot = document.getElementById('beamDot');
+  var beamCards = Array.prototype.slice.call(document.querySelectorAll('.beam-card'));
+  var beamT0 = performance.now(), beamJump = 0, beamVisible = false;
+  new IntersectionObserver(function (en) { beamVisible = en[0].isIntersecting; }, { threshold: 0.05 }).observe(beamTrack);
+  (function beamLoop(now) {
+    requestAnimationFrame(beamLoop);
+    if (!beamVisible) return;
+    var line = beamTrack.querySelector('.beam-line');
+    var lr = line.getBoundingClientRect(), tr = beamTrack.getBoundingClientRect();
+    var x1 = lr.left - tr.left, x2 = lr.right - tr.left;
+    var theta = ((now - beamT0) / 4800) * Math.PI * 2 + beamJump;
+    var f = 0.5 - 0.5 * Math.cos(theta);
+    beamDot.style.left = (x1 + (x2 - x1) * f) + 'px';
+    var idx = Math.round(f * 2);
+    beamCards.forEach(function (c, i) { c.classList.toggle('active', i === idx); });
+  })(performance.now());
+  beamCards.forEach(function (c, i) {
+    c.addEventListener('click', function () {
+      beamT0 = performance.now();
+      beamJump = i * Math.PI / 2;
+    });
+  });
+
+  /* ---------- 4c · Count-up stat counters ---------- */
+  var statVals = document.querySelectorAll('.stat .val');
+  var statsDone = false;
+  new IntersectionObserver(function (en, io) {
+    en.forEach(function (e) {
+      if (e.isIntersecting && !statsDone) {
+        statsDone = true;
+        statVals.forEach(function (el) {
+          var target = parseFloat(el.dataset.target);
+          var t0 = performance.now();
+          (function step(now) {
+            var p = Math.min(1, (now - t0) / 1200);
+            el.textContent = '+' + (target * (1 - Math.pow(1 - p, 3))).toFixed(2) + ' dB';
+            if (p < 1) requestAnimationFrame(step);
+          })(t0);
+        });
+        io.disconnect();
+      }
+    });
+  }, { threshold: 0.4 }).observe(document.querySelector('.stats'));
+
+  /* ---------- 4d · Glowing preset cards ---------- */
+  document.querySelectorAll('#presetCards .pcard:not(.dis)').forEach(function (card) {
+    card.addEventListener('click', function () {
+      document.querySelectorAll('#presetCards .pcard').forEach(function (c) { c.classList.remove('sel'); });
+      card.classList.add('sel');
+    });
+  });
+
+  /* ---------- 5 · SELENE layered reveal ---------- */
+  var selene = document.getElementById('selene');
+  var seleneBtn = document.getElementById('seleneBtn');
+  seleneBtn.addEventListener('click', function () {
+    var parted = selene.classList.toggle('parted');
+    seleneBtn.textContent = parted ? 'Restore layers' : 'Part the layers';
+  });
+})();
+</script>
+</body>
+</html>

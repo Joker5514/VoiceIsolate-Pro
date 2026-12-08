@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VoiceIsolate Pro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&display=swap" rel="stylesheet">
+<style>
+  :root { --ink:#0D1526; --ivory:#F2EBDD; --voice:#E56A35; box-sizing:border-box; }
+  html, body { margin:0; height:100%; background:var(--ink); overflow:hidden; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  .mark {
+    position:fixed; left:0; right:0; bottom:calc(11vh + env(safe-area-inset-bottom, 0px));
+    text-align:center; margin:0; color:var(--ivory);
+    font-family:'Fraunces', Georgia, 'Times New Roman', serif; font-weight:400;
+    font-size:clamp(28px, 6.2vw, 64px); letter-spacing:.01em; line-height:1;
+    opacity:0; transform:translateY(8px); filter:blur(6px);
+    transition:opacity 1.6s ease, transform 1.6s ease, filter 1.6s ease;
+  }
+  .mark.on { opacity:1; transform:none; filter:none; }
+  .mark span { color:var(--voice); font-weight:500; margin-left:.08em; text-shadow:0 0 22px rgba(229,106,53,.55); }
+  .mark.on { text-shadow:0 0 28px rgba(242,235,221,.12); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<h1 class="mark" id="mark" aria-label="VoiceIsolate Pro">VoiceIsolate<span>Pro</span></h1>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  var canvas = document.getElementById('c');
+  var renderer;
+  try { renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true }); }
+  catch (e) { document.getElementById('mark').classList.add('on'); return; }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setClearColor(0x0D1526, 1);
+
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+  camera.position.set(0, 1.2, 10.5);
+  camera.lookAt(0, 0.2, 0);
+
+  var reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var speed = reduce ? 0.25 : 1;
+
+  var rig = new THREE.Group();
+  rig.position.y = 0.9;
+  scene.add(rig);
+
+  // ---------- Noise rings (instanced ticks, scanlines + glitch in shader) ----------
+  var noiseUniforms = { uTime:{value:0}, uGlitch:{value:0}, uFlicker:{value:1}, uFade:{value:0} };
+  var tickMat = new THREE.ShaderMaterial({
+    uniforms: noiseUniforms,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: [
+      'uniform float uGlitch;',
+      'attribute float aBright;',
+      'varying float vB; varying float vDepth;',
+      'void main(){',
+      '  vB = aBright;',
+      '  vec4 mv = modelViewMatrix * instanceMatrix * vec4(position,1.0);',
+      '  float band = step(0.72, fract(sin(floor(mv.y*5.0)*43758.5453)*1.7));',
+      '  mv.x += uGlitch * band * 0.35 * sin(floor(mv.y*5.0)*12.9898);',
+      '  vDepth = clamp((-mv.z - 6.0) / 9.0, 0.0, 1.0);',
+      '  gl_Position = projectionMatrix * mv;',
+      '}'
+    ].join('\n'),
+    fragmentShader: [
+      'uniform float uFlicker; uniform float uFade; uniform float uGlitch;',
+      'varying float vB; varying float vDepth;',
+      'void main(){',
+      '  float scan = 0.5 + 0.5 * step(2.0, mod(gl_FragCoord.y, 4.0));',
+      '  float a = (0.28 + 0.72 * vB) * (1.0 - 0.55 * vDepth) * scan * uFlicker * uFade;',
+      '  vec3 col = vec3(0.949, 0.922, 0.867);',
+      '  col.r += uGlitch * 0.10 * step(0.5, fract(gl_FragCoord.y * 0.07));',
+      '  gl_FragColor = vec4(col * a, a);',
+      '}'
+    ].join('\n')
+  });
+
+  var dummy = new THREE.Object3D();
+  var tickGeo = new THREE.BoxGeometry(0.022, 1, 0.022);
+
+  function makeRing(count, radius, spread, tilt, tiltZ, maxH) {
+    var mesh = new THREE.InstancedMesh(tickGeo, tickMat, count);
+    var bright = new Float32Array(count);
+    var data = [];
+    for (var i = 0; i < count; i++) {
+      var a = (i / count) * Math.PI * 2;
+      var clump = 0.5 + 0.5 * Math.sin(a * 5 + 1.3) * Math.sin(a * 2.1);
+      data.push({
+        a: a,
+        r: radius + (Math.random() - 0.5) * spread,
+        y: (Math.random() - 0.5) * 0.5,
+        h: (0.08 + Math.random() * Math.random() * maxH) * (0.5 + clump),
+        ph: Math.random() * 6.28,
+        sp: 0.6 + Math.random() * 2.4
+      });
+      bright[i] = 0.15 + Math.random() * 0.85;
+    }
+    tickGeo.setAttribute('aBright', new THREE.InstancedBufferAttribute(bright, 1));
+    var g = new THREE.Group();
+    g.add(mesh);
+    g.rotation.x = tilt; g.rotation.z = tiltZ;
+    g.userData = { mesh: mesh, data: data };
+    rig.add(g);
+    return g;
+  }
+
+  // second ring needs its own brightness attribute, so geometries are cloned
+  var ringA = makeRing(300, 3.7, 0.55, 1.12, 0.12, 0.9);
+  var geoB = tickGeo.clone();
+  var ringB = (function () {
+    var count = 200, bright = new Float32Array(count), data = [];
+    for (var i = 0; i < count; i++) {
+      data.push({ a:(i/count)*Math.PI*2, r:2.75+(Math.random()-0.5)*0.4, y:(Math.random()-0.5)*0.4,
+        h:0.06+Math.random()*Math.random()*0.6, ph:Math.random()*6.28, sp:0.8+Math.random()*2.6 });
+      bright[i] = 0.1 + Math.random() * 0.7;
+    }
+    geoB.setAttribute('aBright', new THREE.InstancedBufferAttribute(bright, 1));
+    var mesh = new THREE.InstancedMesh(geoB, tickMat, count);
+    var g = new THREE.Group(); g.add(mesh);
+    g.rotation.x = 0.55; g.rotation.z = -0.5;
+    g.userData = { mesh: mesh, data: data };
+    rig.add(g);
+    return g;
+  })();
+
+  function updateRing(g, t, dir) {
+    var m = g.userData.mesh, d = g.userData.data;
+    for (var i = 0; i < d.length; i++) {
+      var k = d[i];
+      var h = k.h * (0.55 + 0.45 * Math.sin(t * k.sp + k.ph));
+      dummy.position.set(Math.cos(k.a) * k.r, k.y, Math.sin(k.a) * k.r);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, Math.max(h, 0.02), 1);
+      dummy.updateMatrix();
+      m.setMatrixAt(i, dummy.matrix);
+    }
+    m.instanceMatrix.needsUpdate = true;
+    g.children[0].rotation.y = t * 0.12 * dir;
+  }
+
+  // ---------- Holographic chrome rails (rings of iridescent line) ----------
+  function rail(radius, tilt, tiltZ, opacity) {
+    var n = 256, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), c = new THREE.Color();
+    for (var i = 0; i < n; i++) {
+      var a = (i / n) * Math.PI * 2;
+      pos[i*3] = Math.cos(a) * radius; pos[i*3+1] = 0; pos[i*3+2] = Math.sin(a) * radius;
+      var s = 0.5 + 0.5 * Math.sin(a * 3);
+      c.setHSL(0.52 + 0.3 * s, 0.55, 0.62 + 0.2 * Math.sin(a * 2));
+      col[i*3] = c.r; col[i*3+1] = c.g; col[i*3+2] = c.b;
+    }
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    var line = new THREE.LineLoop(geo, new THREE.LineBasicMaterial({ vertexColors:true, transparent:true, opacity:opacity, blending:THREE.AdditiveBlending, depthWrite:false }));
+    var g = new THREE.Group(); g.add(line); g.rotation.x = tilt; g.rotation.z = tiltZ;
+    rig.add(g);
+    return g;
+  }
+  var railA = rail(4.15, 1.12, 0.12, 0.55);
+  var railB = rail(3.2, 0.55, -0.5, 0.35);
+
+  // ---------- Voice waveform (clean, never glitched) ----------
+  var voice = new THREE.Group();
+  rig.add(voice);
+  var N = 33, bars = [], halos = [], edges = [];
+  var barGeo = new THREE.BoxGeometry(0.075, 1, 0.075);
+  var edgeGeo = new THREE.EdgesGeometry(barGeo);
+  var coreMat = new THREE.MeshBasicMaterial({ color: 0xE56A35, transparent:true, opacity:0 });
+  var haloMat = new THREE.MeshBasicMaterial({ color: 0xE56A35, transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false });
+  var edgeMat = new THREE.LineBasicMaterial({ color: 0xFFD9C2, transparent:true, opacity:0 });
+  for (var i = 0; i < N; i++) {
+    var x = (i - (N - 1) / 2) * 0.115;
+    var core = new THREE.Mesh(barGeo, coreMat); core.position.x = x;
+    var halo = new THREE.Mesh(barGeo, haloMat); halo.position.x = x;
+    var edge = new THREE.LineSegments(edgeGeo, edgeMat); edge.position.x = x;
+    voice.add(halo, core, edge);
+    bars.push(core); halos.push(halo); edges.push(edge);
+  }
+
+  // soft glow sprite behind the voice
+  var gc = document.createElement('canvas'); gc.width = gc.height = 256;
+  var gx = gc.getContext('2d'), gr = gx.createRadialGradient(128,128,0,128,128,128);
+  gr.addColorStop(0, 'rgba(229,106,53,0.55)'); gr.addColorStop(0.35, 'rgba(229,106,53,0.16)'); gr.addColorStop(1, 'rgba(229,106,53,0)');
+  gx.fillStyle = gr; gx.fillRect(0,0,256,256);
+  var glowMat = new THREE.SpriteMaterial({ map:new THREE.CanvasTexture(gc), transparent:true, opacity:0, blending:THREE.AdditiveBlending, depthWrite:false });
+  var glow = new THREE.Sprite(glowMat); glow.scale.set(7.5, 4.2, 1); glow.position.z = -0.3;
+  rig.add(glow);
+
+  // ---------- Layout ----------
+  function resize() {
+    var w = window.innerWidth, h = window.innerHeight;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.position.z = w / h < 0.8 ? 15 : (w / h < 1.2 ? 12.5 : 10.5);
+    camera.updateProjectionMatrix();
+  }
+  window.addEventListener('resize', resize); resize();
+
+  // ---------- Loop ----------
+  var start = performance.now(), nextGlitch = 2.2, glitchUntil = 0, wm = document.getElementById('mark');
+  function ease(x) { return 1 - Math.pow(1 - Math.min(Math.max(x, 0), 1), 3); }
+
+  function frame(now) {
+    var t = ((now - start) / 1000) * speed;
+    var real = (now - start) / 1000;
+    noiseUniforms.uTime.value = t;
+
+    var introRing = ease(real / 1.8);
+    var introVoice = ease((real - 0.5) / 1.6);
+    noiseUniforms.uFade.value = introRing;
+    rig.scale.setScalar(0.6 + 0.4 * introRing);
+
+    // glitch only touches the noise
+    if (real > nextGlitch) { glitchUntil = real + 0.12 + Math.random() * 0.14; nextGlitch = real + 1.6 + Math.random() * 3.2; }
+    var gl = real < glitchUntil;
+    noiseUniforms.uGlitch.value = gl ? 0.6 + Math.random() * 0.8 : 0;
+    noiseUniforms.uFlicker.value = gl ? 0.35 + Math.random() * 0.9 : 0.93 + 0.07 * Math.sin(t * 40);
+
+    updateRing(ringA, t, 1);
+    updateRing(ringB, t, -1.6);
+    railA.rotation.y = t * 0.05; railB.rotation.y = -t * 0.08;
+    rig.rotation.x = 0.06 * Math.sin(t * 0.3);
+    rig.rotation.y = 0.12 * Math.sin(t * 0.22);
+
+    // voice: slow sweep rotation, calm breathing envelope
+    voice.rotation.y = Math.sin(t * 0.32) * 1.05;
+    var maxH = 2.2;
+    for (var i = 0; i < N; i++) {
+      var u = (i - (N - 1) / 2) / ((N - 1) / 2);
+      var env = Math.pow(Math.cos(u * Math.PI / 2), 1.4);
+      var w = 0.55 + 0.45 * Math.abs(Math.sin(t * 1.5 + i * 0.5) * Math.cos(t * 0.7 - i * 0.23));
+      var h = Math.max(0.06, maxH * env * w) * introVoice;
+      bars[i].scale.y = h; edges[i].scale.y = h; halos[i].scale.set(2.4, h * 1.08, 2.4);
+    }
+    coreMat.opacity = introVoice; edgeMat.opacity = 0.55 * introVoice; haloMat.opacity = 0.2 * introVoice;
+    glowMat.opacity = (0.75 + 0.15 * Math.sin(t * 1.5)) * introVoice;
+
+    if (real > 2.2) wm.classList.add('on');
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

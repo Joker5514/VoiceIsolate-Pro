@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600">
+  <rect width="800" height="600" fill="#0D1526"/>
+  <path d="M270 110 L400 310 L530 110" fill="none" stroke="#F5F1E6"
+    stroke-width="20" stroke-linejoin="round" stroke-linecap="round"/>
+  <line x1="530" y1="110" x2="580" y2="110" stroke="#E56A35" stroke-width="20" stroke-linecap="round"/>
+  <line x1="190" y1="380" x2="610" y2="380" stroke="#F5F1E6" stroke-width="4"/>
+  <polyline points="360,380 372,330 384,380 396,300 408,380 420,340 432,380"
+    fill="none" stroke="#F5F1E6" stroke-width="4" stroke-linejoin="round"/>
+  <g stroke="#8A94A6" stroke-width="3" stroke-linecap="round">
+    <line x1="200" y1="372" x2="230" y2="388"/><line x1="240" y1="374" x2="270" y2="386"/>
+    <line x1="530" y1="374" x2="560" y2="386"/><line x1="570" y1="372" x2="600" y2="388"/>
+  </g>
+  <text x="400" y="510" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif"
+    font-size="72" fill="#F5F1E6">VoiceIsolate-<tspan fill="#E56A35">Pro</tspan></text>
+</svg>
