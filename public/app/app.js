@@ -1330,9 +1330,9 @@ class VoiceIsolatePro {
 
   /**
    * Collapsible sections:
-   *  - defaults: Upload, Processing, active slider family (Noise/Gate) open
-   *  - collapsed on small viewports: Waveform/Spectrum + inactive slider tabs
+   *  - defaults: Upload, Processing, Presets rack + all 8 slider groups open
    *  - open/closed state persisted per section id in localStorage
+   *    (a stored toggle wins over the default for that section)
    *  - toggle never triggers re-process or analysis
    */
   /**
@@ -1353,12 +1353,25 @@ class VoiceIsolatePro {
       && window.matchMedia
       && window.matchMedia('(max-width: 900px)').matches;
     const mobile = this._isMobileEngineer?.() || false;
-    // Mobile/Android: keep rack closed except upload+process — fewer DOM mounts, less freeze.
+    // Slider groups are open by default on every surface (full-size boxes,
+    // sliders reachable without opening each group). Sliders are built
+    // eagerly at boot (_renderSliders), so opening the groups adds paint,
+    // not mounts — the old mobile "keep rack closed" rule is dropped.
+    // Only the whisper-hunter tool panel stays collapsed (it is not a
+    // slider group) and the target-speaker panel (collapsed by its own
+    // boot hook in engineer-console.js).
     const defaultOpen = new Set(
       mobile
-        ? ['section-upload', 'section-processing', 'vizCard', 'section-signal-canvas']
+        ? ['section-upload', 'section-processing', 'section-presets',
+          'section-gate', 'section-eq', 'section-dynamics',
+          'section-spectral', 'section-advanced', 'section-output',
+          'section-separation', 'tab-extreme-group',
+          'vizCard', 'section-signal-canvas']
         : [
-          'section-upload', 'section-processing', 'section-separation',
+          'section-upload', 'section-processing', 'section-presets',
+          'section-gate', 'section-eq', 'section-dynamics',
+          'section-spectral', 'section-advanced', 'section-output',
+          'section-separation', 'tab-extreme-group',
           'section-signal-canvas', 'engineerCompareToggle', 'vizCard',
         ],
     );
