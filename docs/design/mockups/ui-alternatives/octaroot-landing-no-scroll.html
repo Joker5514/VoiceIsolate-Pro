@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VoiceIsolate-Pro — Only the voice remains</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,400;1,9..144,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --stage:#0D1526; --panel:#111A2E; --ivory:#F2EFE9; --muted:#9AA4B8; --faint:#6B7690;
+  --voice:#e56a35; --border:rgba(242,239,233,.14); --border-strong:rgba(242,239,233,.24);
+  --mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --serif:'Fraunces',Georgia,'Times New Roman',serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--stage);color:var(--ivory);font:15px/1.55 var(--sans);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+.eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+
+/* --- Sticky header: the tool stays one tap away --- */
+.topbar{position:sticky;top:0;z-index:60;background:rgba(13,21,38,.9);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--border)}
+.topbar-in{max-width:1180px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;gap:12px}
+.brandmark{width:30px;height:30px;flex:none;display:block}
+.wordmark{font-weight:700;letter-spacing:-.01em;font-size:15px;white-space:nowrap}
+.ver{font-family:var(--mono);font-size:11px;color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:2px 6px;white-space:nowrap}
+.topbar-actions{margin-left:auto;display:flex;gap:8px;align-items:center}
+.btn-ghost{font:600 13px var(--sans);color:var(--ivory);text-decoration:none;border:1px solid var(--border-strong);border-radius:999px;padding:9px 16px;background:transparent;white-space:nowrap}
+.btn-ghost:hover{border-color:var(--voice);color:var(--voice)}
+.btn-process{font:600 13px var(--sans);color:#fff;background:linear-gradient(180deg,#ef7d4a,#d1542a);border:0;border-radius:999px;padding:10px 18px;cursor:pointer;white-space:nowrap}
+.btn-process:hover{filter:brightness(1.07)}
+
+/* --- Hero --- */
+.hero{min-height:88vh;min-height:88svh;display:flex;flex-direction:column;justify-content:center;max-width:1180px;margin:0 auto;padding:96px 20px 80px}
+.hero h1{font-family:var(--serif);font-size:clamp(54px,9vw,112px);line-height:1.02;letter-spacing:-.025em;margin:16px 0 0;font-weight:600;max-width:900px}
+.hero h1 em{font-style:italic;font-weight:500;color:var(--voice)}
+.hero .lede{font-size:18px;line-height:1.55;color:var(--muted);max-width:620px;margin:24px 0 0}
+
+/* --- Stage story: three steps, switched by buttons --- */
+.story{position:relative;border-top:1px solid var(--border)}
+.story-inner{width:min(1120px,100% - 32px);margin:0 auto;display:flex;flex-direction:column;gap:28px;padding:96px 0}
+.story-head{display:flex;gap:20px;align-items:flex-start;justify-content:space-between}
+.story-line{display:none}
+.story-line.active{display:block;animation:line-in .6s ease both}
+@keyframes line-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.story-no{font-family:var(--mono);font-size:11px;letter-spacing:.18em;color:var(--voice);text-transform:uppercase}
+.story-line h2{font-family:var(--serif);font-size:clamp(34px,5.6vw,64px);line-height:1.08;letter-spacing:-.015em;margin:10px 0 8px;font-weight:600}
+.story-line p{color:var(--muted);font-size:16px;margin:0;max-width:560px}
+.story-dots{display:flex;flex-direction:column;gap:8px;padding-top:6px;flex:none}
+.story-dot{width:48px;height:48px;border-radius:50%;border:1px solid var(--border-strong);background:transparent;color:var(--muted);font-family:var(--mono);font-size:12px;cursor:pointer}
+.story-dot:hover{border-color:var(--voice);color:var(--voice)}
+.story-dot.active{border-color:var(--voice);color:var(--voice);background:rgba(229,106,53,.10)}
+
+/* --- The Sculpture stage (same sculpture as the real-3D file) --- */
+.sculpt-check{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px}
+.stage{position:relative;background:radial-gradient(120% 90% at 50% 0%,#1a2a47 0%,#101a2e 45%,#0a1120 100%);border:1px solid rgba(229,106,53,.28);border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 18px 48px rgba(229,106,53,.10)}
+.stage-pills{display:flex;justify-content:space-between;gap:8px;padding:14px 16px 0;position:relative;z-index:6}
+.pill{font-family:var(--mono);font-size:11.5px;letter-spacing:.14em;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.16);border-radius:999px;padding:8px 12px;color:#fff;white-space:nowrap}
+.pill b{color:#f0a8a0;font-weight:500;margin-right:8px}
+.dust{position:absolute;border-radius:50%;pointer-events:none;z-index:1}
+.ring-viewport{position:relative;height:clamp(240px,42svh,380px);perspective:1100px;overflow:hidden;z-index:2}
+.ring-tilt{position:absolute;left:50%;top:62%;width:0;height:0;transform-style:preserve-3d;transform:rotateX(62deg);--r:150px;--floor:340px;--bw:12px}
+.ring-floor{position:absolute;left:0;top:0;width:var(--floor);height:var(--floor);margin:calc(var(--floor)/-2) 0 0 calc(var(--floor)/-2);border-radius:50%;background:radial-gradient(circle at 50% 42%,#54575d,#2e3136 55%,#1d1f23);box-shadow:0 0 0 1px rgba(255,255,255,.08),0 12px 32px rgba(0,0,0,.55)}
+.ring-spin{position:absolute;left:0;top:0;width:0;height:0;transform-style:preserve-3d;animation:ring-spin 40s linear infinite}
+.bar{position:absolute;left:0;top:0;width:var(--bw);height:calc(var(--h)*1px*var(--s,1));margin:calc(var(--h)*-1px*var(--s,1)) 0 0 calc(var(--bw)/-2);transform:rotateY(var(--a)) translateZ(var(--r));background:linear-gradient(to top,#7a1e2b 0%,#b32736 45%,#e56a35 100%);border-radius:3px 3px 0 0;box-shadow:inset -2px 0 0 rgba(255,255,255,.16),inset 2px 0 0 rgba(0,0,0,.28);transition:height .7s ease,margin-top .7s ease,opacity .7s ease}
+@keyframes ring-spin{from{transform:rotateY(0)}to{transform:rotateY(360deg)}}
+.orb-float{position:absolute;left:50%;top:20%;z-index:5;transform:translateX(-50%);animation:orb-float 6s ease-in-out infinite}
+@keyframes orb-float{0%,100%{transform:translateX(-50%) translateY(0)}50%{transform:translateX(-50%) translateY(-7px)}}
+.medallion{width:76px;height:76px;border-radius:50%;background:#10141c;border:1px solid rgba(255,255,255,.16);box-shadow:0 0 0 1px rgba(229,106,53,.35),0 0 38px 8px rgba(229,106,53,.45),0 0 90px 30px rgba(229,106,53,.18);display:grid;place-items:center;transition:transform .7s ease,box-shadow .7s ease}
+.medallion svg{display:block}
+.orb-shadow{position:absolute;left:50%;top:58%;z-index:4;width:110px;height:20px;margin-left:-55px;border-radius:50%;background:rgba(0,0,0,.55);filter:blur(8px)}
+.stage-controls{display:flex;flex-direction:column;align-items:center;gap:14px;padding:6px 16px 20px;position:relative;z-index:6}
+.btn-demo{font-family:var(--mono);font-size:13px;letter-spacing:.18em;text-transform:uppercase;color:#fff;background:linear-gradient(180deg,#ef7d4a 0%,#e56a35 45%,#d1542a 100%);border:0;border-radius:999px;padding:15px 30px;min-width:280px;box-shadow:0 6px 24px rgba(229,106,53,.45);cursor:pointer}
+.btn-demo:hover{filter:brightness(1.06)}
+.seg{display:inline-flex;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:4px}
+.seg-opt{font-family:var(--mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.55);border-radius:999px;padding:10px 22px;cursor:pointer;transition:background .4s ease,color .4s ease,box-shadow .4s ease}
+.seg-raw{background:linear-gradient(180deg,#ef7d4a,#d1542a);color:#fff;box-shadow:0 4px 16px rgba(229,106,53,.4)}
+#sculpt-iso:checked~.stage .seg-raw{background:transparent;color:rgba(255,255,255,.55);box-shadow:none}
+#sculpt-iso:checked~.stage .seg-iso{background:linear-gradient(180deg,#ef7d4a,#d1542a);color:#fff;box-shadow:0 4px 16px rgba(229,106,53,.4)}
+#sculpt-iso:checked~.stage .bar{--s:.35;opacity:.35}
+#sculpt-iso:checked~.stage .medallion{transform:scale(1.12);box-shadow:0 0 0 1px rgba(229,106,53,.55),0 0 55px 16px rgba(229,106,53,.6),0 0 120px 42px rgba(229,106,53,.28)}
+#sculpt-iso:checked~.stage .mode-raw{display:none}
+.mode-iso{display:none}
+#sculpt-iso:checked~.stage .mode-iso{display:inline}
+.sculpt-note{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;color:rgba(255,255,255,.45);text-align:center}
+/* Step 2: layers peel out group by group (noise, then echo, then crowd) */
+.stage[data-step="2"][data-sep="1"] .bar[data-g="1"]{--s:.35;opacity:.3}
+.stage[data-step="2"][data-sep="2"] .bar[data-g="1"],.stage[data-step="2"][data-sep="2"] .bar[data-g="2"]{--s:.35;opacity:.3}
+.stage[data-step="2"][data-sep="3"] .bar[data-g="1"],.stage[data-step="2"][data-sep="3"] .bar[data-g="2"],.stage[data-step="2"][data-sep="3"] .bar[data-g="3"]{--s:.35;opacity:.3}
+/* Step 3: only the voice bars stand, even in isolated mode */
+#sculpt-iso:checked~.stage[data-step="3"] .bar[data-g="0"]{--s:1;opacity:1}
+#sculpt-iso:checked~.stage[data-step="3"] .bar[data-g="1"],#sculpt-iso:checked~.stage[data-step="3"] .bar[data-g="2"],#sculpt-iso:checked~.stage[data-step="3"] .bar[data-g="3"]{--s:.12;opacity:.15}
+.stage[data-step="3"] .medallion{transform:scale(1.1);box-shadow:0 0 0 1px rgba(229,106,53,.55),0 0 55px 16px rgba(229,106,53,.6),0 0 120px 42px rgba(229,106,53,.28)}
+.sculpt-check:focus-visible~.stage .seg{outline:2px solid var(--voice);outline-offset:2px}
+/* --- WebGL layer: real Three.js scene mounts over the CSS ring --- */
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .8s ease;z-index:3;touch-action:none}
+.stage.gl-live #gl{opacity:1}
+.stage.gl-live .ring-tilt,.stage.gl-live .orb-float,.stage.gl-live .orb-shadow{display:none}
+
+/* --- Payoff --- */
+.payoff{padding:28vh 20px;text-align:center}
+.payoff::before{content:"";display:block;width:64px;height:1px;background:rgba(242,239,233,.35);margin:0 auto 56px}
+.payoff h2{font-family:var(--serif);font-size:clamp(48px,9vw,108px);line-height:1.04;letter-spacing:-.02em;font-weight:600;margin:0}
+.payoff h2 em{font-style:italic;font-weight:500;color:var(--voice)}
+.payoff p{font-family:var(--mono);font-size:11px;letter-spacing:.22em;color:var(--faint);margin:28px 0 0;text-transform:uppercase}
+
+/* --- Tool section --- */
+.tool{max-width:1080px;margin:0 auto;padding:0 20px 96px}
+.tool-panel{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:32px 28px}
+.tool-kicker{font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--muted)}
+.tool h2{font-family:var(--serif);font-size:clamp(28px,4vw,40px);line-height:1.1;margin:10px 0 6px;font-weight:600}
+.tool-sub{color:var(--muted);margin:0;max-width:560px}
+.dropzone{border:1px dashed rgba(242,239,233,.35);border-radius:12px;padding:28px 16px;text-align:center;color:var(--muted);font-size:15px;margin-top:24px}
+.dropzone b{color:var(--ivory)}
+.dropzone .mono{font-family:var(--mono);font-size:11.5px;display:block;margin-top:6px}
+.tool-process{width:100%;margin-top:16px;padding:16px;font-size:15px}
+.preset-list{display:grid;gap:8px;margin-top:28px}
+.preset{display:flex;justify-content:space-between;align-items:center;gap:8px;text-align:left;border:1px solid var(--border);background:rgba(255,255,255,.03);border-radius:10px;padding:12px 14px;font:600 13px var(--sans);color:var(--ivory);width:100%}
+.preset small{font-family:var(--mono);font-weight:500;font-size:10px;color:var(--muted)}
+.preset.active{border-color:rgba(229,106,53,.65);background:rgba(229,106,53,.10)}
+.preset:hover{border-color:rgba(242,239,233,.35)}
+.preset.active small{color:var(--voice)}
+.tag{font-family:var(--mono);font-size:9px;letter-spacing:.12em;background:rgba(229,106,53,.16);color:var(--voice);border-radius:4px;padding:2px 5px;white-space:nowrap}
+.preset.disabled{opacity:.55}
+.preset.disabled .reason{display:block;color:var(--muted);font-weight:500}
+.disclosure{font-size:13.5px;line-height:1.6;color:var(--muted);border-left:3px solid var(--voice);border-top:1px solid var(--border);padding:18px 12px 12px;background:rgba(255,255,255,.03);margin:24px 0 0;border-radius:0 8px 8px 0}
+.privacy-line{font-size:12.5px;color:var(--muted);border-top:1px solid var(--border);padding-top:16px;margin-top:24px}
+.privacy-line b{color:var(--ivory)}
+footer{border-top:1px solid var(--border);padding:36px 20px 56px;text-align:center}
+.honest{font-size:12.5px;color:var(--faint);max-width:680px;margin:0 auto;line-height:1.6}
+.colophon{margin-top:28px;font-family:var(--mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--faint)}
+
+@media (min-width:640px){.preset-list{grid-template-columns:1fr 1fr}}
+@media (max-width:860px){
+  .ring-viewport{height:clamp(220px,38svh,300px)}
+  .ring-tilt{--r:108px;--floor:250px;--bw:9px}
+  .medallion{width:60px;height:60px}
+  .medallion svg{width:36px;height:36px}
+  .orb-float{top:18%}
+  .btn-demo{min-width:0;width:82%}
+  .seg-opt{padding:10px 16px}
+  .story-inner{padding-top:64px;padding-bottom:64px}
+  .story-dots{flex-direction:row}
+  .story-dot{width:42px;height:42px}
+  .tool-panel{padding:24px 16px}
+  .ver{display:none}
+  .btn-ghost{padding:9px 12px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.186.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-in">
+    <svg class="brandmark" viewBox="0 0 30 30" role="img" aria-label="VoiceIsolate-Pro logo" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <style type="text/css">
+          .st194{fill:#2D2D2D;stroke:#FFFFFF;stroke-width:0.6317;stroke-miterlimit:10;}
+          .st23{fill:#FFFFFF;}
+          .z-breathe{animation:breathe 2.5s ease-in-out infinite;}
+          @keyframes breathe{0%,100%{opacity:0.7;}50%{opacity:1;}}
+        </style>
+      </defs>
+      <g>
+        <path class="st194" d="M24.51,28.51H5.49c-2.21,0-4-1.79-4-4V5.49c0-2.21,1.79-4,4-4h19.03c2.21,0,4,1.79,4,4v19.03C28.51,26.72,26.72,28.51,24.51,28.51z"/>
+        <g class="z-breathe">
+          <path class="st23" d="M15.47,7.1l-1.3,1.85c-0.2,0.29-0.54,0.47-0.9,0.47h-7.1V7.09C6.16,7.1,15.47,7.1,15.47,7.1z"/>
+          <polygon class="st23" points="24.3,7.1 13.14,22.91 5.7,22.91 16.86,7.1"/>
+          <path class="st23" d="M14.53,22.91l1.31-1.86c0.2-0.29,0.54-0.47,0.9-0.47h7.09v2.33H14.53z"/>
+        </g>
+      </g>
+    </svg>
+    <span class="wordmark">VoiceIsolate-Pro</span>
+    <span class="ver">v25.0.2</span>
+    <div class="topbar-actions">
+      <a class="btn-ghost" href="#tool">Drop audio</a>
+      <button class="btn-process" type="button">Process</button>
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="eyebrow">VoiceIsolate-Pro · Anatomy of a Recording</div>
+  <h1>Hear the voice.<br><em>Leave the rest.</em></h1>
+  <p class="lede">One recording arrives whole — the room, the street, the voice, all of it at once. VoiceIsolate-Pro takes it apart, layer by layer, until only the voice remains.</p>
+</section>
+
+<section class="story" id="story" aria-label="The recording, taken apart layer by layer">
+  <div class="story-inner">
+      <div class="story-head">
+        <div class="story-headlines">
+          <div class="story-line active" data-line="1">
+            <div class="story-no">01 · Import</div>
+            <h2>The room, the street, the voice. All of it, at once.</h2>
+            <p>A recording arrives whole — every sound in the room, in one ring.</p>
+          </div>
+          <div class="story-line" data-line="2">
+            <div class="story-no">02 · Separate</div>
+            <h2>One by one, everything else steps aside.</h2>
+            <p>Noise, room echo, crowd — each layer peels away from the voice.</p>
+          </div>
+          <div class="story-line" data-line="3">
+            <div class="story-no">03 · Listen</div>
+            <h2>Only the voice remains.</h2>
+            <p>The voice, alone on the stage. Nothing else left to hear.</p>
+          </div>
+        </div>
+        <div class="story-dots" role="group" aria-label="Story steps">
+          <button class="story-dot active" type="button" data-goto="1" aria-label="Go to step 1: Import">01</button>
+          <button class="story-dot" type="button" data-goto="2" aria-label="Go to step 2: Separate">02</button>
+          <button class="story-dot" type="button" data-goto="3" aria-label="Go to step 3: Listen">03</button>
+        </div>
+      </div>
+      <div class="sculpt">
+        <input type="radio" name="sculpt-mode" id="sculpt-raw" class="sculpt-check" checked>
+        <input type="radio" name="sculpt-mode" id="sculpt-iso" class="sculpt-check">
+        <div class="stage" data-step="1" data-sep="0">
+          <i class="dust" style="left:64.9%;top:31.6%;width:1px;height:1px;opacity:0.51;background:rgba(255,255,255,.5)"></i>
+          <i class="dust" style="left:71.1%;top:63.7%;width:1px;height:1px;opacity:0.59;background:rgba(255,255,255,.5)"></i>
+          <i class="dust" style="left:87.9%;top:39.8%;width:1px;height:1px;opacity:0.42;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:83.4%;top:88.6%;width:1px;height:1px;opacity:0.25;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:46.1%;top:67.3%;width:2px;height:2px;opacity:0.19;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:54.0%;top:85.7%;width:1px;height:1px;opacity:0.27;background:rgba(255,255,255,.5)"></i>
+          <i class="dust" style="left:33.3%;top:85.3%;width:2px;height:2px;opacity:0.5;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:44.3%;top:10.2%;width:3px;height:3px;opacity:0.22;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:19.3%;top:62.3%;width:1px;height:1px;opacity:0.59;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:61.8%;top:46.9%;width:1px;height:1px;opacity:0.25;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:13.4%;top:91.8%;width:3px;height:3px;opacity:0.48;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:76.3%;top:38.0%;width:2px;height:2px;opacity:0.55;background:rgba(255,255,255,.5)"></i>
+          <i class="dust" style="left:4.9%;top:55.5%;width:1px;height:1px;opacity:0.44;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:64.4%;top:18.8%;width:1px;height:1px;opacity:0.17;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:68.6%;top:22.1%;width:2px;height:2px;opacity:0.56;background:rgba(255,255,255,.5)"></i>
+          <i class="dust" style="left:31.5%;top:16.5%;width:2px;height:2px;opacity:0.43;background:rgba(255,255,255,.5)"></i>
+          <i class="dust" style="left:85.4%;top:27.9%;width:3px;height:3px;opacity:0.34;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:49.2%;top:78.7%;width:1px;height:1px;opacity:0.38;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:24.4%;top:19.2%;width:2px;height:2px;opacity:0.28;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:47.3%;top:53.7%;width:2px;height:2px;opacity:0.17;background:rgba(255,255,255,.5)"></i>
+          <i class="dust" style="left:70.8%;top:66.0%;width:1px;height:1px;opacity:0.49;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:41.6%;top:47.4%;width:2px;height:2px;opacity:0.41;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:3.6%;top:17.7%;width:3px;height:3px;opacity:0.38;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:64.9%;top:50.2%;width:1px;height:1px;opacity:0.26;background:rgba(255,255,255,.5)"></i>
+          <i class="dust" style="left:61.7%;top:52.6%;width:3px;height:3px;opacity:0.48;background:rgba(229,106,53,.55)"></i>
+          <i class="dust" style="left:19.9%;top:49.9%;width:3px;height:3px;opacity:0.38;background:rgba(229,106,53,.55)"></i>
+          <div class="stage-pills">
+            <span class="pill"><b>MODE</b><span class="mode-raw">RAW MIX</span><span class="mode-iso">ISOLATED</span></span>
+            <span class="pill"><b>PEAK</b><span id="peakVal">&minus;&infin; dB</span></span>
+          </div>
+          <div class="ring-viewport">
+            <canvas id="gl" aria-label="3D sculpture: a ring of raw sound with one voice at the center"></canvas>
+            <div class="ring-tilt">
+              <div class="ring-floor"></div>
+              <div class="ring-spin">
+                <i class="bar" data-g="0" style="--a:0.00deg;--h:59"></i>
+                <i class="bar" data-g="1" style="--a:6.43deg;--h:70"></i>
+                <i class="bar" data-g="2" style="--a:12.86deg;--h:75"></i>
+                <i class="bar" data-g="3" style="--a:19.29deg;--h:87"></i>
+                <i class="bar" data-g="0" style="--a:25.71deg;--h:72"></i>
+                <i class="bar" data-g="1" style="--a:32.14deg;--h:65"></i>
+                <i class="bar" data-g="2" style="--a:38.57deg;--h:58"></i>
+                <i class="bar" data-g="3" style="--a:45.00deg;--h:56"></i>
+                <i class="bar" data-g="0" style="--a:51.43deg;--h:67"></i>
+                <i class="bar" data-g="1" style="--a:57.86deg;--h:66"></i>
+                <i class="bar" data-g="2" style="--a:64.29deg;--h:66"></i>
+                <i class="bar" data-g="3" style="--a:70.71deg;--h:55"></i>
+                <i class="bar" data-g="0" style="--a:77.14deg;--h:50"></i>
+                <i class="bar" data-g="1" style="--a:83.57deg;--h:39"></i>
+                <i class="bar" data-g="2" style="--a:90.00deg;--h:41"></i>
+                <i class="bar" data-g="3" style="--a:96.43deg;--h:55"></i>
+                <i class="bar" data-g="0" style="--a:102.86deg;--h:81"></i>
+                <i class="bar" data-g="1" style="--a:109.29deg;--h:78"></i>
+                <i class="bar" data-g="2" style="--a:115.71deg;--h:86"></i>
+                <i class="bar" data-g="3" style="--a:122.14deg;--h:75"></i>
+                <i class="bar" data-g="0" style="--a:128.57deg;--h:52"></i>
+                <i class="bar" data-g="1" style="--a:135.00deg;--h:58"></i>
+                <i class="bar" data-g="2" style="--a:141.43deg;--h:42"></i>
+                <i class="bar" data-g="3" style="--a:147.86deg;--h:63"></i>
+                <i class="bar" data-g="0" style="--a:154.29deg;--h:67"></i>
+                <i class="bar" data-g="1" style="--a:160.71deg;--h:55"></i>
+                <i class="bar" data-g="2" style="--a:167.14deg;--h:60"></i>
+                <i class="bar" data-g="3" style="--a:173.57deg;--h:53"></i>
+                <i class="bar" data-g="0" style="--a:180.00deg;--h:38"></i>
+                <i class="bar" data-g="1" style="--a:186.43deg;--h:53"></i>
+                <i class="bar" data-g="2" style="--a:192.86deg;--h:55"></i>
+                <i class="bar" data-g="3" style="--a:199.29deg;--h:84"></i>
+                <i class="bar" data-g="0" style="--a:205.71deg;--h:89"></i>
+                <i class="bar" data-g="1" style="--a:212.14deg;--h:94"></i>
+                <i class="bar" data-g="2" style="--a:218.57deg;--h:65"></i>
+                <i class="bar" data-g="3" style="--a:225.00deg;--h:56"></i>
+                <i class="bar" data-g="0" style="--a:231.43deg;--h:51"></i>
+                <i class="bar" data-g="1" style="--a:237.86deg;--h:47"></i>
+                <i class="bar" data-g="2" style="--a:244.29deg;--h:43"></i>
+                <i class="bar" data-g="3" style="--a:250.71deg;--h:64"></i>
+                <i class="bar" data-g="0" style="--a:257.14deg;--h:68"></i>
+                <i class="bar" data-g="1" style="--a:263.57deg;--h:56"></i>
+                <i class="bar" data-g="2" style="--a:270.00deg;--h:48"></i>
+                <i class="bar" data-g="3" style="--a:276.43deg;--h:54"></i>
+                <i class="bar" data-g="0" style="--a:282.86deg;--h:51"></i>
+                <i class="bar" data-g="1" style="--a:289.29deg;--h:66"></i>
+                <i class="bar" data-g="2" style="--a:295.71deg;--h:75"></i>
+                <i class="bar" data-g="3" style="--a:302.14deg;--h:82"></i>
+                <i class="bar" data-g="0" style="--a:308.57deg;--h:75"></i>
+                <i class="bar" data-g="1" style="--a:315.00deg;--h:67"></i>
+                <i class="bar" data-g="2" style="--a:321.43deg;--h:58"></i>
+                <i class="bar" data-g="3" style="--a:327.86deg;--h:50"></i>
+                <i class="bar" data-g="0" style="--a:334.29deg;--h:39"></i>
+                <i class="bar" data-g="1" style="--a:340.71deg;--h:49"></i>
+                <i class="bar" data-g="2" style="--a:347.14deg;--h:54"></i>
+                <i class="bar" data-g="3" style="--a:353.57deg;--h:69"></i>
+              </div>
+            </div>
+            <div class="orb-shadow"></div>
+            <div class="orb-float"><div class="medallion"><svg viewBox="0 0 30 30" width="46" height="46" role="img" aria-label="VoiceIsolate-Pro logo" xmlns="http://www.w3.org/2000/svg"><path fill="#FFFFFF" d="M15.47,7.1l-1.3,1.85c-0.2,0.29-0.54,0.47-0.9,0.47h-7.1V7.09C6.16,7.1,15.47,7.1,15.47,7.1z"/><polygon fill="#FFFFFF" points="24.3,7.1 13.14,22.91 5.7,22.91 16.86,7.1"/><path fill="#FFFFFF" d="M14.53,22.91l1.31-1.86c0.2-0.29,0.54-0.47,0.9-0.47h7.09v2.33H14.53z"/></svg></div></div>
+          </div>
+          <div class="stage-controls">
+            <button class="btn-demo" type="button" id="btnDemo">&#9654;&nbsp;&nbsp;PLAY DEMO</button>
+            <div class="seg">
+              <label for="sculpt-raw" class="seg-opt seg-raw">Raw Mix</label>
+              <label for="sculpt-iso" class="seg-opt seg-iso">Isolated</label>
+            </div>
+            <p class="sculpt-note">Live Three.js sculpture &mdash; PLAY DEMO drives it from synthesized energy. If WebGL is unavailable, the CSS ring shows instead. Separation runs on Process in the live product.</p>
+          </div>
+        </div>
+      </div>
+  </div>
+</section>
+
+<section class="payoff">
+  <h2>Only the <em>voice</em> remains.</h2>
+  <p>VoiceIsolate-Pro · On-device · Upload only · No live mic</p>
+</section>
+
+<section class="tool" id="tool">
+  <div class="tool-panel">
+    <div class="tool-kicker">The Tool</div>
+    <h2>Try it on your recording.</h2>
+    <p class="tool-sub">Drop a file, pick a preset, press Process. Your audio stays on this device.</p>
+    <div class="dropzone"><b>Drop your recording &mdash; or browse</b><span class="mono">WAV · MP3 · M4A · FLAC · up to 2 GB · processed on this device</span></div>
+    <button class="btn-process tool-process" type="button">Process</button>
+    <div class="preset-list">
+      <button class="preset active" type="button"><span>Voice Clarity</span><span class="tag">CANONICAL</span></button>
+      <button class="preset" type="button"><span>Podcast Clean</span><small>Studio polish</small></button>
+      <button class="preset" type="button"><span>Whisper Boost</span><small>Quiet speech</small></button>
+      <button class="preset" type="button"><span>Phone / Radio</span><small>Band-limited</small></button>
+      <button class="preset" type="button"><span>Hum Removal</span><small>Mains hum</small></button>
+      <button class="preset" type="button"><span>Forensic Extract</span><small>Low-SNR analysis</small></button>
+      <button class="preset" type="button"><span>Surveillance</span><small>Distant capture</small></button>
+      <button class="preset disabled" type="button" disabled><span>Room Echo Reduction<span class="reason">Disabled — broad attenuation, speech level ≈ −10 dB</span></span><span class="tag">DISABLED</span></button>
+      <button class="preset disabled" type="button" disabled><span>Aggressive Isolate<span class="reason">Disabled — fails every fixture at baseline</span></span><span class="tag">DISABLED</span></button>
+    </div>
+    <p class="disclosure">Canonical default: Voice Clarity — provisional, pending validation on external music beds.</p>
+    <p class="privacy-line"><b>On-device · Upload only · No live mic.</b> Your audio stays on this device. Processing runs locally.</p>
+  </div>
+</section>
+
+<footer>
+  <p class="honest">Static design concept — the sculpture is the one live piece (a real Three.js scene; the CSS ring shows if WebGL is unavailable). Buttons, sliders and presets don&rsquo;t process audio. Values shown are illustrative, not real processing claims.</p>
+  <div class="colophon">VoiceIsolate-Pro · v25.0.2 · Designed for listening</div>
+</footer>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* The Sculpture — live Three.js scene (same sculpture as the VoiceIsolate Pro hub,
+   reused from the real-3D mockup). Two changes here: (1) the camera sits lower,
+   ~22° elevation, for the wide-ellipse look; (2) a logo medallion floats at the
+   center of the ring. If this module fails, or WebGL init/render fails, nothing
+   happens: the CSS ring underneath stays visible. */
+(function () {
+  var stage = document.querySelector('.stage');
+  var viewport = document.querySelector('.ring-viewport');
+  var canvas = document.getElementById('gl');
+  var btnDemo = document.getElementById('btnDemo');
+  var peakVal = document.getElementById('peakVal');
+  var rawRadio = document.getElementById('sculpt-raw');
+  var isoRadio = document.getElementById('sculpt-iso');
+  if (!stage || !viewport || !canvas || !btnDemo) return;
+
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+  } catch (err) { return; }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.15;
+
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+  /* ~22° elevation above the ring (was ~35°): dy = 5.4 - 1.15 = 4.25 over
+     a horizontal 10.5 -> atan(4.25 / 10.5) = 22.0°. Wide ellipse, tall bars. */
+  camera.position.set(0, 5.4, 10.5);
+
+  var pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.5;
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.35));
+  var key = new THREE.DirectionalLight(0xfff2ea, 1.1);
+  key.position.set(4, 8, 6);
+  scene.add(key);
+  var coreLight = new THREE.PointLight(0xe56a35, 26, 18, 1.8);
+  coreLight.position.set(0, 2.1, 0);
+  scene.add(coreLight);
+
+  /* Ground disc under the ring */
+  var disc = new THREE.Mesh(
+    new THREE.CircleGeometry(4.8, 72),
+    new THREE.MeshStandardMaterial({ color: 0x2e3136, roughness: 0.92, metalness: 0.08 })
+  );
+  disc.rotation.x = -Math.PI / 2;
+  scene.add(disc);
+
+  /* 96 instanced RoundedBox bars in a ring, red gradient baked as vertex colors
+     (deep crimson base -> mid red -> #e56a35 tip, same ramp as the CSS ring). */
+  var BAR_COUNT = 96;
+  var RING_R = 3.4;
+  var barGeo = new RoundedBoxGeometry(0.30, 1, 0.30, 2, 0.07);
+  (function paintGradient(geo) {
+    var pos = geo.attributes.position;
+    var colors = new Float32Array(pos.count * 3);
+    var cBottom = new THREE.Color(0x7a1e2b);
+    var cMid = new THREE.Color(0xb32736);
+    var cTop = new THREE.Color(0xe56a35);
+    var c = new THREE.Color();
+    for (var i = 0; i < pos.count; i++) {
+      var t = THREE.MathUtils.clamp(pos.getY(i) + 0.5, 0, 1);
+      if (t < 0.45) c.lerpColors(cBottom, cMid, t / 0.45);
+      else c.lerpColors(cMid, cTop, (t - 0.45) / 0.55);
+      colors[i * 3] = c.r; colors[i * 3 + 1] = c.g; colors[i * 3 + 2] = c.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  })(barGeo);
+  var bars = new THREE.InstancedMesh(
+    barGeo,
+    new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.38, metalness: 0.15 }),
+    BAR_COUNT
+  );
+  bars.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  bars.frustumCulled = false;
+  scene.add(bars);
+
+  /* Deterministic per-bar base heights + phases (seeded LCG, stable across loads). */
+  var baseH = new Float32Array(BAR_COUNT);
+  var phase = new Float32Array(BAR_COUNT);
+  /* Bar groups for the stage story: 0 = voice (stands), 1 = noise,
+     2 = room echo, 3 = crowd (peel out in that order on step 02). */
+  var group = new Uint8Array(BAR_COUNT);
+  var seed = 1234567;
+  function rand() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
+  for (var i = 0; i < BAR_COUNT; i++) {
+    baseH[i] = 0.55 + rand() * 1.05;
+    phase[i] = rand() * Math.PI * 2;
+    group[i] = i % 4;
+  }
+  /* Per-instance brightness (dim peeled bars); allocated once here. */
+  var tmpColor = new THREE.Color(1, 1, 1);
+  for (var ci = 0; ci < BAR_COUNT; ci++) bars.setColorAt(ci, tmpColor);
+
+  /* Voice core: pearlescent outer sphere + bright inner core, glowing at the center. */
+  var coreMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf6c9bd, roughness: 0.22, metalness: 0.05,
+    clearcoat: 1, clearcoatRoughness: 0.25,
+    emissive: 0xe56a35, emissiveIntensity: 0.55
+  });
+  var core = new THREE.Mesh(new THREE.SphereGeometry(0.55, 48, 32), coreMat);
+  core.position.y = 2.0;
+  scene.add(core);
+  var innerCore = new THREE.Mesh(
+    new THREE.SphereGeometry(0.32, 32, 24),
+    new THREE.MeshBasicMaterial({ color: 0xfff6f1 })
+  );
+  innerCore.position.y = 2.0;
+  scene.add(innerCore);
+
+  /* Logo medallion: a circular disc billboard, always facing the camera,
+     dead center of the ring — white glyph on a dark disc with a red glow.
+     The voice core's light stays behind it as its halo. */
+  var medallion = null;
+  try {
+    var mc = document.createElement('canvas');
+    mc.width = mc.height = 512;
+    var mx = mc.getContext('2d');
+    var halo = mx.createRadialGradient(256, 256, 120, 256, 256, 256);
+    halo.addColorStop(0, 'rgba(229,106,53,0.55)');
+    halo.addColorStop(0.55, 'rgba(229,106,53,0.18)');
+    halo.addColorStop(1, 'rgba(229,106,53,0)');
+    mx.fillStyle = halo;
+    mx.fillRect(0, 0, 512, 512);
+    mx.beginPath(); mx.arc(256, 256, 188, 0, Math.PI * 2);
+    mx.fillStyle = '#10141c'; mx.fill();
+    mx.lineWidth = 2; mx.strokeStyle = 'rgba(255,255,255,0.16)'; mx.stroke();
+    mx.beginPath(); mx.arc(256, 256, 176, 0, Math.PI * 2);
+    mx.lineWidth = 7; mx.strokeStyle = '#e56a35';
+    mx.shadowColor = '#e56a35'; mx.shadowBlur = 28; mx.stroke(); mx.shadowBlur = 0;
+    /* White glyph from logo.svg (30x30 viewBox, scaled into a 240px box). */
+    mx.save();
+    mx.translate(136, 136); mx.scale(8, 8);
+    mx.fillStyle = '#ffffff';
+    mx.fill(new Path2D('M15.47,7.1l-1.3,1.85c-0.2,0.29-0.54,0.47-0.9,0.47h-7.1V7.09C6.16,7.1,15.47,7.1,15.47,7.1z'));
+    mx.fill(new Path2D('M24.3,7.1L13.14,22.91L5.7,22.91L16.86,7.1Z'));
+    mx.fill(new Path2D('M14.53,22.91l1.31-1.86c0.2-0.29,0.54-0.47,0.9-0.47h7.09v2.33H14.53z'));
+    mx.restore();
+    var medTex = new THREE.CanvasTexture(mc);
+    medTex.colorSpace = THREE.SRGBColorSpace;
+    medallion = new THREE.Sprite(new THREE.SpriteMaterial({ map: medTex, transparent: true, depthWrite: false }));
+    medallion.scale.set(1.9, 1.9, 1);
+    medallion.position.set(0, 2.0, 0);
+    medallion.renderOrder = 5;
+    scene.add(medallion);
+  } catch (err) { medallion = null; }
+
+  /* 420 additive particles floating around the scene. */
+  var P_COUNT = 420;
+  var pPos = new Float32Array(P_COUNT * 3);
+  for (var p = 0; p < P_COUNT; p++) {
+    var a = rand() * Math.PI * 2;
+    var r = 1.6 + rand() * 5.6;
+    pPos[p * 3] = Math.cos(a) * r;
+    pPos[p * 3 + 1] = 0.2 + rand() * 4.8;
+    pPos[p * 3 + 2] = Math.sin(a) * r;
+  }
+  var pGeo = new THREE.BufferGeometry();
+  pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+  var pMat = new THREE.PointsMaterial({
+    color: 0xf0a8a0, size: 0.05, transparent: true, opacity: 0.75,
+    blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true
+  });
+  var particles = new THREE.Points(pGeo, pMat);
+  scene.add(particles);
+
+  /* OrbitControls: drag to orbit, slow auto-rotate (off under reduced motion).
+     Polar limits bracket the 22° home elevation (polar 68° = 1.19 rad). */
+  var controls = new OrbitControls(camera, canvas);
+  controls.target.set(0, 1.15, 0);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.06;
+  controls.enablePan = false;
+  controls.minDistance = 7;
+  controls.maxDistance = 16;
+  controls.minPolarAngle = 0.85;
+  controls.maxPolarAngle = 1.35;
+  controls.autoRotate = !reduceMotion;
+  controls.autoRotateSpeed = 0.6;
+  controls.update();
+
+  /* Demo state: at rest the scene sits still; PLAY DEMO drives synthesized energy. */
+  var energy = 0, energyTarget = 0;
+  var playing = false;
+  var isolated = false, isoMix = 0;
+  var frame = 0;
+
+  /* Stage story state: step 1..3, and `separate` 0..1 = peel inside step 02
+     (0 = full ring, 1 = only the voice stands). Buttons drive it now — no
+     scroll. Step 2 animates the peel; steps 1 and 3 settle at the ends. */
+  var stageStep = 1;
+  var separate = 0;
+  var separateTarget = 0;
+
+  function setPlaying(on) {
+    playing = on;
+    energyTarget = on ? 1 : 0;
+    btnDemo.innerHTML = on ? '&#10074;&#10074;&nbsp;&nbsp;STOP DEMO' : '&#9654;&nbsp;&nbsp;PLAY DEMO';
+  }
+  btnDemo.addEventListener('click', function () { setPlaying(!playing); });
+  function syncMode() { isolated = !!(isoRadio && isoRadio.checked); }
+  if (rawRadio) rawRadio.addEventListener('change', syncMode);
+  if (isoRadio) isoRadio.addEventListener('change', syncMode);
+  syncMode();
+
+  /* Stage control: the 01 / 02 / 03 buttons switch the stage. Step 2
+     animates the peel (noise, then room echo, then crowd) by easing
+     `separate` toward its target in the tick; the tick also keeps the
+     CSS fallback's data-sep in sync. No scroll involved. */
+  var dots = Array.prototype.slice.call(document.querySelectorAll('.story-dot'));
+  var lines = Array.prototype.slice.call(document.querySelectorAll('.story-line'));
+  function setStepUI(step) {
+    lines.forEach(function (el) { el.classList.toggle('active', Number(el.dataset.line) === step); });
+    dots.forEach(function (el) { el.classList.toggle('active', Number(el.dataset.goto) === step); });
+  }
+  function setStep(step) {
+    if (step === stageStep) return;
+    stageStep = step;
+    separateTarget = step === 1 ? 0 : 1;
+    stage.dataset.step = String(stageStep);
+    setStepUI(stageStep);
+    /* On step change only, the story owns the mode: step 3 is isolated,
+       steps 1-2 are raw. A manual toggle in between is left alone. */
+    if (step === 3 && isoRadio && !isoRadio.checked) {
+      isoRadio.checked = true;
+      isoRadio.dispatchEvent(new Event('change'));
+    } else if (step !== 3 && rawRadio && !rawRadio.checked) {
+      rawRadio.checked = true;
+      rawRadio.dispatchEvent(new Event('change'));
+    }
+  }
+  dots.forEach(function (dot) {
+    dot.addEventListener('click', function () { setStep(Number(dot.dataset.goto)); });
+  });
+  setStepUI(1);
+
+  function resize() {
+    var w = viewport.clientWidth, h = viewport.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(viewport);
+  resize();
+
+  var dummy = new THREE.Object3D();
+  var clock = new THREE.Clock();
+  var firstFrame = true;
+
+  function tick() {
+    var dt = Math.min(clock.getDelta(), 0.05);
+    var t = clock.elapsedTime;
+    frame++;
+
+    energy += (energyTarget - energy) * Math.min(1, dt * 2.2);
+    var isoTarget = isolated ? 1 : 0;
+    isoMix += (isoTarget - isoMix) * Math.min(1, dt * 3.0);
+    /* Ease the peel toward its target (button-driven; step 2 animates in). */
+    separate += (separateTarget - separate) * Math.min(1, dt * 1.6);
+    if (Math.abs(separateTarget - separate) < 0.001) separate = separateTarget;
+    var sepStage = Math.round(separate * 3);
+    if (stage.dataset.sep !== String(sepStage)) stage.dataset.sep = String(sepStage);
+
+    /* Synthesized demo envelope: speech-like swell while playing, still at rest. */
+    var env = 0;
+    if (energy > 0.01) {
+      env = 0.55 + 0.45 * Math.sin(t * 1.7) * Math.sin(t * 0.9 + 1.3);
+      env = Math.max(0.08, env);
+    }
+    var drive = energy * env;
+
+    for (var i = 0; i < BAR_COUNT; i++) {
+      var a = (i / BAR_COUNT) * Math.PI * 2;
+      /* Peel: each non-voice group drops in its own third of the separate
+         progress — noise, then room echo, then crowd. Voice never peels. */
+      var g = group[i];
+      var peel = 1;
+      if (g > 0) {
+        var start = (g - 1) / 3;
+        peel = 1 - 0.94 * THREE.MathUtils.clamp((separate - start) * 3, 0, 1);
+      }
+      var dance = 1 + 0.38 * drive * Math.sin(t * 2.4 + phase[i]) + 0.12 * Math.sin(t * 0.8 + phase[i] * 1.7);
+      var isoShrink = g === 0 ? (1 - 0.10 * isoMix) : (1 - 0.65 * isoMix);
+      var h = baseH[i] * dance * peel * isoShrink;
+      if (h < 0.06) h = 0.06;
+      dummy.position.set(Math.cos(a) * RING_R, h / 2, Math.sin(a) * RING_R);
+      dummy.rotation.set(0, -a, 0);
+      dummy.scale.set(1, h, 1);
+      dummy.updateMatrix();
+      bars.setMatrixAt(i, dummy.matrix);
+      /* Peeled bars dim toward the dark stage. */
+      var bright = 0.22 + 0.78 * peel;
+      bars.setColorAt(i, tmpColor.setRGB(bright, bright, bright));
+    }
+    bars.instanceMatrix.needsUpdate = true;
+    if (bars.instanceColor) bars.instanceColor.needsUpdate = true;
+
+    /* Voice core: float + pulse with the demo energy, brighter when isolated. */
+    var pulse = 1 + 0.07 * drive * Math.sin(t * 3.1) + 0.05 * isoMix;
+    core.scale.setScalar(pulse);
+    innerCore.scale.setScalar(pulse);
+    var cy = 2.0 + Math.sin(t * 0.8) * 0.08;
+    core.position.y = cy;
+    innerCore.position.y = cy;
+    coreMat.emissiveIntensity = 0.55 + 0.85 * isoMix + 0.25 * drive;
+    coreLight.intensity = 26 + 14 * isoMix + 10 * drive;
+
+    /* Logo medallion rides with the core, lit brighter when isolated. */
+    if (medallion) {
+      var mScale = 1.9 * (1 + 0.03 * isoMix + 0.02 * drive);
+      medallion.scale.set(mScale, mScale, 1);
+      medallion.position.y = cy;
+    }
+
+    /* Particles drift slowly and dim when isolated. */
+    particles.rotation.y = t * 0.02;
+    pMat.opacity = 0.75 - 0.45 * isoMix;
+
+    controls.update();
+    try {
+      renderer.render(scene, camera);
+    } catch (err) {
+      renderer.setAnimationLoop(null);
+      return;
+    }
+
+    /* PEAK HUD from the synthesized energy, every 8th frame (the hub's analyser cadence). */
+    if (frame % 8 === 0 && peakVal) {
+      if (energy < 0.05) {
+        peakVal.textContent = '−∞ dB';
+      } else {
+        var peakDb = -6 - (1 - Math.min(1, drive)) * 18;
+        peakVal.textContent = '−' + Math.abs(Math.round(peakDb)) + ' dB';
+      }
+    }
+
+    if (firstFrame) {
+      firstFrame = false;
+      stage.classList.add('gl-live'); /* only now: WebGL proved it can render */
+    }
+  }
+  renderer.setAnimationLoop(tick);
+})();
+</script>
+</body>
+</html>
