@@ -230,3 +230,32 @@ body.eng-console.ws .ec-col-stage {
     opacity: 1;
   }
 }
+
+@media (max-width: 640px) {
+  /* Narrow stems mixer: the voice lane, background lane, and wave are
+     sub-blocks of the mixer, and each injects its own Collapse/Maximize
+     row — eight 44px buttons piled over the sliders. Keep only the
+     mixer's own chrome; the lanes still collapse with it. The buttons
+     stay in the DOM (the parity suite clicks them); a collapsed lane
+     keeps its chrome so it can still be expanded. */
+  body.v3 #enhancePanel .v3-lane:not(.vip-block--collapsed) > .vip-block-chrome,
+  body.v3 #enhancePanel .v3-lanes__wave:not(.vip-block--collapsed) > .vip-block-chrome {
+    display: none;
+  }
+}
+
+@media (max-width: 780px) {
+  /* Phones: the stage/session columns are overlay blocks, so their chrome
+     (a lone MAXIMIZE button) floats over the header label row and covers
+     the right-aligned micro label (WAVEFORM SCOPE, INPUT BUS). Put the
+     chrome back in flow at the top of the column so the labels read fully
+     and the button stays reachable. NOTE: do not scope this to .ws — the
+     Engineer page only adds .ws on desktops (min-width 1024px), so a
+     .ws-scoped rule never matches on a phone. */
+  body.eng-console .ec-col-stage.vip-block--overlay > .vip-block-chrome,
+  body.eng-console .ec-col-session.vip-block--overlay > .vip-block-chrome {
+    position: static;
+    order: -1;
+    padding: 4px 0;
+  }
+}
