@@ -2100,6 +2100,11 @@ class VoiceIsolatePro {
           this._userTouchedSliders.delete(id);
           this._applyControlFilters?.();
         },
+        // Output-panel Master: close a pointer-drag gesture with a single
+        // undo entry (live check #5: a 0 → +7 drag recorded one entry per
+        // input event, so one Ctrl+Z only stepped 7 → 6). endDrag no-ops
+        // for non-Output ids and for clicks without a move.
+        onDragEnd: (id, from, to) => this._outputMaster?.endDrag?.(id, from, to),
         onChange: (id, v, meta = {}) => {
           if (this._isSliderLocked(id) && !this._programmaticSliderUpdate) return;
           if (!this._programmaticSliderUpdate && meta.source !== 'programmatic') {
@@ -2151,8 +2156,10 @@ class VoiceIsolatePro {
           }
           // Output-panel Master: record the change for undo/redo + A/B, and
           // refresh the expected-peak readout when gain or limiter moves.
+          // meta.dragging marks mid-drag commits so the recorder holds the
+          // gesture as one pending entry instead of one per input event.
           if (OUTPUT_MASTER_IDS.has(id)) {
-            this._onOutputSliderChange?.(id, v, { source: meta.source, programmatic: meta.source === 'programmatic' });
+            this._onOutputSliderChange?.(id, v, { source: meta.source, programmatic: meta.source === 'programmatic', dragging: !!meta.dragging });
           }
           if ((id === 'outGain' || id === 'limThresh') && typeof this._updateOutPeakReadout === 'function') {
             this._updateOutPeakReadout();

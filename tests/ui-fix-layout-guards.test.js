@@ -411,10 +411,36 @@ describe('Output-panel Master pass (fix/output-master-panel)', () => {
     expect(code(outputMasterJs)).toContain("tag === 'textarea'");
   });
 
+  test('a slider drag records ONE undo entry (live check #5: 0→+7 took six Ctrl+Z)', () => {
+    // Each input event during a drag used to push its own undo entry, so
+    // one Ctrl+Z only stepped 7 → 6. The widget remembers the pre-drag
+    // value at pointerdown, marks mid-drag commits, and closes the
+    // gesture with a single entry at pointerup.
+    expect(code(dspSliderJs)).toContain('dragStartValue');
+    expect(code(dspSliderJs)).toContain('onDragEnd');
+    expect(code(dspSliderJs)).toContain('dragging: dragStartValue !== null');
+    // app.js forwards the flag and the gesture-end hook.
+    expect(code(appJs)).toContain('dragging: !!meta.dragging');
+    expect(code(appJs)).toContain('onDragEnd');
+    // OutputMaster coalesces mid-drag commits into one pending entry.
+    expect(code(outputMasterJs)).toContain('pendingDrag');
+    expect(code(outputMasterJs)).toContain('endDrag');
+  });
+
   test('peak readout value+unit tokens never break across lines (live check #4)', () => {
     expect(code(outputMasterJs)).toContain('vip-nobr');
     expect(code(outputMasterCss)).toContain('.vip-nobr');
     expect(code(outputMasterCss)).toMatch(/\.vip-out-peak-readout \.vip-nobr\s*\{\s*white-space:\s*nowrap/);
+  });
+
+  test('peak readout uses the short "Peak" wording (live check #5: wrapped at Wide ON +12)', () => {
+    // "Expected peak — dBFS · limiter -1.0 dBFS · gain +12.0 dB" is one
+    // character too long for one line at Wide Master ON (it fits at +0.0
+    // and wraps at +12). Dropping "Expected" saves 9 characters; the
+    // limiter/gain values and the no-break token spans stay.
+    expect(code(outputMasterJs)).toContain('Peak ${nobr(');
+    expect(code(outputMasterJs)).not.toContain('Expected peak');
+    expect(code(outputMasterJs)).toContain('· gain');
   });
 
   test('Master config is passed only for the 4 Output sliders', () => {
@@ -520,7 +546,7 @@ describe('Output-panel Master pass (fix/output-master-panel)', () => {
     // the readout stayed empty until audio played. It must always show:
     // a placeholder with no peak, the computed value once one exists.
     // (Round 5: the placeholder's value+unit tokens are nobr spans, so
-    // the literal 'Expected peak — dBFS' is split in source — pin the
+    // the literal 'Peak — dBFS' is split in source — pin the
     // dash+unit token instead.)
     expect(code(outputMasterJs)).toContain("nobr('— dBFS')");
     expect(code(outputMasterJs)).toMatch(/updateOutPeakReadout\(\);/);

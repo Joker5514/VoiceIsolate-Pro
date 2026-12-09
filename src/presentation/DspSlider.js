@@ -176,9 +176,13 @@ export const SLIDER_SEARCH_ALIASES = Object.freeze({
  * @param {number} [options.value]
  * @param {boolean} [options.locked]
  * @param {() => boolean} [options.isLocked]
- * @param {(id: string, value: number, meta: { source: string }) => void} options.onChange
+ * @param {(id: string, value: number, meta: { source: string, dragging?: boolean }) => void} options.onChange
  * @param {(id: string) => void} [options.onToggleLock]
  * @param {(id: string) => void} [options.onReset]
+ * @param {(id: string, from: number, to: number) => void} [options.onDragEnd]
+ *   Called when a pointer-drag gesture on the range ends (pointerup /
+ *   pointercancel / lostpointercapture), with the pre-drag value — so one
+ *   drag records one undo entry instead of one per input event.
  * @param {object} [options.master] Master variant (Output panel only):
  *   tickEvery/tickLabels/boldTicks/defaultNotch, snapPoints/snapZone,
  *   detent/detentZone, segmented/segmentedLabels, endLabels, fineStep,
@@ -231,6 +235,13 @@ export function createDspSliderRow(options) {
     { min, max, step, default: def },
     def,
   );
+
+  // Pre-drag value, remembered at pointerdown so one drag records one undo
+  // entry (live check #5: a 0 → +7 drag pushed one entry per input event,
+  // so one Ctrl+Z only stepped 7 → 6). Null outside a pointer drag; while
+  // set, range commits carry meta.dragging so the recorder can hold the
+  // gesture as a single pending entry until onDragEnd closes it.
+  let dragStartValue = null;
 
   const row = doc.createElement('div');
   row.className = 'sr-row slider-row dsp-slider-row';
@@ -486,7 +497,10 @@ export function createDspSliderRow(options) {
     }
     paint(next);
     if (typeof options.onChange === 'function') {
-      options.onChange(id, next, { source });
+      // Mid-drag range commits are marked so the undo recorder can hold
+      // the gesture as one pending entry; every other source records
+      // exactly one entry per commit (typed, wheel, keyboard, reset).
+      options.onChange(id, next, { source, dragging: dragStartValue !== null && source === 'range' });
     }
     return true;
   }
@@ -533,10 +547,24 @@ export function createDspSliderRow(options) {
     if (master && typeof range.setPointerCapture === 'function') {
       try { range.setPointerCapture(ev.pointerId); } catch { /* synthetic pointer */ }
     }
+    // Remember the pre-drag value for the single undo entry the gesture
+    // will record at pointerup. A second pointerdown while one drag is
+    // already open (multi-touch) must not overwrite it.
+    if (dragStartValue === null) dragStartValue = value;
     doc.body?.classList.add('is-slider-dragging');
   };
   const onPointerUp = () => {
     doc.body?.classList.remove('is-slider-dragging');
+    // Close the pointer-drag gesture: one undo entry for the whole drag.
+    // A click without a move has from === to and records nothing; the
+    // recorder (options.onDragEnd) no-ops on that. Runs on pointerup,
+    // pointercancel and lostpointercapture — the second of pointerup +
+    // lostpointercapture is a no-op because dragStartValue is already null.
+    if (dragStartValue !== null) {
+      const from = dragStartValue;
+      dragStartValue = null;
+      if (typeof options.onDragEnd === 'function') options.onDragEnd(id, from, value);
+    }
   };
   const onRangeInput = () => commit(range.value, 'range');
   const onRangeKeydown = (ev) => {

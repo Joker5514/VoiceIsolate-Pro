@@ -61,12 +61,15 @@ function buildMasterRow(app, id, changes) {
       if (cid === 'outWidth') app.params.stereoWidth = v;
       changes.push({ id: cid, value: v, source: meta.source });
       if (OUTPUT_IDS.has(cid)) {
-        app._onOutputSliderChange?.(cid, v, { source: meta.source, programmatic: meta.source === 'programmatic' });
+        app._onOutputSliderChange?.(cid, v, { source: meta.source, programmatic: meta.source === 'programmatic', dragging: !!meta.dragging });
       }
       if ((cid === 'outGain' || cid === 'limThresh') && typeof app._updateOutPeakReadout === 'function') {
         app._updateOutPeakReadout();
       }
     },
+    // Mirror of app.js _appendSliderRow: the widget closes a pointer-drag
+    // gesture through here so one drag records one undo entry (round 6).
+    onDragEnd: (cid, from, to) => app._outputMaster?.endDrag?.(cid, from, to),
   });
   widget._testSetLockedFlag = (v) => { app._locked[id] = v; widget.setLocked(v); };
   return widget;
@@ -118,6 +121,7 @@ function buildPanel() {
     tabOut.appendChild(w.row);
   }
   const controller = initOutputMaster(app, { document, localStorage });
+  app._outputMaster = controller; // mirror of app.js _initOutputMaster
   // Mirror of app.js _initOutputMaster: wire the record hook.
   app._onOutputSliderChange = (id, v, meta) => controller?.recordChange(id, v, meta);
   return { app, controller, widgets, changes, section: document.getElementById('section-output') };
@@ -421,7 +425,7 @@ describe('OutputMaster controller', () => {
     widgets.outGain.range.dispatchEvent(new Event('input', { bubbles: true }));
     const readout = document.getElementById('vipOutPeakReadout');
     // textContent is unchanged — the tokens are spans, not different text.
-    expect(readout.textContent).toBe('Expected peak — dBFS · limiter -1.0 dBFS · gain +12.0 dB');
+    expect(readout.textContent).toBe('Peak — dBFS · limiter -1.0 dBFS · gain +12.0 dB');
     expect(readout.innerHTML).toContain('<span class="vip-nobr">+12.0 dB</span>');
     expect(readout.innerHTML).toContain('<span class="vip-nobr">-1.0 dBFS</span>');
     expect(readout.innerHTML).toContain('<span class="vip-nobr">— dBFS</span>');
@@ -488,21 +492,21 @@ describe('OutputMaster controller', () => {
     // '— dBFS' at +6 and +12 dB).
     document.getElementById('hPeak').textContent = '--';
     controller.updateOutPeakReadout();
-    expect(readout.textContent).toBe('Expected peak — dBFS · limiter -1.0 dBFS · gain +0.0 dB');
+    expect(readout.textContent).toBe('Peak — dBFS · limiter -1.0 dBFS · gain +0.0 dB');
     app._setSliderUi('outGain', 6);
     controller.updateOutPeakReadout();
-    expect(readout.textContent).toBe('Expected peak — dBFS · limiter -1.0 dBFS · gain +6.0 dB');
+    expect(readout.textContent).toBe('Peak — dBFS · limiter -1.0 dBFS · gain +6.0 dB');
     // Mocked peak: numeric expected = peak + gain, flagged over the limiter.
     // (The numeric live path needs real audio; the browser was told not to
     // upload any, so this jsdom check is the verification for the math.)
     document.getElementById('hPeak').textContent = '+2.0 dB';
     controller.updateOutPeakReadout();
-    expect(readout.textContent).toBe('Expected peak 8.0 dBFS · limiter -1.0 dBFS — over limiter');
+    expect(readout.textContent).toBe('Peak 8.0 dBFS · limiter -1.0 dBFS — over limiter');
     expect(readout.classList.contains('is-over')).toBe(true);
     // Back under the limiter: no flag.
     document.getElementById('hPeak').textContent = '-12.0 dB';
     controller.updateOutPeakReadout();
-    expect(readout.textContent).toBe('Expected peak -6.0 dBFS · limiter -1.0 dBFS');
+    expect(readout.textContent).toBe('Peak -6.0 dBFS · limiter -1.0 dBFS');
     expect(readout.classList.contains('is-over')).toBe(false);
   });
 
@@ -514,27 +518,56 @@ describe('OutputMaster controller', () => {
     widgets.outGain.range.value = '12';
     widgets.outGain.range.dispatchEvent(new Event('input', { bubbles: true }));
     expect(app.params.outGain).toBe(12);
-    expect(readout.textContent).toBe('Expected peak \u2014 dBFS \u00b7 limiter -1.0 dBFS \u00b7 gain +12.0 dB');
+    expect(readout.textContent).toBe('Peak \u2014 dBFS \u00b7 limiter -1.0 dBFS \u00b7 gain +12.0 dB');
     // Reset is a programmatic apply (via _setSliderUi): the readout must
     // follow without a reload. The old pipeline never called the updater
     // on this path, so it stayed at "gain +12.0 dB" (live check).
     widgets.outGain.resetBtn.click();
     expect(app.params.outGain).toBe(0);
-    expect(readout.textContent).toBe('Expected peak \u2014 dBFS \u00b7 limiter -1.0 dBFS \u00b7 gain +0.0 dB');
+    expect(readout.textContent).toBe('Peak \u2014 dBFS \u00b7 limiter -1.0 dBFS \u00b7 gain +0.0 dB');
     // Undo of a change refreshes it too.
     widgets.outGain.range.value = '6';
     widgets.outGain.range.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(readout.textContent).toBe('Expected peak \u2014 dBFS \u00b7 limiter -1.0 dBFS \u00b7 gain +6.0 dB');
+    expect(readout.textContent).toBe('Peak \u2014 dBFS \u00b7 limiter -1.0 dBFS \u00b7 gain +6.0 dB');
     controller.undo();
     expect(app.params.outGain).toBe(0);
-    expect(readout.textContent).toBe('Expected peak \u2014 dBFS \u00b7 limiter -1.0 dBFS \u00b7 gain +0.0 dB');
+    expect(readout.textContent).toBe('Peak \u2014 dBFS \u00b7 limiter -1.0 dBFS \u00b7 gain +0.0 dB');
     // A/B switch refreshes it too.
     controller.toggleAB(); // snapshots A (gain 0)
     widgets.outGain.range.value = '12';
     widgets.outGain.range.dispatchEvent(new Event('input', { bubbles: true }));
     controller.toggleAB(); // snapshots B (gain 12), switches back to A (gain 0)
     expect(app.params.outGain).toBe(0);
-    expect(readout.textContent).toBe('Expected peak \u2014 dBFS \u00b7 limiter -1.0 dBFS \u00b7 gain +0.0 dB');
+    expect(readout.textContent).toBe('Peak \u2014 dBFS \u00b7 limiter -1.0 dBFS \u00b7 gain +0.0 dB');
+  });
+
+  test('a slider drag records ONE undo entry; one Ctrl+Z undoes the whole drag (live check #5)', () => {
+    const { app, controller, widgets } = buildPanel();
+    const readout = document.getElementById('vipOutPeakReadout');
+    document.getElementById('hPeak').textContent = '--'; // no audio: placeholder names the gain
+    expect(controller.undoDepth).toBe(0);
+    // Simulate a pointer drag: pointerdown at 0, input events 0 → +7,
+    // pointerup. Each input event used to push its own undo entry, so one
+    // Ctrl+Z only stepped 7 → 6 (six presses to reach 0).
+    widgets.outGain.range.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+    for (const v of [1, 2, 4, 6, 7]) {
+      widgets.outGain.range.value = String(v);
+      widgets.outGain.range.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    expect(app.params.outGain).toBe(7);
+    widgets.outGain.range.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+    expect(controller.undoDepth).toBe(1);
+    // One Ctrl+Z undoes the whole drag (not one step of it), and the
+    // readout follows.
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    expect(app.params.outGain).toBe(0);
+    expect(readout.textContent).toBe('Peak — dBFS · limiter -1.0 dBFS · gain +0.0 dB');
+    expect(controller.undoDepth).toBe(0);
+    expect(controller.redoDepth).toBe(1);
+    // Redo restores the whole drag too.
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, shiftKey: true, bubbles: true }));
+    expect(app.params.outGain).toBe(7);
+    expect(controller.undoDepth).toBe(1);
   });
 
   test('density toggle switches Comfortable/Compact and persists', () => {
@@ -577,18 +610,18 @@ describe('OutputMaster controller', () => {
     const readout = document.getElementById('vipOutPeakReadout');
     // #hPeak says -12.0 dB, outGain 0 -> expected -12.0, limiter -1: no flag.
     controller.updateOutPeakReadout();
-    expect(readout.textContent).toMatch(/Expected peak -12\.0 dBFS · limiter -1\.0 dBFS/);
+    expect(readout.textContent).toMatch(/Peak -12\.0 dBFS · limiter -1\.0 dBFS/);
     expect(readout.classList.contains('is-over')).toBe(false);
     // Live peak -3 dB with outGain 0 -> expected -3.0: still under.
     controller.updateOutPeakReadout(-3);
-    expect(readout.textContent).toMatch(/Expected peak -3\.0 dBFS/);
+    expect(readout.textContent).toMatch(/Peak -3\.0 dBFS/);
     expect(readout.classList.contains('is-over')).toBe(false);
     // Same peak with outGain +6 -> expected +3.0: over the -1 limiter.
     widgets.outGain.range.value = '6';
     widgets.outGain.range.dispatchEvent(new Event('input', { bubbles: true }));
     expect(app.params.outGain).toBe(6);
     controller.updateOutPeakReadout(-3);
-    expect(readout.textContent).toMatch(/Expected peak 3\.0 dBFS · limiter -1\.0 dBFS — over limiter/);
+    expect(readout.textContent).toMatch(/Peak 3\.0 dBFS · limiter -1\.0 dBFS — over limiter/);
     expect(readout.classList.contains('is-over')).toBe(true);
   });
 
@@ -601,11 +634,11 @@ describe('OutputMaster controller', () => {
     // gain changes (live check: it stayed '— dBFS' at +6 and +12 dB).
     document.getElementById('hPeak').textContent = '--';
     controller.updateOutPeakReadout();
-    expect(readout.textContent).toBe('Expected peak — dBFS · limiter -1.0 dBFS · gain +0.0 dB');
+    expect(readout.textContent).toBe('Peak — dBFS · limiter -1.0 dBFS · gain +0.0 dB');
     expect(readout.classList.contains('is-over')).toBe(false);
     // Once a peak exists it computes again, with the flag when over.
     controller.updateOutPeakReadout(-3);
-    expect(readout.textContent).toMatch(/Expected peak -3\.0 dBFS · limiter -1\.0 dBFS/);
+    expect(readout.textContent).toMatch(/Peak -3\.0 dBFS · limiter -1\.0 dBFS/);
     expect(readout.classList.contains('is-over')).toBe(false);
   });
 

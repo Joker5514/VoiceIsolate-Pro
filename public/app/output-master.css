@@ -437,7 +437,7 @@
   cursor: not-allowed;
 }
 
-/* ── Expected-peak readout (outGain row) ─────────────────────────────────── */
+/* ── Peak readout (outGain row) ──────────────────────────────────────────── */
 #section-output .vip-out-peak-readout {
   grid-area: readout;
   font-family: 'JetBrains Mono', ui-monospace, monospace;

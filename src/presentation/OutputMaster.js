@@ -11,7 +11,7 @@
 //     _updateLufs computes ONE mono peak from the single playback analyser;
 //     there are no per-channel L/R peaks anywhere in that path, so both bars
 //     are driven from that mono peak and the meter says so — no fake stereo);
-//   • "Expected peak" readout for Output Gain (current peak + outGain,
+//   • "Peak" readout for Output Gain (current peak + outGain,
 //     flagged when it would exceed the live Limiter Threshold, limThresh);
 //   • toolbar: Wide Master / A/B / Undo / Redo / Density (Comfortable↔Compact);
 //   • undo/redo of the last 20 OUTPUT-group slider changes + A/B snapshot.
@@ -158,7 +158,7 @@ export function initOutputMaster(app, opts = {}) {
     const lim = getLimThresh();
     // ALWAYS render: with no audio loaded there is no peak yet (#hPeak is
     // "--"), and the old early return left the readout blank until audio
-    // played (live check: "Expected peak" nowhere on the page).
+    // played (live check: the readout text appeared nowhere on the page).
     if (!Number.isFinite(peak) || !Number.isFinite(gain)) {
       // No peak yet: there is no number to show, but the gain term is
       // named so the readout visibly responds to gain changes instead of
@@ -168,7 +168,7 @@ export function initOutputMaster(app, opts = {}) {
       const gainPart = Number.isFinite(gain)
         ? ` · gain ${nobr(`${(gain >= 0 ? '+' : '') + gain.toFixed(1)} dB`)}`
         : '';
-      const html = `Expected peak ${nobr('— dBFS')} · limiter ${nobr(`${lim.toFixed(1)} dBFS`)}${gainPart}`;
+      const html = `Peak ${nobr('— dBFS')} · limiter ${nobr(`${lim.toFixed(1)} dBFS`)}${gainPart}`;
       if (html !== lastReadoutHtml) {
         lastReadoutHtml = html;
         readoutEl.innerHTML = html;
@@ -178,7 +178,7 @@ export function initOutputMaster(app, opts = {}) {
     }
     const expected = peak + gain;
     const over = expected > lim;
-    const html = `Expected peak ${nobr(`${expected.toFixed(1)} dBFS`)} · limiter ${nobr(`${lim.toFixed(1)} dBFS`)}` +
+    const html = `Peak ${nobr(`${expected.toFixed(1)} dBFS`)} · limiter ${nobr(`${lim.toFixed(1)} dBFS`)}` +
       (over ? ' — over limiter' : '');
     if (html !== lastReadoutHtml) {
       lastReadoutHtml = html;
@@ -292,6 +292,10 @@ export function initOutputMaster(app, opts = {}) {
   }
   const undoStack = [];
   const redoStack = [];
+  // One pending entry per slider while a pointer drag is open: mid-drag
+  // commits update it in place instead of pushing an entry each (see
+  // recordChange); endDrag() pushes it once when the pointer lifts.
+  const pendingDrag = new Map();
   const syncButtons = () => {
     undoBtn.disabled = undoStack.length === 0;
     redoBtn.disabled = redoStack.length === 0;
@@ -313,7 +317,39 @@ export function initOutputMaster(app, opts = {}) {
     lastValues.set(id, value);
     if (meta.programmatic) return; // presets / A-B / undo keep the map in sync only
     if (prev === undefined || prev === value) return;
+    if (meta.dragging) {
+      // Mid-drag input: hold the gesture as ONE pending entry instead of
+      // pushing one per input event (live check #5: a 0 → +7 drag took six
+      // Ctrl+Z to undo). prev is the pre-drag value on the first input of
+      // the drag; later inputs only move the pending entry's `to`.
+      // endDrag() pushes it when the pointer lifts.
+      const pending = pendingDrag.get(id);
+      if (!pending) pendingDrag.set(id, { id, from: prev, to: value });
+      else pending.to = value;
+      redoStack.length = 0;
+      syncButtons();
+      return;
+    }
     undoStack.push({ id, from: prev, to: value });
+    if (undoStack.length > UNDO_LIMIT) undoStack.shift();
+    redoStack.length = 0;
+    syncButtons();
+  }
+
+  /**
+   * Close a pointer-drag gesture with a single undo entry (live check #5).
+   * Called by the widget's onDragEnd (pointerup / pointercancel /
+   * lostpointercapture) with the pre-drag value. A click without a move
+   * has from === to and records nothing.
+   */
+  function endDrag(id, from, to) {
+    if (!OUTPUT_IDS.includes(id)) return;
+    const pending = pendingDrag.get(id);
+    pendingDrag.delete(id);
+    const entry = pending || (Number.isFinite(from) && Number.isFinite(to) ? { id, from, to } : null);
+    if (!entry || entry.from === entry.to) return;
+    lastValues.set(id, entry.to);
+    undoStack.push(entry);
     if (undoStack.length > UNDO_LIMIT) undoStack.shift();
     redoStack.length = 0;
     syncButtons();
@@ -430,6 +466,7 @@ export function initOutputMaster(app, opts = {}) {
     updateMeter,
     updateOutPeakReadout,
     recordChange,
+    endDrag,
     undo,
     redo,
     toggleAB,
