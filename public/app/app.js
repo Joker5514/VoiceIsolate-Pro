@@ -3599,6 +3599,15 @@ class VoiceIsolatePro {
     if (OUTPUT_MASTER_IDS.has(id)) {
       this._onOutputSliderChange?.(id, value, { source: 'programmatic', programmatic: true });
     }
+    // Output-panel Master: the expected-peak readout reads the live gain,
+    // so programmatic applies (Reset, presets, undo/redo, A/B) must
+    // refresh it too — the widget's onChange (which refreshes the
+    // readout) only fires for user gestures; setValue({ silent: true })
+    // above skips it (live check: Reset from +12 to 0 left the readout
+    // saying "gain +12.0 dB" until reload).
+    if ((id === 'outGain' || id === 'limThresh') && typeof this._updateOutPeakReadout === 'function') {
+      this._updateOutPeakReadout();
+    }
     return true;
   }
 

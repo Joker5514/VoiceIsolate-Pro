@@ -100,6 +100,12 @@ function buildPanel() {
       const w = app._sliderRows[id]?._dspSlider;
       if (w) w.setValue(value, { silent: true });
       app._onOutputSliderChange?.(id, value, { source: 'programmatic', programmatic: true });
+      // Mirror of app.js _setSliderUiInner (pinned by the source guard in
+      // tests/ui-fix-layout-guards.test.js): programmatic applies refresh
+      // the expected-peak readout too, or Reset/undo/A-B leave it stale.
+      if ((id === 'outGain' || id === 'limThresh') && typeof app._updateOutPeakReadout === 'function') {
+        app._updateOutPeakReadout();
+      }
       return true;
     },
   };
@@ -463,6 +469,37 @@ describe('OutputMaster controller', () => {
     controller.updateOutPeakReadout();
     expect(readout.textContent).toBe('Expected peak -6.0 dBFS · limiter -1.0 dBFS');
     expect(readout.classList.contains('is-over')).toBe(false);
+  });
+
+  test('Reset, undo and A/B restore refresh the expected-peak readout (live check: stale gain after Reset)', () => {
+    const { app, controller, widgets } = buildPanel();
+    const readout = document.getElementById('vipOutPeakReadout');
+    document.getElementById('hPeak').textContent = '--'; // no audio: placeholder names the gain
+    // User drags gain to +12: the onChange path refreshes the readout.
+    widgets.outGain.range.value = '12';
+    widgets.outGain.range.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(app.params.outGain).toBe(12);
+    expect(readout.textContent).toBe('Expected peak \u2014 dBFS \u00b7 limiter -1.0 dBFS \u00b7 gain +12.0 dB');
+    // Reset is a programmatic apply (via _setSliderUi): the readout must
+    // follow without a reload. The old pipeline never called the updater
+    // on this path, so it stayed at "gain +12.0 dB" (live check).
+    widgets.outGain.resetBtn.click();
+    expect(app.params.outGain).toBe(0);
+    expect(readout.textContent).toBe('Expected peak \u2014 dBFS \u00b7 limiter -1.0 dBFS \u00b7 gain +0.0 dB');
+    // Undo of a change refreshes it too.
+    widgets.outGain.range.value = '6';
+    widgets.outGain.range.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(readout.textContent).toBe('Expected peak \u2014 dBFS \u00b7 limiter -1.0 dBFS \u00b7 gain +6.0 dB');
+    controller.undo();
+    expect(app.params.outGain).toBe(0);
+    expect(readout.textContent).toBe('Expected peak \u2014 dBFS \u00b7 limiter -1.0 dBFS \u00b7 gain +0.0 dB');
+    // A/B switch refreshes it too.
+    controller.toggleAB(); // snapshots A (gain 0)
+    widgets.outGain.range.value = '12';
+    widgets.outGain.range.dispatchEvent(new Event('input', { bubbles: true }));
+    controller.toggleAB(); // snapshots B (gain 12), switches back to A (gain 0)
+    expect(app.params.outGain).toBe(0);
+    expect(readout.textContent).toBe('Expected peak \u2014 dBFS \u00b7 limiter -1.0 dBFS \u00b7 gain +0.0 dB');
   });
 
   test('density toggle switches Comfortable/Compact and persists', () => {

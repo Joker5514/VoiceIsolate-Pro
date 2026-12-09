@@ -457,6 +457,10 @@
   gap: 6px;
   min-height: 200px;
   padding: 8px 6px;
+  /* Right margin, not padding: the meter is a fixed-width grid column,
+     so margin keeps the R bar 6px further inside the rack at both
+     widths (live check: R bar at the rack's extreme right edge). */
+  margin-right: 6px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 8px;
@@ -594,7 +598,7 @@ body.vip-density-compact #section-output .vip-out-meter {
   gap: 4px;
 }
 
-/* ── Narrow panel: icons get their own row so the label keeps room ────────
+/* ── Narrow panel: label gets its own line with the number ───────────────
    Keyed off #tab-out's own width (container query), NOT the viewport: the
    row's first line needs 72px number + 4×40px icons + 5×8px gaps = 272px
    before the label gets any room, and at the default 300–360px rack the
@@ -604,33 +608,40 @@ body.vip-density-compact #section-output .vip-out-meter {
    row content needs 272px + ~80px label = 352px, plus 20px row padding,
    so the switch sits at 380px of panel width.
    The ≤1024px media block below keeps the same layout as a fallback for
-   browsers without container queries. */
+   browsers without container queries.
+
+   STAYS A GRID — do NOT "fix" this back to display:flex: the base rule
+   pins `.dsp-slider-row { display: grid !important; }`
+   (slider-theme.css:849), so a flex display here is dead code. Round 3
+   tried exactly that: the rows silently stayed on the 6-column Master
+   grid at every width, the label stayed invisible at the 340px rack, and
+   the full-width track row kept overflowing ~40px right, under the
+   meter (live check #3). The narrow template below changes ONLY the
+   columns/areas: 2 columns, label + number on line 1, full-width track
+   on line 2, icons on their own rows (reset+lock, hint+info) — the
+   4×40px icons cannot share line 1 with the label + 72px number inside
+   ~232px, and with only 2 columns the grid's fixed width (72px number)
+   always fits the slider column, so the track can never run under the
+   meter. */
 @container (max-width: 380px) {
-  /* Narrow rows are flex-wrap, NOT a 6-column grid: the old grid's four
-     fixed 40px icon tracks inflated the row's min-content to ~292px,
-     wider than the ~232px slider column at the default 340px rack — the
-     row (a flex item of #tab-out, min-width:auto) slid right under the
-     72px meter, and the meter's positioned bars painted over the track's
-     right end and the value inputs (live check). Flex-wrap's min-content
-     is ~72px (the number input), so the row always fits its column and
-     the meter keeps its own reserved grid column. Icons stay 40px: four
-     of them + gaps = 184px, which fits even the narrowest rack. */
   #section-output .dsp-slider-row.vip-master-row,
   #section-output .dsp-slider-row.vip-master-row[data-master-id="outGain"] {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    grid-template-columns: minmax(0, 1fr) minmax(72px, auto);
+    grid-template-areas:
+      "label num"
+      "track track"
+      "reset lock"
+      "hint info"
+      "readout readout"
+      "hintpanel hintpanel"
+      "popover popover";
   }
-  #section-output .vip-master-row .sr-label { flex: 1 1 0; min-width: 0; order: 0; }
-  #section-output .vip-master-row .dsp-slider-num-wrap { flex: 0 0 auto; order: 1; }
-  #section-output .vip-master-row .dsp-slider-track-wrap { flex: 1 1 100%; order: 2; }
+  /* Icons sit at the start of their cells (the base Master rule centers
+     hint/info, which would strand them mid-row in the 2-column grid). */
   #section-output .vip-master-row .slider-reset-btn,
   #section-output .vip-master-row .slider-lock-btn,
   #section-output .vip-master-row .slider-hint-btn,
-  #section-output .vip-master-row .info-btn { flex: 0 0 auto; order: 3; }
-  #section-output .vip-master-row .vip-out-peak-readout { flex: 1 1 100%; order: 4; }
-  #section-output .vip-master-row .slider-hint { flex: 1 1 100%; order: 5; }
-  #section-output .vip-master-row .info-popover { flex: 1 1 100%; order: 6; }
+  #section-output .vip-master-row .info-btn { justify-self: start; }
 }
 
 /* ── Breakpoints (NOT scoped to .ws — the Engineer page only adds .ws on
@@ -645,24 +656,24 @@ body.vip-density-compact #section-output .vip-out-meter {
   #section-output {
     --vip-master-meter-w: 56px;
   }
-  /* Rack narrows: same flex-wrap narrow layout as the @container block
+  /* Rack narrows: same narrow GRID template as the @container block
      above, as a fallback for browsers without container queries. */
   #section-output .dsp-slider-row.vip-master-row,
   #section-output .dsp-slider-row.vip-master-row[data-master-id="outGain"] {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
+    grid-template-columns: minmax(0, 1fr) minmax(72px, auto);
+    grid-template-areas:
+      "label num"
+      "track track"
+      "reset lock"
+      "hint info"
+      "readout readout"
+      "hintpanel hintpanel"
+      "popover popover";
   }
-  #section-output .vip-master-row .sr-label { flex: 1 1 0; min-width: 0; order: 0; }
-  #section-output .vip-master-row .dsp-slider-num-wrap { flex: 0 0 auto; order: 1; }
-  #section-output .vip-master-row .dsp-slider-track-wrap { flex: 1 1 100%; order: 2; }
   #section-output .vip-master-row .slider-reset-btn,
   #section-output .vip-master-row .slider-lock-btn,
   #section-output .vip-master-row .slider-hint-btn,
-  #section-output .vip-master-row .info-btn { flex: 0 0 auto; order: 3; }
-  #section-output .vip-master-row .vip-out-peak-readout { flex: 1 1 100%; order: 4; }
-  #section-output .vip-master-row .slider-hint { flex: 1 1 100%; order: 5; }
-  #section-output .vip-master-row .info-popover { flex: 1 1 100%; order: 6; }
+  #section-output .vip-master-row .info-btn { justify-self: start; }
 }
 /* NOTE: the old ≥1800px non-Wide-Master icon-row block lived here. It is
    gone: #tab-out is single-column at every width now, and the narrow-row

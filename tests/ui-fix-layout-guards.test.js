@@ -29,6 +29,7 @@ const overlayCss = read('public/app/processing-overlay.css');
 const presetCalibration = read('src/core/PresetCalibration.js');
 const outputMasterCss = read('public/app/output-master.css');
 const outputMasterJs = read('src/presentation/OutputMaster.js');
+const sliderThemeCss = read('public/app/slider-theme.css');
 const panelResizeJs = read('src/presentation/PanelResize.js');
 const dspSliderJs = read('src/presentation/DspSlider.js');
 const appJs = read('public/app/app.js');
@@ -412,24 +413,56 @@ describe('Output-panel Master pass (fix/output-master-panel)', () => {
     expect(code(engineerCss)).toMatch(/@media \(min-width: 1800px\)[\s\S]*?\.ec-col-rack \.slider-panel \{\s*display: grid;\s*grid-template-columns: 1fr 1fr;/);
   });
 
-  test('Master row layout follows the panel width, not the viewport (live check: label squeezed to zero)', () => {
-    // The row's first line needs 72px number + 4x40px icons + gaps = 272px
-    // before the label gets any room; at the default 340px rack the slider
-    // column is ~232px, so the minmax(0,1fr) label collapsed to zero and
-    // "Output Gain" vanished. A viewport media query cannot see that (a
-    // 340px rack on a 1920px screen is still narrow), so the layout keys
-    // off #tab-out itself via a container query.
-    expect(code(outputMasterCss)).toContain('container-type: inline-size;');
-    // Narrow rows are flex-wrap, NOT a 6-column grid: the old grid's four
-    // fixed 40px icon tracks inflated the row's min-content to ~292px,
-    // wider than the ~232px slider column at the default 340px rack — the
-    // row slid right under the 72px meter, and the meter's positioned bars
-    // painted over the track's right end and the value inputs (live check).
-    // Flex-wrap's min-content is ~72px (the number input), so the row
-    // always fits its column and the meter keeps its reserved grid column.
-    expect(code(outputMasterCss)).toMatch(/@container \(max-width: 380px\) \{[\s\S]*?display: flex;\s*flex-wrap: wrap;/);
-    expect(code(outputMasterCss)).toMatch(/@container \(max-width: 380px\) \{[\s\S]*?\.dsp-slider-track-wrap \{\s*flex: 1 1 100%;/);
-    expect(code(outputMasterCss)).not.toContain('"label label label label label num"');
+  test('Master narrow rows stay a GRID: base pins display:grid !important (live check: label invisible, track under meter)', () => {
+    // ROOT CAUSE (live check #3): the round-3 narrow layout set
+    // `display: flex` on the rows — but the base rule pins
+    // `.dsp-slider-row { display: grid !important; }`
+    // (slider-theme.css:849), so the flex rules were dead code and the
+    // rows stayed on the 6-column Master grid at every width. At the
+    // default 340px rack the fixed columns (72px number + 4x40px icons +
+    // gaps = 272px) exceed the ~232px slider column, so the minmax(0,1fr)
+    // label collapsed to 0 (invisible) and the full-width track row
+    // overflowed ~40px right, under the meter. Narrow layouts must
+    // therefore stay GRID and change only the template — never fight the
+    // !important with a display swap.
+    expect(code(sliderThemeCss)).toMatch(/\.dsp-slider-row \{[^}]*display: grid !important;/);
+    // No display:flex on a Master row itself anywhere in the Master
+    // sheet (descendant rules like the track-wrap's own flex are fine —
+    // only the row's display matters, and the pattern anchors on the
+    // row as the rule's subject, allowing only an attribute selector
+    // between the class and the brace).
+    expect(code(outputMasterCss)).not.toMatch(/\.dsp-slider-row\.vip-master-row(\s*\[[^\]]*\])*\s*\{[^}]*display:\s*flex;/);
+    // Narrow template (container query + <=1024px fallback): 2 columns.
+    // Line 1: label + number (the label finally gets its own line with
+    // the value — it cannot share line 1 with the 4x40px icons inside
+    // ~232px). Line 2: full-width track, so it can never run under the
+    // meter. Icons on their own rows (reset+lock, hint+info).
+    expect(code(outputMasterCss)).toMatch(/@container \(max-width: 380px\) \{[\s\S]*?grid-template-columns: minmax\(0, 1fr\) minmax\(72px, auto\);/);
+    expect(code(outputMasterCss)).toMatch(/@container \(max-width: 380px\) \{[\s\S]*?"label num"/);
+    expect(code(outputMasterCss)).toMatch(/@container \(max-width: 380px\) \{[\s\S]*?"track track"/);
+    expect(code(outputMasterCss)).toMatch(/@container \(max-width: 380px\) \{[\s\S]*?"reset lock"/);
+    expect(code(outputMasterCss)).toMatch(/@container \(max-width: 380px\) \{[\s\S]*?"hint info"/);
+    expect(code(outputMasterCss)).toMatch(/@media \(max-width: 1024px\) \{[\s\S]*?grid-template-columns: minmax\(0, 1fr\) minmax\(72px, auto\);/);
+    expect(code(outputMasterCss)).toMatch(/@media \(max-width: 1024px\) \{[\s\S]*?"label num"/);
+    expect(code(outputMasterCss)).toMatch(/@media \(max-width: 1024px\) \{[\s\S]*?"track track"/);
+  });
+
+  test('output meter keeps right padding inside the rack (live check: R bar at the rack edge)', () => {
+    // At the 340px rack the R bar sat at the rack's extreme right edge
+    // with essentially no padding. The meter is a fixed-width grid
+    // column, so its own right MARGIN (not padding — the track is fixed)
+    // gives the R bar breathing room inside the rack at both widths.
+    expect(code(outputMasterCss)).toMatch(/#section-output \.vip-out-meter \{[^}]*margin-right: 6px;/);
+  });
+
+  test('programmatic applies refresh the expected-peak readout (live check: Reset left a stale gain)', () => {
+    // The readout refresh lived only in the widget's onChange callback
+    // (app.js onChange), which fires for user gestures. Reset, presets,
+    // undo/redo and A/B all go through _setSliderUiInner with a SILENT
+    // setValue, so the readout kept the old gain until reload (live
+    // check: Reset from +12 to 0 left "gain +12.0 dB"). The refresh must
+    // happen in _setSliderUiInner itself, for outGain and limThresh.
+    expect(code(appJs)).toMatch(/_setSliderUiInner\(id, rawValue, \{ notify = true, force = false \} = \{\}\) \{[\s\S]*?if \(\(id === 'outGain' \|\| id === 'limThresh'\) && typeof this\._updateOutPeakReadout === 'function'\) \{\s*this\._updateOutPeakReadout\(\);/);
   });
 
   test('gain-zone track rules beat the base fill rules (live check: no amber at +6 dB)', () => {
