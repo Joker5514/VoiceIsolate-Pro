@@ -415,20 +415,54 @@ describe('OutputMaster controller', () => {
     const handle = document.querySelector('.vip-panel-resize-handle--width');
     localStorage.setItem('vip-panel-sizes', JSON.stringify({ rackW: 400 }));
     wideBtn.click();
-    expect(document.documentElement.style.getPropertyValue('--vip-rack-w')).toBe('560px');
+    // Round 3: the vars are written on <body>, not <html> — --ec-rack-w is
+    // declared on body.eng-console (engineer-console.css:22), and a body's
+    // own declaration beats the value inherited from <html>, so the round-2
+    // <html> write left the plain grid's track at 360px (live check).
+    expect(document.body.style.getPropertyValue('--vip-rack-w')).toBe('560px');
     // The plain (non-.ws) grid reads --ec-rack-w — Wide Master must write
     // it too, or the rack stays put on that layout (live check).
-    expect(document.documentElement.style.getPropertyValue('--ec-rack-w')).toBe('560px');
+    expect(document.body.style.getPropertyValue('--ec-rack-w')).toBe('560px');
+    expect(document.documentElement.style.getPropertyValue('--ec-rack-w')).toBe('');
     expect(handle.getAttribute('aria-valuenow')).toBe('560');
     expect(document.body.classList.contains('vip-master-wide')).toBe(true);
     expect(localStorage.getItem('vip.output.wideMaster.v1')).toBe('1');
     expect(wideBtn.getAttribute('aria-pressed')).toBe('true');
     wideBtn.click();
-    expect(document.documentElement.style.getPropertyValue('--vip-rack-w')).toBe('400px'); // stored size restored
+    expect(document.body.style.getPropertyValue('--vip-rack-w')).toBe('');
+    expect(document.body.style.getPropertyValue('--ec-rack-w')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--vip-rack-w')).toBe('400px'); // stored size restored on <html>
     expect(document.documentElement.style.getPropertyValue('--ec-rack-w')).toBe('');
     expect(handle.getAttribute('aria-valuenow')).toBe('400');
     expect(document.body.classList.contains('vip-master-wide')).toBe(false);
     expect(localStorage.getItem('vip.output.wideMaster.v1')).toBe('0');
+  });
+
+  test('expected-peak readout shows the gain term with no peak, and the numeric value with a peak', () => {
+    const { app, controller } = buildPanel();
+    const readout = document.getElementById('vipOutPeakReadout');
+    expect(readout).not.toBeNull();
+    // No peak: #hPeak is '--' → the placeholder names the gain, so the
+    // readout visibly responds to gain changes (live check: it stayed
+    // '— dBFS' at +6 and +12 dB).
+    document.getElementById('hPeak').textContent = '--';
+    controller.updateOutPeakReadout();
+    expect(readout.textContent).toBe('Expected peak — dBFS · limiter -1.0 dBFS · gain +0.0 dB');
+    app._setSliderUi('outGain', 6);
+    controller.updateOutPeakReadout();
+    expect(readout.textContent).toBe('Expected peak — dBFS · limiter -1.0 dBFS · gain +6.0 dB');
+    // Mocked peak: numeric expected = peak + gain, flagged over the limiter.
+    // (The numeric live path needs real audio; the browser was told not to
+    // upload any, so this jsdom check is the verification for the math.)
+    document.getElementById('hPeak').textContent = '+2.0 dB';
+    controller.updateOutPeakReadout();
+    expect(readout.textContent).toBe('Expected peak 8.0 dBFS · limiter -1.0 dBFS — over limiter');
+    expect(readout.classList.contains('is-over')).toBe(true);
+    // Back under the limiter: no flag.
+    document.getElementById('hPeak').textContent = '-12.0 dB';
+    controller.updateOutPeakReadout();
+    expect(readout.textContent).toBe('Expected peak -6.0 dBFS · limiter -1.0 dBFS');
+    expect(readout.classList.contains('is-over')).toBe(false);
   });
 
   test('density toggle switches Comfortable/Compact and persists', () => {
@@ -491,9 +525,11 @@ describe('OutputMaster controller', () => {
     const readout = document.getElementById('vipOutPeakReadout');
     // Fresh load with no audio: #hPeak is "--", so no peak is known — the
     // readout must still render (live check: it was missing entirely).
+    // Round 3: the placeholder names the gain, so it visibly responds to
+    // gain changes (live check: it stayed '— dBFS' at +6 and +12 dB).
     document.getElementById('hPeak').textContent = '--';
     controller.updateOutPeakReadout();
-    expect(readout.textContent).toBe('Expected peak — dBFS · limiter -1.0 dBFS');
+    expect(readout.textContent).toBe('Expected peak — dBFS · limiter -1.0 dBFS · gain +0.0 dB');
     expect(readout.classList.contains('is-over')).toBe(false);
     // Once a peak exists it computes again, with the flag when over.
     controller.updateOutPeakReadout(-3);

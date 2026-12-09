@@ -155,7 +155,15 @@ export function initOutputMaster(app, opts = {}) {
     // "--"), and the old early return left the readout blank until audio
     // played (live check: "Expected peak" nowhere on the page).
     if (!Number.isFinite(peak) || !Number.isFinite(gain)) {
-      const text = `Expected peak — dBFS · limiter ${lim.toFixed(1)} dBFS`;
+      // No peak yet: there is no number to show, but the gain term is
+      // named so the readout visibly responds to gain changes instead of
+      // staying '— dBFS' at +6 and +12 dB (live check: the gain→peak link
+      // was invisible). The numeric expected value can only appear once a
+      // peak exists (audio playing).
+      const gainPart = Number.isFinite(gain)
+        ? ` · gain ${(gain >= 0 ? '+' : '') + gain.toFixed(1)} dB`
+        : '';
+      const text = `Expected peak — dBFS · limiter ${lim.toFixed(1)} dBFS${gainPart}`;
       if (text !== lastReadoutText) {
         lastReadoutText = text;
         readoutEl.textContent = text;
@@ -204,6 +212,18 @@ export function initOutputMaster(app, opts = {}) {
   // reads --ec-rack-w — writing only --vip-rack-w left the rack at 340px
   // on the plain grid (live check). The PanelResize width handles are
   // synced too, so "Resize rack width" stays truthful.
+  // The writes land on <body>, not <html>: --ec-rack-w is declared on
+  // body.eng-console (engineer-console.css:22), and a body's own
+  // declaration beats the value inherited from <html> — the round-2
+  // <html> write left the plain grid's track at 360px while the rack
+  // element went 560px and ran off-screen (live check). Inline style on
+  // <body> beats the stylesheet declaration on that same element. The
+  // live /app/ grid is the neural-console skin's (neural-console.css:233),
+  // whose rack track reads --vip-rack-w (no competing declaration, so
+  // <body> and <html> would both reach it) — but WorkspaceBlocks can also
+  // set inline column tracks with FIXED px stage/session widths, so see
+  // syncColumnTracks() for the other half of the off-screen fix: stored
+  // stage/session widths cap instead of fixing the track.
   function syncWidthHandles(value) {
     for (const h of doc.querySelectorAll('.vip-panel-resize-handle--width')) {
       h.setAttribute('aria-valuenow', String(value));
@@ -212,13 +232,19 @@ export function initOutputMaster(app, opts = {}) {
   }
   function applyWideMaster(on, { persist = true } = {}) {
     if (on) {
-      doc.documentElement.style.setProperty('--vip-rack-w', '560px');
-      doc.documentElement.style.setProperty('--ec-rack-w', '560px');
+      doc.body?.style.setProperty('--vip-rack-w', '560px');
+      doc.body?.style.setProperty('--ec-rack-w', '560px');
       syncWidthHandles(560);
       doc.body?.classList.add('vip-master-wide');
       wideBtn.setAttribute('aria-pressed', 'true');
       wideBtn.classList.add('is-active');
     } else {
+      // Relinquish the body-level override: PanelResize's <html>-level
+      // value (the stored rack width) shows through again. Also strip the
+      // stale <html> --ec-rack-w the pre-round-3 build wrote there.
+      doc.body?.style.removeProperty('--vip-rack-w');
+      doc.body?.style.removeProperty('--ec-rack-w');
+      doc.documentElement.style.removeProperty('--ec-rack-w');
       let restored = false;
       try {
         const saved = JSON.parse(safeGet(storage, 'vip-panel-sizes') || 'null');
@@ -232,7 +258,6 @@ export function initOutputMaster(app, opts = {}) {
         doc.documentElement.style.removeProperty('--vip-rack-w');
         syncWidthHandles(340); // PanelResize default rack width
       }
-      doc.documentElement.style.removeProperty('--ec-rack-w');
       doc.body?.classList.remove('vip-master-wide');
       wideBtn.setAttribute('aria-pressed', 'false');
       wideBtn.classList.remove('is-active');

@@ -345,6 +345,13 @@ describe('Output-panel Master pass (fix/output-master-panel)', () => {
     // when the plain grid was active — so Wide Master must write both.
     expect(code(outputMasterJs)).toMatch(/setProperty\('--vip-rack-w', '560px'\)/);
     expect(code(outputMasterJs)).toMatch(/setProperty\('--ec-rack-w', '560px'\)/);
+    // The writes land on <body>, not <html>: --ec-rack-w is declared on
+    // body.eng-console (engineer-console.css:22), and a body's own
+    // declaration beats the value inherited from <html> — the round-2
+    // <html> write left the plain grid's track at 360px while the rack
+    // element went 560px and ran off-screen (live check).
+    expect(code(outputMasterJs)).toMatch(/doc\.body\?\.style\.setProperty\('--vip-rack-w', '560px'\)/);
+    expect(code(outputMasterJs)).toMatch(/doc\.body\?\.style\.setProperty\('--ec-rack-w', '560px'\)/);
     expect(code(outputMasterJs)).toContain('vip-master-wide');
     expect(code(outputMasterJs)).toContain('vip.output.wideMaster.v1');
     // Wide Master also keeps the PanelResize width handles truthful.
@@ -353,6 +360,22 @@ describe('Output-panel Master pass (fix/output-master-panel)', () => {
     // at every width (the ≥1800px 2-column rack split breaks Master rows).
     expect(code(outputMasterCss)).toMatch(/#section-output #tab-out \{\s*display: flex;\s*flex-direction: column;/);
     expect(code(outputMasterCss)).not.toContain('body.vip-master-wide #section-output #tab-out');
+  });
+
+  test('neural-console rack track follows --vip-rack-w; stored column widths are capped (live check: Wide Master ran the rack off-screen)', () => {
+    // The live /app/ grid is the neural-console skin's (neural-console.css:233):
+    // its rack track was hardcoded minmax(280px, 340px) and read NO variable,
+    // so Wide Master and PanelResize could not move it at all when no inline
+    // tracks were set. And when WorkspaceBlocks HAD set inline tracks, the
+    // stage/session tracks were fixed px from stored widths — a wider rack
+    // made the grid overflow the viewport instead of the stage shrinking
+    // (rack left edge stuck at ~1560, running to ~2120 at 1920px).
+    expect(code(neuralConsoleCss)).toContain('var(--vip-rack-w, minmax(280px, 340px))');
+    // Stored stage/session widths cap instead of fixing the track, so the
+    // stage yields when the rack widens instead of pushing the grid past
+    // the viewport edge.
+    expect(code(workspaceBlocksJs)).toMatch(/minmax\(0, \$\{stageW\}px\)/);
+    expect(code(workspaceBlocksJs)).toMatch(/minmax\(\$\{session\.spec\.minW \|\| 240\}px, \$\{sessionW\}px\)/);
   });
 
   test('the live meter loop feeds the Master meter and the peak readout', () => {
@@ -397,7 +420,16 @@ describe('Output-panel Master pass (fix/output-master-panel)', () => {
     // 340px rack on a 1920px screen is still narrow), so the layout keys
     // off #tab-out itself via a container query.
     expect(code(outputMasterCss)).toContain('container-type: inline-size;');
-    expect(code(outputMasterCss)).toMatch(/@container \(max-width: 380px\) \{[\s\S]*?grid-template-areas:\s*"label label label label label num"[\s\S]*?"reset lock hint info \. \."/);
+    // Narrow rows are flex-wrap, NOT a 6-column grid: the old grid's four
+    // fixed 40px icon tracks inflated the row's min-content to ~292px,
+    // wider than the ~232px slider column at the default 340px rack — the
+    // row slid right under the 72px meter, and the meter's positioned bars
+    // painted over the track's right end and the value inputs (live check).
+    // Flex-wrap's min-content is ~72px (the number input), so the row
+    // always fits its column and the meter keeps its reserved grid column.
+    expect(code(outputMasterCss)).toMatch(/@container \(max-width: 380px\) \{[\s\S]*?display: flex;\s*flex-wrap: wrap;/);
+    expect(code(outputMasterCss)).toMatch(/@container \(max-width: 380px\) \{[\s\S]*?\.dsp-slider-track-wrap \{\s*flex: 1 1 100%;/);
+    expect(code(outputMasterCss)).not.toContain('"label label label label label num"');
   });
 
   test('gain-zone track rules beat the base fill rules (live check: no amber at +6 dB)', () => {
@@ -438,6 +470,10 @@ describe('Output-panel Master pass (fix/output-master-panel)', () => {
     // a placeholder with no peak, the computed value once one exists.
     expect(code(outputMasterJs)).toContain('Expected peak — dBFS');
     expect(code(outputMasterJs)).toMatch(/updateOutPeakReadout\(\);/);
+    // With no peak the placeholder must still name the gain, so the readout
+    // visibly responds to gain changes instead of staying '— dBFS' at +6
+    // and +12 dB (live check: the gain→peak link was invisible).
+    expect(code(outputMasterJs)).toContain('· gain');
   });
 
   test('Master layout reserves real space for the meter (live check: meter overlapped the track)', () => {

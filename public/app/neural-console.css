@@ -230,7 +230,13 @@ body.eng-console.neural-console .nc-col-label .micro {
 
 @media (min-width: 1280px) {
   body.eng-console.ws.neural-console .main-grid.ec-grid {
-    grid-template-columns: minmax(240px, 280px) minmax(0, 1fr) minmax(280px, 340px);
+    /* Rack track reads --vip-rack-w (written by PanelResize.js and by the
+       Output panel's Wide Master toggle): the old hardcoded
+       minmax(280px, 340px) read NO variable, so neither could move the
+       rack at all when WorkspaceBlocks had not set inline tracks — and
+       Wide Master only changed the "Resize rack width" readouts (live
+       check). The fallback keeps the default 280–340px rack. */
+    grid-template-columns: minmax(240px, 280px) minmax(0, 1fr) var(--vip-rack-w, minmax(280px, 340px));
     grid-template-rows: minmax(0, 1fr) auto;
     gap: 14px;
     padding: 12px;

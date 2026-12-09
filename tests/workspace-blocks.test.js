@@ -275,8 +275,12 @@ describe('WorkspaceBlocks behavior', () => {
     mount('engineer', ENGINEER_FIXTURE);
     drag(block('stage-column').querySelector('.vip-block-handle--width'), 0, 0, 200, 0);
     const grid = document.querySelector('main.main-grid.ec-grid');
+    // Round 3: the stored stage width CAPS the track (minmax(0, 620px))
+    // instead of fixing it (620px) — a fixed track let a wider rack push
+    // the grid past the viewport edge (live check: rack to ~2120 at 1920px).
+    // The stage still takes its stored width whenever it fits.
     expect(grid.style.gridTemplateColumns).toBe(
-      'minmax(240px, 280px) 620px var(--vip-rack-w, minmax(280px, 560px))',
+      'minmax(240px, 280px) minmax(0, 620px) var(--vip-rack-w, minmax(280px, 560px))',
     );
     document.body.classList.remove('neural-console');
   });

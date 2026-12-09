@@ -203,10 +203,16 @@ export function initWorkspaceBlocks(options = {}) {
       grid.style.removeProperty('grid-template-columns');
       return;
     }
-    const stageTrack = stageW == null ? 'minmax(0, 1fr)' : `${stageW}px`;
+    // Stored column widths CAP their tracks instead of fixing them: a fixed
+    // px stage track let a wider rack push the grid past the viewport edge
+    // instead of the stage shrinking (live check: Wide Master on, rack left
+    // edge stuck at ~1560, running to ~2120 at 1920px). minmax(0, w) still
+    // gives the stage its stored width whenever it fits, and yields when
+    // the rack (Wide Master, or a PanelResize drag) needs the room.
+    const stageTrack = stageW == null ? 'minmax(0, 1fr)' : `minmax(0, ${stageW}px)`;
     const sessionTrack = sessionW == null
       ? (neuralColumns() ? 'minmax(240px, 280px)' : 'clamp(380px, 24vw, 460px)')
-      : `${sessionW}px`;
+      : `minmax(${session.spec.minW || 240}px, ${sessionW}px)`;
     const rackTrack = neuralColumns()
       ? 'var(--vip-rack-w, minmax(280px, 560px))'
       : 'var(--vip-rack-w, clamp(300px, 19vw, 560px))';

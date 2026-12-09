@@ -29,6 +29,10 @@
   --vip-thumb-half: 14px;
   --vip-gap: 12px;
   --vip-master-meter-w: 72px;
+  /* The section is a flex item of the rack column: min-width:auto would
+     let its min-content force it wider than the rack track. 0 keeps it
+     inside the track; nothing inside needs more than the track width. */
+  min-width: 0;
 }
 
 /* Shared large-slider geometry hook (defined, NOT applied to other panels). */
@@ -71,6 +75,9 @@
      keys off the panel's own width. */
   container-type: inline-size;
 }
+/* Rows are flex items of #tab-out (flex column): min-width:auto would let
+   a row's min-content force it wider than its column. 0 lets it shrink. */
+#section-output #tab-out > .dsp-slider-row.vip-master-row { min-width: 0; }
 
 /* ── Master row: 2-line grid ──────────────────────────────────────────────
    Line 1: label | live value+unit | RT/Lock/Reset/info icons
@@ -599,17 +606,31 @@ body.vip-density-compact #section-output .vip-out-meter {
    The ≤1024px media block below keeps the same layout as a fallback for
    browsers without container queries. */
 @container (max-width: 380px) {
+  /* Narrow rows are flex-wrap, NOT a 6-column grid: the old grid's four
+     fixed 40px icon tracks inflated the row's min-content to ~292px,
+     wider than the ~232px slider column at the default 340px rack — the
+     row (a flex item of #tab-out, min-width:auto) slid right under the
+     72px meter, and the meter's positioned bars painted over the track's
+     right end and the value inputs (live check). Flex-wrap's min-content
+     is ~72px (the number input), so the row always fits its column and
+     the meter keeps its own reserved grid column. Icons stay 40px: four
+     of them + gaps = 184px, which fits even the narrowest rack. */
   #section-output .dsp-slider-row.vip-master-row,
   #section-output .dsp-slider-row.vip-master-row[data-master-id="outGain"] {
-    grid-template-columns: var(--vip-hit) var(--vip-hit) var(--vip-hit) var(--vip-hit) minmax(0, 1fr) minmax(72px, auto);
-    grid-template-areas:
-      "label label label label label num"
-      "track track track track track track"
-      "reset lock hint info . ."
-      "readout readout readout readout readout readout"
-      "hintpanel hintpanel hintpanel hintpanel hintpanel hintpanel"
-      "popover popover popover popover popover popover";
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
   }
+  #section-output .vip-master-row .sr-label { flex: 1 1 0; min-width: 0; order: 0; }
+  #section-output .vip-master-row .dsp-slider-num-wrap { flex: 0 0 auto; order: 1; }
+  #section-output .vip-master-row .dsp-slider-track-wrap { flex: 1 1 100%; order: 2; }
+  #section-output .vip-master-row .slider-reset-btn,
+  #section-output .vip-master-row .slider-lock-btn,
+  #section-output .vip-master-row .slider-hint-btn,
+  #section-output .vip-master-row .info-btn { flex: 0 0 auto; order: 3; }
+  #section-output .vip-master-row .vip-out-peak-readout { flex: 1 1 100%; order: 4; }
+  #section-output .vip-master-row .slider-hint { flex: 1 1 100%; order: 5; }
+  #section-output .vip-master-row .info-popover { flex: 1 1 100%; order: 6; }
 }
 
 /* ── Breakpoints (NOT scoped to .ws — the Engineer page only adds .ws on
@@ -624,18 +645,24 @@ body.vip-density-compact #section-output .vip-out-meter {
   #section-output {
     --vip-master-meter-w: 56px;
   }
-  /* Rack narrows: icons get their own row so the label keeps room. */
+  /* Rack narrows: same flex-wrap narrow layout as the @container block
+     above, as a fallback for browsers without container queries. */
   #section-output .dsp-slider-row.vip-master-row,
   #section-output .dsp-slider-row.vip-master-row[data-master-id="outGain"] {
-    grid-template-columns: var(--vip-hit) var(--vip-hit) var(--vip-hit) var(--vip-hit) minmax(0, 1fr) minmax(72px, auto);
-    grid-template-areas:
-      "label label label label label num"
-      "track track track track track track"
-      "reset lock hint info . ."
-      "readout readout readout readout readout readout"
-      "hintpanel hintpanel hintpanel hintpanel hintpanel hintpanel"
-      "popover popover popover popover popover popover";
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
   }
+  #section-output .vip-master-row .sr-label { flex: 1 1 0; min-width: 0; order: 0; }
+  #section-output .vip-master-row .dsp-slider-num-wrap { flex: 0 0 auto; order: 1; }
+  #section-output .vip-master-row .dsp-slider-track-wrap { flex: 1 1 100%; order: 2; }
+  #section-output .vip-master-row .slider-reset-btn,
+  #section-output .vip-master-row .slider-lock-btn,
+  #section-output .vip-master-row .slider-hint-btn,
+  #section-output .vip-master-row .info-btn { flex: 0 0 auto; order: 3; }
+  #section-output .vip-master-row .vip-out-peak-readout { flex: 1 1 100%; order: 4; }
+  #section-output .vip-master-row .slider-hint { flex: 1 1 100%; order: 5; }
+  #section-output .vip-master-row .info-popover { flex: 1 1 100%; order: 6; }
 }
 /* NOTE: the old ≥1800px non-Wide-Master icon-row block lived here. It is
    gone: #tab-out is single-column at every width now, and the narrow-row
