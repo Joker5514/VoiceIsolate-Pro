@@ -399,6 +399,24 @@ describe('Output-panel Master pass (fix/output-master-panel)', () => {
     expect(code(appJs)).toContain('_initOutputMaster()');
   });
 
+  test('Ctrl+Z works after a typed entry: document-level listener, Master-row exemption (live check #4)', () => {
+    // Enter commits a typed value and blurs the number field, so focus is
+    // on <body> when Ctrl+Z arrives — a section-scoped listener never
+    // fires then (live check #4: Ctrl+Z did nothing after typing +6).
+    expect(code(outputMasterJs)).toContain("doc.addEventListener('keydown'");
+    // The Master rows' own number inputs hold committed values, not free
+    // text — Ctrl+Z must reach panel undo from them.
+    expect(code(outputMasterJs)).toContain("closest('.vip-master-row')");
+    // True free-text fields still keep native undo.
+    expect(code(outputMasterJs)).toContain("tag === 'textarea'");
+  });
+
+  test('peak readout value+unit tokens never break across lines (live check #4)', () => {
+    expect(code(outputMasterJs)).toContain('vip-nobr');
+    expect(code(outputMasterCss)).toContain('.vip-nobr');
+    expect(code(outputMasterCss)).toMatch(/\.vip-out-peak-readout \.vip-nobr\s*\{\s*white-space:\s*nowrap/);
+  });
+
   test('Master config is passed only for the 4 Output sliders', () => {
     expect(code(appJs)).toMatch(/master: OUTPUT_MASTER_CONFIG\[s\.id\],/);
     expect(code(appJs)).toMatch(/const OUTPUT_MASTER_CONFIG = \{[\s\S]*?outGain: \{[\s\S]*?tickEvery: 6,[\s\S]*?dryWet: \{[\s\S]*?outWidth: \{[\s\S]*?detent: 100, detentZone: 3,/);
@@ -501,7 +519,10 @@ describe('Output-panel Master pass (fix/output-master-panel)', () => {
     // updateOutPeakReadout returned early when no peak was available, so
     // the readout stayed empty until audio played. It must always show:
     // a placeholder with no peak, the computed value once one exists.
-    expect(code(outputMasterJs)).toContain('Expected peak — dBFS');
+    // (Round 5: the placeholder's value+unit tokens are nobr spans, so
+    // the literal 'Expected peak — dBFS' is split in source — pin the
+    // dash+unit token instead.)
+    expect(code(outputMasterJs)).toContain("nobr('— dBFS')");
     expect(code(outputMasterJs)).toMatch(/updateOutPeakReadout\(\);/);
     // With no peak the placeholder must still name the gain, so the readout
     // visibly responds to gain changes instead of staying '— dBFS' at +6

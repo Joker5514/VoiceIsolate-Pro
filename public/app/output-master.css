@@ -449,6 +449,12 @@
   color: #ff6b6b;
   font-weight: 700;
 }
+/* Value+unit tokens never break across lines ("gain +12.0 / dB" wrapped
+   mid-token at Wide Master ON, live check #4). The readout may still wrap
+   at the "·" separators, so narrow racks stay intact. */
+#section-output .vip-out-peak-readout .vip-nobr {
+  white-space: nowrap;
+}
 
 /* ── Stereo output meter ─────────────────────────────────────────────────── */
 #section-output .vip-out-meter {

@@ -373,23 +373,58 @@ describe('OutputMaster controller', () => {
     expect(controller.undoDepth).toBe(20);
   });
 
-  test('Ctrl+Z / Ctrl+Shift+Z work from the section but never hijack text undo', () => {
+  test('Ctrl+Z / Ctrl+Shift+Z undo from the number field, the range, and after blur — but never hijack free-text undo', () => {
     const { app, controller, widgets, section } = buildPanel();
     widgets.outGain.range.value = '6';
     widgets.outGain.range.dispatchEvent(new Event('input', { bubbles: true }));
     expect(controller.undoDepth).toBe(1);
-    // Ctrl+Z on the number field must NOT trigger panel undo (native text undo).
+    // Live check #4: Ctrl+Z after a typed entry did nothing. The Master
+    // rows' own number inputs hold committed values (not free text), so
+    // Ctrl+Z on them performs panel undo.
     widgets.outGain.number.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
-    expect(controller.undoDepth).toBe(1);
-    expect(app.params.outGain).toBe(6);
-    // Ctrl+Z on the range (no native undo) performs panel undo.
-    widgets.outGain.range.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
     expect(app.params.outGain).toBe(0);
     expect(controller.undoDepth).toBe(0);
     expect(section).not.toBeNull();
-    // Ctrl+Shift+Z redoes.
+    // Ctrl+Shift+Z on the number field redoes.
+    widgets.outGain.number.dispatchEvent(new KeyboardEvent('keydown', { key: 'Z', ctrlKey: true, shiftKey: true, bubbles: true }));
+    expect(app.params.outGain).toBe(6);
+    expect(controller.undoDepth).toBe(1);
+    // Ctrl+Z on the range still performs panel undo.
+    widgets.outGain.range.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    expect(app.params.outGain).toBe(0);
+    // True free-text fields outside the panel keep native undo: Ctrl+Z
+    // must NOT touch the panel stack from them.
+    const ta = document.createElement('textarea');
+    document.body.appendChild(ta);
+    ta.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    expect(controller.undoDepth).toBe(0);
+    expect(app.params.outGain).toBe(0);
+    const search = document.createElement('input');
+    search.type = 'search';
+    document.body.appendChild(search);
+    search.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    expect(controller.undoDepth).toBe(0);
+    // Enter commits a typed value and blurs the field, so focus is on
+    // <body> when Ctrl+Z arrives (live check #4) — panel undo must still
+    // fire from there.
     widgets.outGain.range.dispatchEvent(new KeyboardEvent('keydown', { key: 'Z', ctrlKey: true, shiftKey: true, bubbles: true }));
     expect(app.params.outGain).toBe(6);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+    expect(app.params.outGain).toBe(0);
+    expect(controller.undoDepth).toBe(0);
+  });
+
+  test('peak readout never breaks a value+unit token across lines (live check #4)', () => {
+    const { widgets } = buildPanel();
+    document.getElementById('hPeak').textContent = '--'; // no audio: placeholder branch
+    widgets.outGain.range.value = '12';
+    widgets.outGain.range.dispatchEvent(new Event('input', { bubbles: true }));
+    const readout = document.getElementById('vipOutPeakReadout');
+    // textContent is unchanged — the tokens are spans, not different text.
+    expect(readout.textContent).toBe('Expected peak — dBFS · limiter -1.0 dBFS · gain +12.0 dB');
+    expect(readout.innerHTML).toContain('<span class="vip-nobr">+12.0 dB</span>');
+    expect(readout.innerHTML).toContain('<span class="vip-nobr">-1.0 dBFS</span>');
+    expect(readout.innerHTML).toContain('<span class="vip-nobr">— dBFS</span>');
   });
 
   test('A/B snapshots A, then B, and switches between them; double-click clears', () => {

@@ -140,7 +140,12 @@ export function initOutputMaster(app, opts = {}) {
   readoutEl.className = 'vip-out-peak-readout';
   readoutEl.id = 'vipOutPeakReadout';
   readoutEl.setAttribute('aria-live', 'polite');
-  let lastReadoutText = '';
+  let lastReadoutHtml = '';
+  // Value+unit tokens are wrapped so the readout never breaks mid-token
+  // ("gain +12.0 / dB" wrapped at Wide Master ON, live check #4). The
+  // readout may still wrap at the "·" separators, so narrow racks stay
+  // intact; textContent is unchanged, so existing assertions still hold.
+  const nobr = (s) => `<span class="vip-nobr">${s}</span>`;
   function updateOutPeakReadout(peakDb) {
     let peak = peakDb;
     if (!Number.isFinite(peak)) {
@@ -161,23 +166,23 @@ export function initOutputMaster(app, opts = {}) {
       // was invisible). The numeric expected value can only appear once a
       // peak exists (audio playing).
       const gainPart = Number.isFinite(gain)
-        ? ` · gain ${(gain >= 0 ? '+' : '') + gain.toFixed(1)} dB`
+        ? ` · gain ${nobr(`${(gain >= 0 ? '+' : '') + gain.toFixed(1)} dB`)}`
         : '';
-      const text = `Expected peak — dBFS · limiter ${lim.toFixed(1)} dBFS${gainPart}`;
-      if (text !== lastReadoutText) {
-        lastReadoutText = text;
-        readoutEl.textContent = text;
+      const html = `Expected peak ${nobr('— dBFS')} · limiter ${nobr(`${lim.toFixed(1)} dBFS`)}${gainPart}`;
+      if (html !== lastReadoutHtml) {
+        lastReadoutHtml = html;
+        readoutEl.innerHTML = html;
       }
       readoutEl.classList.remove('is-over');
       return;
     }
     const expected = peak + gain;
     const over = expected > lim;
-    const text = `Expected peak ${expected.toFixed(1)} dBFS · limiter ${lim.toFixed(1)} dBFS` +
+    const html = `Expected peak ${nobr(`${expected.toFixed(1)} dBFS`)} · limiter ${nobr(`${lim.toFixed(1)} dBFS`)}` +
       (over ? ' — over limiter' : '');
-    if (text !== lastReadoutText) {
-      lastReadoutText = text;
-      readoutEl.textContent = text;
+    if (html !== lastReadoutHtml) {
+      lastReadoutHtml = html;
+      readoutEl.innerHTML = html;
     }
     readoutEl.classList.toggle('is-over', over);
   }
@@ -334,18 +339,29 @@ export function initOutputMaster(app, opts = {}) {
   }
   undoBtn.addEventListener('click', undo);
   redoBtn.addEventListener('click', redo);
-  section.addEventListener('keydown', (ev) => {
+  // Ctrl+Z / Ctrl+Shift+Z undo/redo for the Output group. Document-level
+  // on purpose: Enter commits a typed value and blurs the number field
+  // (DspSlider onNumberKeydown), and clicks on the track decorations don't
+  // take focus, so by the time Ctrl+Z arrives focus is often on <body> —
+  // a section-scoped listener never fires then (live check #4: Ctrl+Z did
+  // nothing after a typed entry, while the Undo button worked). The guard
+  // below is what keeps this from hijacking native text undo elsewhere.
+  const onUndoKeydown = (ev) => {
     if (!(ev.ctrlKey || ev.metaKey) || ev.key.toLowerCase() !== 'z') return;
-    // Never hijack native text undo: skip text-like fields. Range sliders
-    // have no native undo, so Ctrl+Z works on them.
+    // Never hijack native text undo in true free-text fields. The Master
+    // rows' own number inputs hold committed numeric values (not free
+    // text), and the range sliders have no native undo — so Ctrl+Z works
+    // on both.
     const t = ev.target;
     const tag = t?.tagName?.toLowerCase?.();
     const type = (t?.type || '').toLowerCase();
     if (tag === 'textarea' || tag === 'select' || t?.isContentEditable) return;
-    if (tag === 'input' && ['number', 'text', 'search', 'tel', 'url', 'email', 'password'].includes(type)) return;
+    const inMasterRow = typeof t?.closest === 'function' && !!t.closest('.vip-master-row');
+    if (!inMasterRow && tag === 'input' && ['number', 'text', 'search', 'tel', 'url', 'email', 'password'].includes(type)) return;
     ev.preventDefault();
     if (ev.shiftKey) redo(); else undo();
-  });
+  };
+  doc.addEventListener('keydown', onUndoKeydown);
 
   // ── A/B snapshot ─────────────────────────────────────────────────────────
   const ab = { a: null, b: null, current: null };
@@ -424,6 +440,7 @@ export function initOutputMaster(app, opts = {}) {
     get redoDepth() { return redoStack.length; },
     get abState() { return { a: ab.a, b: ab.b, current: ab.current }; },
     dispose() {
+      doc.removeEventListener('keydown', onUndoKeydown);
       if (app) {
         if (app._updateOutPeakReadout === updateOutPeakReadout) delete app._updateOutPeakReadout;
         if (app._vipUpdateOutMeter === updateMeter) delete app._vipUpdateOutMeter;
