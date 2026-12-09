@@ -150,8 +150,19 @@ export function initOutputMaster(app, opts = {}) {
       peak = m ? Number(m[1]) : null;
     }
     const gain = getValue('outGain');
-    if (!Number.isFinite(peak) || !Number.isFinite(gain)) return;
     const lim = getLimThresh();
+    // ALWAYS render: with no audio loaded there is no peak yet (#hPeak is
+    // "--"), and the old early return left the readout blank until audio
+    // played (live check: "Expected peak" nowhere on the page).
+    if (!Number.isFinite(peak) || !Number.isFinite(gain)) {
+      const text = `Expected peak — dBFS · limiter ${lim.toFixed(1)} dBFS`;
+      if (text !== lastReadoutText) {
+        lastReadoutText = text;
+        readoutEl.textContent = text;
+      }
+      readoutEl.classList.remove('is-over');
+      return;
+    }
     const expected = peak + gain;
     const over = expected > lim;
     const text = `Expected peak ${expected.toFixed(1)} dBFS · limiter ${lim.toFixed(1)} dBFS` +
@@ -186,13 +197,24 @@ export function initOutputMaster(app, opts = {}) {
     'Simple view / Engineer view row density (Comfortable or Compact)');
 
   // ── Wide Master ──────────────────────────────────────────────────────────
-  // Rack width goes through the existing --vip-rack-w mechanism (the same
-  // custom property PanelResize.js writes), so the resize handles keep
-  // working; the .vip-master-wide class keeps #tab-out single-column at
-  // ≥1800px instead of the dual-column rack split.
+  // Rack width goes through the existing rack-width custom properties (the
+  // same mechanism PanelResize.js writes), so the resize handles keep
+  // working. TWO variables are written: the .ws workstation grid reads
+  // --vip-rack-w, but the plain 3-column grid (engineer-console.css:89)
+  // reads --ec-rack-w — writing only --vip-rack-w left the rack at 340px
+  // on the plain grid (live check). The PanelResize width handles are
+  // synced too, so "Resize rack width" stays truthful.
+  function syncWidthHandles(value) {
+    for (const h of doc.querySelectorAll('.vip-panel-resize-handle--width')) {
+      h.setAttribute('aria-valuenow', String(value));
+      h.setAttribute('aria-valuetext', `${value} pixels`);
+    }
+  }
   function applyWideMaster(on, { persist = true } = {}) {
     if (on) {
       doc.documentElement.style.setProperty('--vip-rack-w', '560px');
+      doc.documentElement.style.setProperty('--ec-rack-w', '560px');
+      syncWidthHandles(560);
       doc.body?.classList.add('vip-master-wide');
       wideBtn.setAttribute('aria-pressed', 'true');
       wideBtn.classList.add('is-active');
@@ -202,10 +224,15 @@ export function initOutputMaster(app, opts = {}) {
         const saved = JSON.parse(safeGet(storage, 'vip-panel-sizes') || 'null');
         if (saved && Number.isFinite(Number(saved.rackW))) {
           doc.documentElement.style.setProperty('--vip-rack-w', `${Number(saved.rackW)}px`);
+          syncWidthHandles(Number(saved.rackW));
           restored = true;
         }
       } catch { /* ignore corrupt saved sizes */ }
-      if (!restored) doc.documentElement.style.removeProperty('--vip-rack-w');
+      if (!restored) {
+        doc.documentElement.style.removeProperty('--vip-rack-w');
+        syncWidthHandles(340); // PanelResize default rack width
+      }
+      doc.documentElement.style.removeProperty('--ec-rack-w');
       doc.body?.classList.remove('vip-master-wide');
       wideBtn.setAttribute('aria-pressed', 'false');
       wideBtn.classList.remove('is-active');
@@ -344,6 +371,9 @@ export function initOutputMaster(app, opts = {}) {
   // ── Restore persisted state ──────────────────────────────────────────────
   if (safeGet(storage, LS_WIDE) === '1') applyWideMaster(true, { persist: false });
   if (safeGet(storage, LS_DENSITY) === 'compact') applyDensity(true, { persist: false });
+  // Render the expected-peak readout at once (placeholder with no audio),
+  // so it is never blank on a fresh load.
+  updateOutPeakReadout();
 
   // The app instance gets the readout updater so the live meter loop
   // (visuals-bootstrap.js) and the onChange path (app.js) can call it.

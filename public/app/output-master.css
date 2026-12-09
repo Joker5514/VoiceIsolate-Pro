@@ -46,6 +46,31 @@
   gap: 12px;
   align-items: stretch;
 }
+/* The 1fr slider column must shrink below its content min-width, or it
+   pushes the 72px meter out of the rack and clips it (live check: the R
+   bar was clipped at the rack's right edge, the meter overlapping the
+   Output Gain track's right end). */
+#section-output .vip-master-layout > * {
+  min-width: 0;
+}
+#section-output #tab-out > * {
+  min-width: 0;
+}
+
+/* ── #tab-out is single-column at EVERY width ─────────────────────────────
+   The base rule (engineer-console.css) makes .ec-col-rack .slider-panel a
+   2-column grid at ≥1800px. Master rows are full-width by design, so
+   #tab-out opts out of that split unconditionally — the old code only did
+   it while Wide Master was ON, leaving the default 1920px view broken
+   (Gain/Dry-Wet side-by-side sharing one track line, icons cut off).
+   Wide Master now controls rack WIDTH only, never the single-column-ness. */
+#section-output #tab-out {
+  display: flex;
+  flex-direction: column;
+  /* Container for the row-layout query below: the narrow/wide decision
+     keys off the panel's own width. */
+  container-type: inline-size;
+}
 
 /* ── Master row: 2-line grid ──────────────────────────────────────────────
    Line 1: label | live value+unit | RT/Lock/Reset/info icons
@@ -214,8 +239,14 @@
 }
 
 /* ── Output Gain zones: amber above 0 dB, red above +9 dB ─────────────────
-   data-gain-zone is set by DspSlider paint() from the registry value. */
-#section-output .vip-master-row[data-gain-zone="hot"] input[type="range"].dsp-slider::-webkit-slider-runnable-track {
+   data-gain-zone is set by DspSlider paint() from the registry value.
+   SPECIFICITY (live check: no amber at +6 dB): the old zone selectors were
+   (1,4,1) against the base fill rules at (1,5,1) — and (1,6,1) for
+   .realtime — so the amber/red gradients NEVER won in Chromium. The zone
+   selectors below mirror the base selectors plus the attribute, with an
+   explicit .realtime variant, and come after the base rules. */
+#section-output .dsp-slider-row.vip-master-row[data-gain-zone="hot"] .dsp-slider-track-wrap input[type="range"].dsp-slider::-webkit-slider-runnable-track,
+#section-output .dsp-slider-row.vip-master-row[data-gain-zone="hot"] .dsp-slider-track-wrap input[type="range"].dsp-slider.realtime::-webkit-slider-runnable-track {
   background: linear-gradient(
     to right,
     #b45309 0%,
@@ -226,7 +257,8 @@
   );
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65), 0 0 10px rgba(245, 158, 11, 0.25);
 }
-#section-output .vip-master-row[data-gain-zone="clip"] input[type="range"].dsp-slider::-webkit-slider-runnable-track {
+#section-output .dsp-slider-row.vip-master-row[data-gain-zone="clip"] .dsp-slider-track-wrap input[type="range"].dsp-slider::-webkit-slider-runnable-track,
+#section-output .dsp-slider-row.vip-master-row[data-gain-zone="clip"] .dsp-slider-track-wrap input[type="range"].dsp-slider.realtime::-webkit-slider-runnable-track {
   background: linear-gradient(
     to right,
     #991b1b 0%,
@@ -237,10 +269,12 @@
   );
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65), 0 0 10px rgba(239, 68, 68, 0.30);
 }
-#section-output .vip-master-row[data-gain-zone="hot"] input[type="range"].dsp-slider::-moz-range-progress {
+#section-output .dsp-slider-row.vip-master-row[data-gain-zone="hot"] .dsp-slider-track-wrap input[type="range"].dsp-slider::-moz-range-progress,
+#section-output .dsp-slider-row.vip-master-row[data-gain-zone="hot"] .dsp-slider-track-wrap input[type="range"].dsp-slider.realtime::-moz-range-progress {
   background: linear-gradient(to right, #b45309, #f59e0b);
 }
-#section-output .vip-master-row[data-gain-zone="clip"] input[type="range"].dsp-slider::-moz-range-progress {
+#section-output .dsp-slider-row.vip-master-row[data-gain-zone="clip"] .dsp-slider-track-wrap input[type="range"].dsp-slider::-moz-range-progress,
+#section-output .dsp-slider-row.vip-master-row[data-gain-zone="clip"] .dsp-slider-track-wrap input[type="range"].dsp-slider.realtime::-moz-range-progress {
   background: linear-gradient(to right, #991b1b, #ef4444);
 }
 
@@ -553,13 +587,28 @@ body.vip-density-compact #section-output .vip-out-meter {
   gap: 4px;
 }
 
-/* ── Wide Master at ≥1800px: single-column panel (no 2-col rack split) ────
-   The base rule (engineer-console.css) makes .ec-col-rack .slider-panel a
-   2-column grid at ≥1800px; Wide Master keeps #tab-out one column so the
-   Master rows span the full 560px rack. */
-@media (min-width: 1800px) {
-  body.vip-master-wide #section-output #tab-out {
-    grid-template-columns: minmax(0, 1fr);
+/* ── Narrow panel: icons get their own row so the label keeps room ────────
+   Keyed off #tab-out's own width (container query), NOT the viewport: the
+   row's first line needs 72px number + 4×40px icons + 5×8px gaps = 272px
+   before the label gets any room, and at the default 300–360px rack the
+   slider column is only ~232px — so the minmax(0,1fr) label collapsed to
+   zero and "Output Gain" vanished (live check). A viewport query cannot
+   see that: a 340px rack on a 1920px screen is still narrow. Threshold:
+   row content needs 272px + ~80px label = 352px, plus 20px row padding,
+   so the switch sits at 380px of panel width.
+   The ≤1024px media block below keeps the same layout as a fallback for
+   browsers without container queries. */
+@container (max-width: 380px) {
+  #section-output .dsp-slider-row.vip-master-row,
+  #section-output .dsp-slider-row.vip-master-row[data-master-id="outGain"] {
+    grid-template-columns: var(--vip-hit) var(--vip-hit) var(--vip-hit) var(--vip-hit) minmax(0, 1fr) minmax(72px, auto);
+    grid-template-areas:
+      "label label label label label num"
+      "track track track track track track"
+      "reset lock hint info . ."
+      "readout readout readout readout readout readout"
+      "hintpanel hintpanel hintpanel hintpanel hintpanel hintpanel"
+      "popover popover popover popover popover popover";
   }
 }
 
@@ -588,21 +637,9 @@ body.vip-density-compact #section-output .vip-out-meter {
       "popover popover popover popover popover popover";
   }
 }
-/* ≥1800px WITHOUT Wide Master: rows sit in the 2-col split (~270px each),
-   so they need the same icon-row layout as the ≤1024px rack. */
-@media (min-width: 1800px) {
-  body:not(.vip-master-wide) #section-output .dsp-slider-row.vip-master-row,
-  body:not(.vip-master-wide) #section-output .dsp-slider-row.vip-master-row[data-master-id="outGain"] {
-    grid-template-columns: var(--vip-hit) var(--vip-hit) var(--vip-hit) var(--vip-hit) minmax(0, 1fr) minmax(72px, auto);
-    grid-template-areas:
-      "label label label label label num"
-      "track track track track track track"
-      "reset lock hint info . ."
-      "readout readout readout readout readout readout"
-      "hintpanel hintpanel hintpanel hintpanel hintpanel hintpanel"
-      "popover popover popover popover popover popover";
-  }
-}
+/* NOTE: the old ≥1800px non-Wide-Master icon-row block lived here. It is
+   gone: #tab-out is single-column at every width now, and the narrow-row
+   layout is decided by the @container query above, not the viewport. */
 @media (max-width: 640px) {
   #section-output {
     --vip-thumb: 48px;

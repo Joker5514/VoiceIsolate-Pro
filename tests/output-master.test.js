@@ -86,6 +86,7 @@ function buildPanel() {
     '<div class="group-toolbar"><button type="button" class="btn btn-outline btn-reset-group">Reset group</button></div>' +
     '<p class="group-desc">Final mastering.</p>' +
     '<div id="tab-out" class="slider-panel"></div>' +
+    '<div class="vip-panel-resize-handle vip-panel-resize-handle--width" role="slider" aria-valuenow="340" aria-valuetext="340 pixels"></div>' +
     '</div></details>' +
     '<div id="hPeak">-12.0 dB</div>';
   localStorage.clear();
@@ -411,14 +412,21 @@ describe('OutputMaster controller', () => {
     const { app } = buildPanel();
     expect(app).not.toBeNull();
     const wideBtn = document.getElementById('vipWideMasterBtn');
+    const handle = document.querySelector('.vip-panel-resize-handle--width');
     localStorage.setItem('vip-panel-sizes', JSON.stringify({ rackW: 400 }));
     wideBtn.click();
     expect(document.documentElement.style.getPropertyValue('--vip-rack-w')).toBe('560px');
+    // The plain (non-.ws) grid reads --ec-rack-w — Wide Master must write
+    // it too, or the rack stays put on that layout (live check).
+    expect(document.documentElement.style.getPropertyValue('--ec-rack-w')).toBe('560px');
+    expect(handle.getAttribute('aria-valuenow')).toBe('560');
     expect(document.body.classList.contains('vip-master-wide')).toBe(true);
     expect(localStorage.getItem('vip.output.wideMaster.v1')).toBe('1');
     expect(wideBtn.getAttribute('aria-pressed')).toBe('true');
     wideBtn.click();
     expect(document.documentElement.style.getPropertyValue('--vip-rack-w')).toBe('400px'); // stored size restored
+    expect(document.documentElement.style.getPropertyValue('--ec-rack-w')).toBe('');
+    expect(handle.getAttribute('aria-valuenow')).toBe('400');
     expect(document.body.classList.contains('vip-master-wide')).toBe(false);
     expect(localStorage.getItem('vip.output.wideMaster.v1')).toBe('0');
   });
@@ -476,6 +484,21 @@ describe('OutputMaster controller', () => {
     controller.updateOutPeakReadout(-3);
     expect(readout.textContent).toMatch(/Expected peak 3\.0 dBFS · limiter -1\.0 dBFS — over limiter/);
     expect(readout.classList.contains('is-over')).toBe(true);
+  });
+
+  test('expected-peak readout shows a placeholder with no audio (never blank)', () => {
+    const { controller } = buildPanel();
+    const readout = document.getElementById('vipOutPeakReadout');
+    // Fresh load with no audio: #hPeak is "--", so no peak is known — the
+    // readout must still render (live check: it was missing entirely).
+    document.getElementById('hPeak').textContent = '--';
+    controller.updateOutPeakReadout();
+    expect(readout.textContent).toBe('Expected peak — dBFS · limiter -1.0 dBFS');
+    expect(readout.classList.contains('is-over')).toBe(false);
+    // Once a peak exists it computes again, with the flag when over.
+    controller.updateOutPeakReadout(-3);
+    expect(readout.textContent).toMatch(/Expected peak -3\.0 dBFS · limiter -1\.0 dBFS/);
+    expect(readout.classList.contains('is-over')).toBe(false);
   });
 
   test('dbToLevel uses the same -60..0 dBFS scale as the header VU', () => {

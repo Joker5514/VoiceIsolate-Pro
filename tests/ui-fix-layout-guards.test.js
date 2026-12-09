@@ -29,6 +29,7 @@ const overlayCss = read('public/app/processing-overlay.css');
 const presetCalibration = read('src/core/PresetCalibration.js');
 const outputMasterCss = read('public/app/output-master.css');
 const outputMasterJs = read('src/presentation/OutputMaster.js');
+const panelResizeJs = read('src/presentation/PanelResize.js');
 const dspSliderJs = read('src/presentation/DspSlider.js');
 const appJs = read('public/app/app.js');
 const visualsBootstrapJs = read('public/app/visuals-bootstrap.js');
@@ -302,13 +303,15 @@ describe('Output-panel Master pass (fix/output-master-panel)', () => {
     // The Engineer page only adds .ws on desktops (min-width 1024px), so a
     // .ws-scoped narrow rule never matches on a phone (PR #991 lesson).
     // Every max-width / min-width media block in the Master sheet must be
-    // .ws-free; the Wide Master gate uses body:not(.vip-master-wide).
+    // .ws-free; the narrow-row layout keys off the panel width (container
+    // query), not the viewport, so a 340px rack on a 1920px screen is
+    // still narrow.
     const bodies = [...code(outputMasterCss).matchAll(/@media \([^{]+\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]);
     expect(bodies.length).toBeGreaterThanOrEqual(4);
     for (const body of bodies) {
       expect(body).not.toMatch(/\.ws\b/);
     }
-    expect(code(outputMasterCss)).toContain('body:not(.vip-master-wide) #section-output');
+    expect(code(outputMasterCss)).toContain('@container (max-width: 380px)');
   });
 
   test('outGain default notch sits at the registry default 0 dB (not 6)', () => {
@@ -335,11 +338,21 @@ describe('Output-panel Master pass (fix/output-master-panel)', () => {
     expect(code(outputMasterCss)).toMatch(/body\.vip-density-compact #section-output \.dsp-slider-row\.vip-master-row \{\s*padding: 6px 10px;/);
   });
 
-  test('Wide Master widens the rack via --vip-rack-w and persists', () => {
+  test('Wide Master widens the rack via both rack variables and persists', () => {
+    // Two grids size the rack: the .ws grid reads --vip-rack-w, the plain
+    // grid (engineer-console.css:89) reads --ec-rack-w. The live check
+    // showed Wide Master writing only --vip-rack-w left the rack at 340px
+    // when the plain grid was active — so Wide Master must write both.
     expect(code(outputMasterJs)).toMatch(/setProperty\('--vip-rack-w', '560px'\)/);
+    expect(code(outputMasterJs)).toMatch(/setProperty\('--ec-rack-w', '560px'\)/);
     expect(code(outputMasterJs)).toContain('vip-master-wide');
     expect(code(outputMasterJs)).toContain('vip.output.wideMaster.v1');
-    expect(code(outputMasterCss)).toContain('body.vip-master-wide #section-output #tab-out');
+    // Wide Master also keeps the PanelResize width handles truthful.
+    expect(code(outputMasterJs)).toContain('vip-panel-resize-handle--width');
+    // Single-column is NOT gated on Wide Master: #tab-out is single-column
+    // at every width (the ≥1800px 2-column rack split breaks Master rows).
+    expect(code(outputMasterCss)).toMatch(/#section-output #tab-out \{\s*display: flex;\s*flex-direction: column;/);
+    expect(code(outputMasterCss)).not.toContain('body.vip-master-wide #section-output #tab-out');
   });
 
   test('the live meter loop feeds the Master meter and the peak readout', () => {
@@ -365,5 +378,72 @@ describe('Output-panel Master pass (fix/output-master-panel)', () => {
   test('Master config is passed only for the 4 Output sliders', () => {
     expect(code(appJs)).toMatch(/master: OUTPUT_MASTER_CONFIG\[s\.id\],/);
     expect(code(appJs)).toMatch(/const OUTPUT_MASTER_CONFIG = \{[\s\S]*?outGain: \{[\s\S]*?tickEvery: 6,[\s\S]*?dryWet: \{[\s\S]*?outWidth: \{[\s\S]*?detent: 100, detentZone: 3,/);
+  });
+
+  test('#tab-out is single-column at every width (live check: 2-col split at 1920px)', () => {
+    // engineer-console.css makes .ec-col-rack .slider-panel a 2-column grid
+    // at >=1800px. Master rows are full-width by design, so #tab-out must
+    // opt out of that split unconditionally — the old code only did it
+    // while Wide Master was ON, leaving the default view broken.
+    expect(code(outputMasterCss)).toMatch(/#section-output #tab-out \{\s*display: flex;\s*flex-direction: column;/);
+    expect(code(engineerCss)).toMatch(/@media \(min-width: 1800px\)[\s\S]*?\.ec-col-rack \.slider-panel \{\s*display: grid;\s*grid-template-columns: 1fr 1fr;/);
+  });
+
+  test('Master row layout follows the panel width, not the viewport (live check: label squeezed to zero)', () => {
+    // The row's first line needs 72px number + 4x40px icons + gaps = 272px
+    // before the label gets any room; at the default 340px rack the slider
+    // column is ~232px, so the minmax(0,1fr) label collapsed to zero and
+    // "Output Gain" vanished. A viewport media query cannot see that (a
+    // 340px rack on a 1920px screen is still narrow), so the layout keys
+    // off #tab-out itself via a container query.
+    expect(code(outputMasterCss)).toContain('container-type: inline-size;');
+    expect(code(outputMasterCss)).toMatch(/@container \(max-width: 380px\) \{[\s\S]*?grid-template-areas:\s*"label label label label label num"[\s\S]*?"reset lock hint info \. \."/);
+  });
+
+  test('gain-zone track rules beat the base fill rules (live check: no amber at +6 dB)', () => {
+    // paint() sets data-gain-zone on the row, but the old zone selectors
+    // were (1,4,1) against the base fill rules at (1,5,1) (and (1,6,1) for
+    // .realtime) — so the amber/red gradients never won in Chromium.
+    // The zone selectors must mirror the base selectors plus the attribute,
+    // with a .realtime variant, and come after the base rules.
+    const css = code(outputMasterCss);
+    const baseWebkit = '#section-output .dsp-slider-row.vip-master-row .dsp-slider-track-wrap input[type="range"].dsp-slider::-webkit-slider-runnable-track';
+    const zoneWebkit = '#section-output .dsp-slider-row.vip-master-row[data-gain-zone="hot"] .dsp-slider-track-wrap input[type="range"].dsp-slider::-webkit-slider-runnable-track';
+    expect(css).toContain(zoneWebkit);
+    expect(css).toContain(zoneWebkit.replace('.dsp-slider::-webkit', '.dsp-slider.realtime::-webkit'));
+    expect(css).toContain('#section-output .dsp-slider-row.vip-master-row[data-gain-zone="clip"] .dsp-slider-track-wrap input[type="range"].dsp-slider::-webkit-slider-runnable-track');
+    expect(css.indexOf(zoneWebkit)).toBeGreaterThan(css.indexOf(baseWebkit));
+    const zoneMoz = '#section-output .dsp-slider-row.vip-master-row[data-gain-zone="hot"] .dsp-slider-track-wrap input[type="range"].dsp-slider::-moz-range-progress';
+    expect(css).toContain(zoneMoz);
+  });
+
+  test('PanelResize never clobbers Wide Master (live check: rack reverted to 340px)', () => {
+    // PanelResize re-applies the stored rack width on init, on window
+    // resize, and on workstation-mode changes — any of those after the
+    // Wide Master click overwrote 560px with the stored 340px. Every
+    // re-apply path must leave --vip-rack-w alone while body.vip-master-wide
+    // is present.
+    const js = code(panelResizeJs);
+    expect(js).toContain("classList.contains('vip-master-wide')");
+    expect(js).toMatch(/const wideMasterOn = \(\) =>/);
+    // applyStored + onResize both skip the rack re-apply while wide…
+    expect(js.match(/!wideMasterOn\(\) && Number\.isFinite\(sizes\.rackW\)/g)).toHaveLength(2);
+    // …and clearApplied does not strip the variable while wide.
+    expect(js).toMatch(/if \(!wideMasterOn\(\)\) doc\.documentElement\.style\.removeProperty\(RACK_WIDTH_VAR\);/);
+  });
+
+  test('expected-peak readout renders a placeholder with no audio (live check: readout missing)', () => {
+    // updateOutPeakReadout returned early when no peak was available, so
+    // the readout stayed empty until audio played. It must always show:
+    // a placeholder with no peak, the computed value once one exists.
+    expect(code(outputMasterJs)).toContain('Expected peak — dBFS');
+    expect(code(outputMasterJs)).toMatch(/updateOutPeakReadout\(\);/);
+  });
+
+  test('Master layout reserves real space for the meter (live check: meter overlapped the track)', () => {
+    // The 1fr slider column must be allowed to shrink below its content
+    // min-width, or it pushes the 72px meter out of the rack and clips it.
+    expect(code(outputMasterCss)).toMatch(/#section-output \.vip-master-layout > \* \{\s*min-width: 0;/);
+    expect(code(outputMasterCss)).toMatch(/#section-output #tab-out > \* \{\s*min-width: 0;/);
   });
 });
