@@ -27,6 +27,13 @@ const neuralConsoleCss = read('public/app/neural-console.css');
 const debugCss = read('public/app/debug-menu.css');
 const overlayCss = read('public/app/processing-overlay.css');
 const presetCalibration = read('src/core/PresetCalibration.js');
+const outputMasterCss = read('public/app/output-master.css');
+const outputMasterJs = read('src/presentation/OutputMaster.js');
+const dspSliderJs = read('src/presentation/DspSlider.js');
+const appJs = read('public/app/app.js');
+const visualsBootstrapJs = read('public/app/visuals-bootstrap.js');
+const workspaceBlocksJs = read('src/presentation/WorkspaceBlocks.js');
+const sliderMapJs = read('public/app/slider-map.js');
 
 function duplicateIds(html) {
   const ids = [...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]);
@@ -258,5 +265,105 @@ describe('Engineer layout (fix 5 §6.2)', () => {
     expect(debugZ).toBeGreaterThan(overlayZ);
     expect(debugZ).toBe(100100);
     expect(overlayZ).toBe(99999);
+  });
+});
+
+describe('Output-panel Master pass (fix/output-master-panel)', () => {
+  test('output-master.css is linked in index.html after slider-theme.css', () => {
+    const themeAt = engineerHtml.indexOf('href="slider-theme.css"');
+    const masterAt = engineerHtml.indexOf('href="output-master.css"');
+    expect(themeAt).toBeGreaterThan(-1);
+    expect(masterAt).toBeGreaterThan(themeAt);
+  });
+
+  test('Master rows use a 2-line grid: label/value/icons, then full-width track', () => {
+    expect(code(outputMasterCss)).toMatch(
+      /#section-output \.dsp-slider-row\.vip-master-row \{[\s\S]*?grid-template-areas:\s*"label num reset lock hint info"\s*"track track track track track track"/,
+    );
+  });
+
+  test('Master geometry tokens live in one place: track 12px, thumb 28px, gap 12px', () => {
+    expect(code(outputMasterCss)).toMatch(/#section-output \{\s*--vip-slider-h: 12px;\s*--vip-thumb: 28px;/);
+    expect(code(outputMasterCss)).toContain('--vip-gap: 12px;');
+    // Shared hook is defined for the later rollout; it is not applied to
+    // any other panel by this pass.
+    expect(code(outputMasterCss)).toMatch(/\.vip-slider--lg \{\s*--vip-slider-h: 12px;\s*--vip-thumb: 28px;/);
+  });
+
+  test('rack max width is >= 560px in every place that sizes it', () => {
+    expect(code(engineerCss)).toContain('--ec-rack-w: minmax(300px, 560px);');
+    expect(code(engineerCss)).toContain('--ec-rack-w: minmax(420px, 560px);');
+    expect(code(engineerCss)).toContain('clamp(300px, 19vw, 560px)');
+    expect(code(workspaceBlocksJs)).toContain("var(--vip-rack-w, minmax(280px, 560px))");
+    expect(code(workspaceBlocksJs)).toContain('var(--vip-rack-w, clamp(300px, 19vw, 560px))');
+  });
+
+  test('no new narrow rule is scoped to .ws (dead code on phones)', () => {
+    // The Engineer page only adds .ws on desktops (min-width 1024px), so a
+    // .ws-scoped narrow rule never matches on a phone (PR #991 lesson).
+    // Every max-width / min-width media block in the Master sheet must be
+    // .ws-free; the Wide Master gate uses body:not(.vip-master-wide).
+    const bodies = [...code(outputMasterCss).matchAll(/@media \([^{]+\) \{([\s\S]*?)\n\}/g)].map((m) => m[1]);
+    expect(bodies.length).toBeGreaterThanOrEqual(4);
+    for (const body of bodies) {
+      expect(body).not.toMatch(/\.ws\b/);
+    }
+    expect(code(outputMasterCss)).toContain('body:not(.vip-master-wide) #section-output');
+  });
+
+  test('outGain default notch sits at the registry default 0 dB (not 6)', () => {
+    // The brief said "default 6" — wrong. The registry says 0.
+    expect(code(sliderMapJs)).toMatch(/id: 'outGain'[\s\S]*?default: 0,/);
+    expect(code(appJs)).toMatch(/outGain: \{[\s\S]*?defaultNotch: true,/);
+    expect(code(dspSliderJs)).toContain('vip-master-notch');
+    expect(code(appJs)).not.toMatch(/outGain: \{[\s\S]*?default: 6/);
+  });
+
+  test('dither is segmented buttons 0/1/2/3 (range stays in the DOM, hidden)', () => {
+    expect(code(appJs)).toMatch(/ditherAmt: \{[\s\S]*?segmented: \[0, 1, 2, 3\],/);
+    expect(code(dspSliderJs)).toContain('vip-master-seg-btn');
+    expect(code(dspSliderJs)).toMatch(/range\.hidden = true;/);
+    // The segmented group is a flex row of 44px buttons (not just any mention).
+    expect(code(outputMasterCss)).toMatch(/#section-output \.vip-master-seg \{\s*display: flex;/);
+  });
+
+  test('density toggle exists and persists in localStorage', () => {
+    expect(code(outputMasterJs)).toContain('vip.output.density.v1');
+    expect(code(outputMasterJs)).toContain('vip-density-compact');
+    expect(code(outputMasterJs)).toContain("Density: Comfortable");
+    // Compact actually tightens the Master rows (not just any mention).
+    expect(code(outputMasterCss)).toMatch(/body\.vip-density-compact #section-output \.dsp-slider-row\.vip-master-row \{\s*padding: 6px 10px;/);
+  });
+
+  test('Wide Master widens the rack via --vip-rack-w and persists', () => {
+    expect(code(outputMasterJs)).toMatch(/setProperty\('--vip-rack-w', '560px'\)/);
+    expect(code(outputMasterJs)).toContain('vip-master-wide');
+    expect(code(outputMasterJs)).toContain('vip.output.wideMaster.v1');
+    expect(code(outputMasterCss)).toContain('body.vip-master-wide #section-output #tab-out');
+  });
+
+  test('the live meter loop feeds the Master meter and the peak readout', () => {
+    expect(code(visualsBootstrapJs)).toContain('_vipUpdateOutMeter?.(peakDb)');
+    expect(code(visualsBootstrapJs)).toContain('_updateOutPeakReadout?.(peakDb)');
+    expect(code(outputMasterJs)).toContain('vipOutMeter');
+    // Both bars are driven by the single mono peak — the meter says so.
+    expect(code(outputMasterJs)).toMatch(/Both bars are driven by the same mono output peak/);
+    expect(code(outputMasterJs)).toContain('vipOutPeakReadout');
+    expect(code(outputMasterJs)).toContain('limThresh');
+  });
+
+  test('undo/redo + A/B are wired through the app hook (Output group only)', () => {
+    expect(code(outputMasterJs)).toContain('UNDO_LIMIT = 20');
+    expect(code(outputMasterJs)).toContain('recordChange');
+    expect(code(outputMasterJs)).toContain('toggleAB');
+    expect(code(appJs)).toContain('this._onOutputSliderChange?.(id, v,');
+    expect(code(appJs)).toContain('this._onOutputSliderChange?.(id, value,');
+    expect(code(appJs)).toContain('OUTPUT_MASTER_IDS.has(id)');
+    expect(code(appJs)).toContain('_initOutputMaster()');
+  });
+
+  test('Master config is passed only for the 4 Output sliders', () => {
+    expect(code(appJs)).toMatch(/master: OUTPUT_MASTER_CONFIG\[s\.id\],/);
+    expect(code(appJs)).toMatch(/const OUTPUT_MASTER_CONFIG = \{[\s\S]*?outGain: \{[\s\S]*?tickEvery: 6,[\s\S]*?dryWet: \{[\s\S]*?outWidth: \{[\s\S]*?detent: 100, detentZone: 3,/);
   });
 });

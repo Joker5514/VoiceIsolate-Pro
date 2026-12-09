@@ -208,8 +208,8 @@ export function initWorkspaceBlocks(options = {}) {
       ? (neuralColumns() ? 'minmax(240px, 280px)' : 'clamp(380px, 24vw, 460px)')
       : `${sessionW}px`;
     const rackTrack = neuralColumns()
-      ? 'var(--vip-rack-w, minmax(280px, 340px))'
-      : 'var(--vip-rack-w, clamp(300px, 19vw, 360px))';
+      ? 'var(--vip-rack-w, minmax(280px, 560px))'
+      : 'var(--vip-rack-w, clamp(300px, 19vw, 560px))';
     // Neural skin (engineer-console.js) pins inspector, stage, rack.
     const tracks = neuralColumns()
       ? [sessionTrack, stageTrack, rackTrack]

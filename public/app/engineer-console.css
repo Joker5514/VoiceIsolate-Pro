@@ -19,7 +19,7 @@ body.eng-console {
   --ec-muted: #8b95a8;
   --ec-radius: 12px;
   --ec-gap: 12px;
-  --ec-rack-w: minmax(300px, 360px);
+  --ec-rack-w: minmax(300px, 560px);
   --ec-session-w: minmax(260px, 300px);
   background: radial-gradient(1200px 600px at 50% -10%, rgba(217, 4, 41, 0.18), transparent 55%),
     radial-gradient(900px 500px at 90% 0%, rgba(255, 45, 85, 0.06), transparent 50%),
@@ -234,7 +234,7 @@ body.eng-console .ec-col-rack .vip-section-body {
 /* Ultrawide / expanded rack only */
 @media (min-width: 1800px) {
   body.eng-console {
-    --ec-rack-w: minmax(420px, 520px);
+    --ec-rack-w: minmax(420px, 560px);
   }
   body.eng-console .ec-col-rack .slider-panel {
     display: grid;
@@ -873,7 +873,7 @@ body.eng-console.ws .main-grid.ec-grid {
   /* Third track: the rack column. --vip-rack-w is set by PanelResize.js
      when the user drags a panel's right-edge handle (300-900px,
      viewport-clamped); unset, the default 300-360px column is unchanged. */
-  grid-template-columns: minmax(0, 1fr) clamp(380px, 24vw, 460px) var(--vip-rack-w, clamp(300px, 19vw, 360px));
+  grid-template-columns: minmax(0, 1fr) clamp(380px, 24vw, 460px) var(--vip-rack-w, clamp(300px, 19vw, 560px));
   grid-template-rows: minmax(0, 1fr);
   gap: 10px;
   align-items: stretch;
@@ -1331,7 +1331,7 @@ body.eng-console.ws .vip-panel-reset:hover {
 @media (min-width: 1280px) and (min-height: 560px) {
   body.eng-console.ws .main-grid.ec-grid {
     grid-template-columns:
-      var(--vip-rack-w, clamp(300px, 19vw, 360px))
+      var(--vip-rack-w, clamp(300px, 19vw, 560px))
       minmax(0, 1fr);
 
     grid-template-rows:

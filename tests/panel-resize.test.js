@@ -345,12 +345,12 @@ describe('engineer-console.css, parsed through the CSSOM', () => {
     globalThis.document.head.innerHTML = '';
   });
 
-  test('the workstation grid defaults the rack to clamp(300px, 19vw, 360px) behind --vip-rack-w', () => {
+  test('the workstation grid defaults the rack to clamp(300px, 19vw, 560px) behind --vip-rack-w', () => {
     const rule = findRule(sheet, 'body.eng-console.ws .main-grid.ec-grid');
     expect(rule).not.toBeNull();
     const value = rule.style.getPropertyValue('grid-template-columns');
     expect(value).toMatch(/--vip-rack-w/);
-    expect(value).toMatch(/clamp\(300px, 19vw, 360px\)/);
+    expect(value).toMatch(/clamp\(300px, 19vw, 560px\)/);
     expect(value).toMatch(/minmax\(0, 1fr\)/);
   });
 

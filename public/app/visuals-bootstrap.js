@@ -579,6 +579,15 @@
       if (meters.length >= 1) meters[0].style.setProperty('--vu-level', toLevel(rmsDb));
       if (meters.length >= 2) meters[1].style.setProperty('--vu-level', toLevel(peakDb));
     }
+
+    // Output-panel Master meter + expected-peak readout (fix/output-master-panel).
+    // Both L/R bars are driven by this same mono OUT peak — no per-channel
+    // peaks exist in this path, so the meter shows one peak twice and says
+    // so (see src/presentation/OutputMaster.js). Peak hold + clip LED live
+    // in the meter module; this just feeds peakDb, rAF-throttled by the same
+    // every-3rd-frame gate as the header meters above.
+    global._vipApp?._vipUpdateOutMeter?.(peakDb);
+    global._vipApp?._updateOutPeakReadout?.(peakDb);
   }
 
   /* ── Synthetic diarization for clusters tab ───────────────────────────── */

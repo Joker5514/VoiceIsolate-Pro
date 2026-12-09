@@ -276,7 +276,7 @@ describe('WorkspaceBlocks behavior', () => {
     drag(block('stage-column').querySelector('.vip-block-handle--width'), 0, 0, 200, 0);
     const grid = document.querySelector('main.main-grid.ec-grid');
     expect(grid.style.gridTemplateColumns).toBe(
-      'minmax(240px, 280px) 620px var(--vip-rack-w, minmax(280px, 340px))',
+      'minmax(240px, 280px) 620px var(--vip-rack-w, minmax(280px, 560px))',
     );
     document.body.classList.remove('neural-console');
   });

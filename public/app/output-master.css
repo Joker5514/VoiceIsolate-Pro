@@ -1,0 +1,637 @@
+/* ─────────────────────────────────────────────────────────────────────────────
+   VoiceIsolate-Pro — Output-panel "Master" UI pass (fix/output-master-panel)
+   ─────────────────────────────────────────────────────────────────────────────
+   Scope: #section-output ONLY (the 4 Output sliders: outGain, dryWet,
+   ditherAmt, outWidth) + the stereo output meter beside them. No other rack
+   panel is restyled by this file; the shared .vip-slider--lg geometry hook
+   is defined here for the later rollout and applied to nothing yet.
+
+   Geometry tokens (one place — requirement A):
+     --vip-slider-h : track height, 12px (≥12px)
+     --vip-thumb    : thumb diameter, 28px (≥28px; 48px on phones)
+     --vip-gap      : space between Master rows, 12px (≥12px)
+
+   Touch hit area: the range input itself is 44px tall (min-height 44px on
+   the track wrap). ::before cannot render on <input type=range> (replaced
+   element), so the 44px input box IS the hit area — see DspSlider.js.
+
+   Meter data honesty: the L/R bars are BOTH driven by the single mono OUT
+   peak that visuals-bootstrap.js _updateLufs computes from the one playback
+   analyser (peakDb). No per-channel L/R peaks exist anywhere in that path,
+   so this meter shows one peak twice and says so in its aria-label. It
+   does NOT fake stereo data.
+   ───────────────────────────────────────────────────────────────────────────── */
+
+/* ── Tokens ─────────────────────────────────────────────────────────────── */
+#section-output {
+  --vip-slider-h: 12px;
+  --vip-thumb: 28px;
+  --vip-thumb-half: 14px;
+  --vip-gap: 12px;
+  --vip-master-meter-w: 72px;
+}
+
+/* Shared large-slider geometry hook (defined, NOT applied to other panels). */
+.vip-slider--lg {
+  --vip-slider-h: 12px;
+  --vip-thumb: 28px;
+  --vip-thumb-half: 14px;
+  --vip-gap: 12px;
+}
+
+/* ── Master layout: sliders | meter ─────────────────────────────────────── */
+#section-output .vip-master-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--vip-master-meter-w);
+  gap: 12px;
+  align-items: stretch;
+}
+
+/* ── Master row: 2-line grid ──────────────────────────────────────────────
+   Line 1: label | live value+unit | RT/Lock/Reset/info icons
+   Line 2: full-width track (+ ticks / DRY-WET ends below it)
+   Then the hint panel and info popover rows (full width). */
+#section-output .dsp-slider-row.vip-master-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(72px, auto) var(--vip-hit) var(--vip-hit) var(--vip-hit) var(--vip-hit);
+  grid-template-areas:
+    "label num reset lock hint info"
+    "track track track track track track"
+    "hintpanel hintpanel hintpanel hintpanel hintpanel hintpanel"
+    "popover popover popover popover popover popover";
+  row-gap: 8px;
+  column-gap: 8px;
+  padding: 12px 10px;
+  margin-bottom: var(--vip-gap);
+  /* Master geometry rides the shared tokens so the base track/thumb rules
+     (which read --vip-track-h / --vip-thumb-size) render at Master size. */
+  --vip-track-h: var(--vip-slider-h);
+  --vip-track-h-hov: var(--vip-slider-h);
+  --vip-thumb-size: var(--vip-thumb);
+  --vip-thumb-size-hov: var(--vip-thumb);
+}
+/* Expected-peak readout lives on its own row, outGain only. */
+#section-output .dsp-slider-row.vip-master-row[data-master-id="outGain"] {
+  grid-template-areas:
+    "label num reset lock hint info"
+    "track track track track track track"
+    "readout readout readout readout readout readout"
+    "hintpanel hintpanel hintpanel hintpanel hintpanel hintpanel"
+    "popover popover popover popover popover popover";
+}
+#section-output .vip-master-row .sr-label { grid-area: label; font-size: 14px; font-weight: 600; color: var(--vip-text); }
+#section-output .vip-master-row .dsp-slider-track-wrap { grid-area: track; }
+#section-output .vip-master-row .dsp-slider-num-wrap { grid-area: num; }
+#section-output .vip-master-row .slider-reset-btn { grid-area: reset; }
+#section-output .vip-master-row .slider-lock-btn { grid-area: lock; }
+#section-output .vip-master-row .slider-hint-btn { grid-area: hint; grid-column: auto; justify-self: center; }
+#section-output .vip-master-row .info-btn { grid-area: info; grid-column: auto; justify-self: center; }
+#section-output .vip-master-row .slider-hint { grid-area: hintpanel; grid-column: auto; }
+#section-output .vip-master-row .info-popover { grid-area: popover; grid-column: auto; }
+
+/* ── Track + thumb (Master size, both engines) ─────────────────────────────
+   The input box is the 44px touch target; the visible 12px track is the
+   runnable-track (WebKit) / range-track+progress (Firefox). Specificity
+   (#section-output + row + wrap + input) beats every base rule that can
+   match this nested input, including mobile.css. */
+#section-output .dsp-slider-row.vip-master-row .dsp-slider-track-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-height: 44px;
+  padding: 0;
+  margin: 0;
+  position: relative;
+}
+#section-output .dsp-slider-row.vip-master-row .dsp-slider-track-wrap input[type="range"].dsp-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  outline: none;
+  cursor: grab;
+  touch-action: none;
+  position: relative;
+  z-index: 3;
+}
+#section-output .dsp-slider-row.vip-master-row .dsp-slider-track-wrap input[type="range"].dsp-slider::-webkit-slider-runnable-track {
+  height: var(--vip-slider-h);
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--vip-accent-dim) 0%,
+    var(--vip-accent) calc(var(--pct, 50%) - 4%),
+    var(--vip-accent-tip) var(--pct, 50%),
+    var(--vip-track-empty) calc(var(--pct, 50%) + 0.15%),
+    rgba(255, 255, 255, 0.045) 100%
+  );
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65), 0 0 10px rgba(255, 42, 61, 0.14);
+}
+#section-output .dsp-slider-row.vip-master-row .dsp-slider-track-wrap input[type="range"].dsp-slider.realtime::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    var(--vip-rt-dim) 0%,
+    var(--vip-rt) calc(var(--pct, 50%) - 4%),
+    var(--vip-rt-tip) var(--pct, 50%),
+    var(--vip-track-empty) calc(var(--pct, 50%) + 0.15%),
+    rgba(255, 255, 255, 0.045) 100%
+  );
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65), 0 0 10px rgba(0, 255, 231, 0.13);
+}
+#section-output .dsp-slider-row.vip-master-row .dsp-slider-track-wrap input[type="range"].dsp-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: var(--vip-thumb);
+  height: var(--vip-thumb);
+  margin-top: calc((var(--vip-thumb) / -2) + (var(--vip-slider-h) / 2));
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.88);
+  background: radial-gradient(
+    circle at 33% 26%,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(255, 255, 255, 0.68) 14%,
+    rgba(255, 165, 175, 0.85) 32%,
+    var(--vip-accent) 62%,
+    rgba(140, 0, 15, 0.92) 100%
+  );
+  cursor: grab;
+  box-shadow:
+    inset 0 -2px 4px rgba(0, 0, 0, 0.35),
+    0 2px 6px rgba(0, 0, 0, 0.70),
+    0 0 12px rgba(255, 42, 61, 0.40);
+}
+#section-output .dsp-slider-row.vip-master-row .dsp-slider-track-wrap input[type="range"].dsp-slider.realtime::-webkit-slider-thumb {
+  background: radial-gradient(
+    circle at 33% 26%,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(255, 255, 255, 0.68) 14%,
+    rgba(140, 255, 245, 0.85) 32%,
+    var(--vip-rt) 62%,
+    rgba(0, 120, 108, 0.92) 100%
+  );
+  box-shadow:
+    inset 0 -2px 4px rgba(0, 0, 0, 0.35),
+    0 2px 6px rgba(0, 0, 0, 0.70),
+    0 0 12px rgba(0, 255, 231, 0.38);
+}
+#section-output .dsp-slider-row.vip-master-row .dsp-slider-track-wrap input[type="range"].dsp-slider::-moz-range-track {
+  height: var(--vip-slider-h);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: none;
+}
+#section-output .dsp-slider-row.vip-master-row .dsp-slider-track-wrap input[type="range"].dsp-slider::-moz-range-progress {
+  height: var(--vip-slider-h);
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--vip-accent-dim), var(--vip-accent));
+}
+#section-output .dsp-slider-row.vip-master-row .dsp-slider-track-wrap input[type="range"].dsp-slider.realtime::-moz-range-progress {
+  background: linear-gradient(to right, var(--vip-rt-dim), var(--vip-rt));
+}
+#section-output .dsp-slider-row.vip-master-row .dsp-slider-track-wrap input[type="range"].dsp-slider::-moz-range-thumb {
+  width: var(--vip-thumb);
+  height: var(--vip-thumb);
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 255, 255, 0.88);
+  background: radial-gradient(
+    circle at 33% 26%,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(255, 255, 255, 0.68) 14%,
+    rgba(255, 165, 175, 0.85) 32%,
+    var(--vip-accent) 62%,
+    rgba(140, 0, 15, 0.92) 100%
+  );
+  cursor: grab;
+}
+/* Visible keyboard focus on the track. */
+#section-output .dsp-slider-row.vip-master-row input[type="range"].dsp-slider:focus-visible {
+  outline: 2px solid var(--vip-rt);
+  outline-offset: 2px;
+}
+
+/* ── Output Gain zones: amber above 0 dB, red above +9 dB ─────────────────
+   data-gain-zone is set by DspSlider paint() from the registry value. */
+#section-output .vip-master-row[data-gain-zone="hot"] input[type="range"].dsp-slider::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    #b45309 0%,
+    #f59e0b calc(var(--pct, 50%) - 4%),
+    #fbbf24 var(--pct, 50%),
+    var(--vip-track-empty) calc(var(--pct, 50%) + 0.15%),
+    rgba(255, 255, 255, 0.045) 100%
+  );
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65), 0 0 10px rgba(245, 158, 11, 0.25);
+}
+#section-output .vip-master-row[data-gain-zone="clip"] input[type="range"].dsp-slider::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    #991b1b 0%,
+    #ef4444 calc(var(--pct, 50%) - 4%),
+    #f87171 var(--pct, 50%),
+    var(--vip-track-empty) calc(var(--pct, 50%) + 0.15%),
+    rgba(255, 255, 255, 0.045) 100%
+  );
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.65), 0 0 10px rgba(239, 68, 68, 0.30);
+}
+#section-output .vip-master-row[data-gain-zone="hot"] input[type="range"].dsp-slider::-moz-range-progress {
+  background: linear-gradient(to right, #b45309, #f59e0b);
+}
+#section-output .vip-master-row[data-gain-zone="clip"] input[type="range"].dsp-slider::-moz-range-progress {
+  background: linear-gradient(to right, #991b1b, #ef4444);
+}
+
+/* Locked Master rows: dim the track + number (icon + aria-disabled already
+   come from DspSlider). */
+#section-output .vip-master-row[data-locked="true"] .dsp-slider-track-wrap,
+#section-output .vip-master-row[data-locked="true"] .dsp-slider-num-wrap {
+  opacity: 0.45;
+}
+#section-output .vip-master-row[data-locked="true"] input[type="range"].dsp-slider {
+  cursor: not-allowed;
+}
+
+/* ── Number input: ≥72px, monospace, unit suffix beside it ─────────────── */
+#section-output .vip-master-row .dsp-slider-num-wrap {
+  min-width: 72px;
+}
+#section-output .vip-master-row input.dsp-slider-number {
+  width: 72px;
+  min-width: 72px;
+  max-width: none;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.8rem;
+}
+
+/* ── Master ticks (outGain, every 6 dB) + default notch + DRY/WET ends ────
+   The old per-step tick strip (slider-ticks.js ::after) is hidden on Master
+   rows — the 6 dB ticks replace it. Tick positions use the thumb-travel
+   inset (half a thumb each side) so 0%/100% land on the thumb's end stops. */
+#section-output .vip-master-row .slider-tick-wrapper::after {
+  display: none;
+}
+#section-output .vip-master-ticks {
+  position: relative;
+  height: 18px;
+  margin: 2px var(--vip-thumb-half) 0;
+  pointer-events: none;
+}
+#section-output .vip-master-tick {
+  position: absolute;
+  top: 0;
+  width: 2px;
+  height: 6px;
+  margin-left: -1px;
+  background: rgba(255, 255, 255, 0.35);
+  border-radius: 1px;
+}
+#section-output .vip-master-tick.is-major {
+  height: 9px;
+  background: rgba(255, 255, 255, 0.75);
+}
+#section-output .vip-master-tick-label {
+  position: absolute;
+  top: 9px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 10px;
+  line-height: 1;
+  color: var(--vip-text-dim);
+  white-space: nowrap;
+}
+#section-output .vip-master-notch {
+  position: absolute;
+  top: 22px;
+  left: calc(var(--vip-thumb-half) + var(--notch-pct, 0.667) * (100% - 2 * var(--vip-thumb-half)));
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  transform: translateY(-50%) rotate(45deg);
+  background: var(--vip-accent);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  pointer-events: none;
+}
+#section-output .vip-master-ends {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 var(--vip-thumb-half);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--vip-text-dim);
+  pointer-events: none;
+}
+
+/* ── Floating value tooltip while dragging ──────────────────────────────── */
+#section-output .vip-master-tip {
+  position: absolute;
+  top: -4px;
+  left: calc(var(--vip-thumb-half) + var(--tip-pct, 0.5) * (100% - 2 * var(--vip-thumb-half)));
+  transform: translate(-50%, -100%);
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #1a1a28;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  z-index: 20;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+}
+#section-output .vip-master-tip.is-visible {
+  opacity: 1;
+}
+
+/* ── Dither segmented buttons (0/1/2/3) ────────────────────────────────────
+   The range stays in the DOM (hidden) so ids/aria/setValue/presets keep
+   working; only the presentation swaps to buttons. */
+#section-output .vip-master-row--segmented .dsp-slider-track-wrap {
+  min-height: 44px;
+}
+#section-output .vip-master-row--segmented .slider-tick-wrapper {
+  display: none;
+}
+#section-output .vip-master-seg {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+}
+#section-output .vip-master-seg-btn {
+  flex: 1;
+  min-height: 44px;
+  padding: 6px 4px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--vip-text-dim);
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+#section-output .vip-master-seg-btn:hover {
+  color: var(--vip-text);
+  border-color: rgba(255, 255, 255, 0.30);
+  background: rgba(255, 255, 255, 0.06);
+}
+#section-output .vip-master-seg-btn.is-active {
+  color: #fff;
+  border-color: var(--vip-accent);
+  background: rgba(255, 42, 61, 0.22);
+  box-shadow: 0 0 12px rgba(255, 42, 61, 0.25);
+}
+#section-output .vip-master-seg-btn:focus-visible {
+  outline: 2px solid var(--vip-rt);
+  outline-offset: 2px;
+}
+#section-output .vip-master-seg-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* ── Expected-peak readout (outGain row) ─────────────────────────────────── */
+#section-output .vip-out-peak-readout {
+  grid-area: readout;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  color: var(--vip-text-dim);
+  padding-top: 2px;
+}
+#section-output .vip-out-peak-readout.is-over {
+  color: #ff6b6b;
+  font-weight: 700;
+}
+
+/* ── Stereo output meter ─────────────────────────────────────────────────── */
+#section-output .vip-out-meter {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 200px;
+  padding: 8px 6px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+}
+#section-output .vip-out-meter-head {
+  display: flex;
+  justify-content: space-around;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--vip-text-dim);
+}
+#section-output .vip-out-meter-bars {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr 14px;
+  gap: 5px;
+  position: relative;
+  min-height: 120px;
+}
+#section-output .vip-out-meter-bar {
+  position: relative;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 3px;
+  overflow: hidden;
+}
+#section-output .vip-out-meter-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 100%;
+  transform: scaleY(0);
+  transform-origin: bottom;
+  background: linear-gradient(to top, #22c55e 0%, #eab308 70%, #ef4444 92%);
+}
+#section-output .vip-out-meter-hold {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  bottom: 0;
+  background: #fff;
+  box-shadow: 0 0 4px rgba(255, 255, 255, 0.8);
+}
+#section-output .vip-out-meter-scale {
+  position: relative;
+}
+#section-output .vip-out-meter-scale span {
+  position: absolute;
+  right: 0;
+  transform: translateY(50%);
+  font-size: 8px;
+  line-height: 1;
+  color: var(--vip-text-dim);
+  white-space: nowrap;
+}
+#section-output .vip-out-meter-clip {
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--vip-text-dim);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  padding: 2px 0;
+}
+#section-output .vip-out-meter-clip.is-clipping {
+  color: #fff;
+  background: #ef4444;
+  border-color: #ef4444;
+  animation: vip-clip-blink 0.5s steps(2, start) infinite;
+}
+@keyframes vip-clip-blink {
+  50% { opacity: 0.35; }
+}
+#section-output .vip-out-meter-db {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 10px;
+  text-align: center;
+  color: var(--vip-text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ── Master toolbar buttons ─────────────────────────────────────────────── */
+#section-output .group-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+#section-output .vip-master-tool-btn {
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--vip-text-dim);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+#section-output .vip-master-tool-btn:hover {
+  color: var(--vip-text);
+  border-color: rgba(255, 255, 255, 0.30);
+  background: rgba(255, 255, 255, 0.06);
+}
+#section-output .vip-master-tool-btn.is-active {
+  color: #fff;
+  border-color: var(--vip-accent);
+  background: rgba(255, 42, 61, 0.16);
+}
+#section-output .vip-master-tool-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+#section-output .vip-master-tool-btn:focus-visible {
+  outline: 2px solid var(--vip-rt);
+  outline-offset: 2px;
+}
+
+/* ── Density: Compact (body.vip-density-compact, persisted) ─────────────── */
+body.vip-density-compact #section-output .dsp-slider-row.vip-master-row {
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  row-gap: 4px;
+}
+body.vip-density-compact #section-output .vip-master-layout {
+  gap: 8px;
+}
+body.vip-density-compact #section-output .vip-out-meter {
+  padding: 6px 4px;
+  gap: 4px;
+}
+
+/* ── Wide Master at ≥1800px: single-column panel (no 2-col rack split) ────
+   The base rule (engineer-console.css) makes .ec-col-rack .slider-panel a
+   2-column grid at ≥1800px; Wide Master keeps #tab-out one column so the
+   Master rows span the full 560px rack. */
+@media (min-width: 1800px) {
+  body.vip-master-wide #section-output #tab-out {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── Breakpoints (NOT scoped to .ws — the Engineer page only adds .ws on
+   desktops ≥1024px, so a .ws-scoped narrow rule would be dead code on
+   phones; see PR #991) ─────────────────────────────────────────────────── */
+@media (max-width: 1400px) {
+  #section-output {
+    --vip-master-meter-w: 64px;
+  }
+}
+@media (max-width: 1024px) {
+  #section-output {
+    --vip-master-meter-w: 56px;
+  }
+  /* Rack narrows: icons get their own row so the label keeps room. */
+  #section-output .dsp-slider-row.vip-master-row,
+  #section-output .dsp-slider-row.vip-master-row[data-master-id="outGain"] {
+    grid-template-columns: var(--vip-hit) var(--vip-hit) var(--vip-hit) var(--vip-hit) minmax(0, 1fr) minmax(72px, auto);
+    grid-template-areas:
+      "label label label label label num"
+      "track track track track track track"
+      "reset lock hint info . ."
+      "readout readout readout readout readout readout"
+      "hintpanel hintpanel hintpanel hintpanel hintpanel hintpanel"
+      "popover popover popover popover popover popover";
+  }
+}
+/* ≥1800px WITHOUT Wide Master: rows sit in the 2-col split (~270px each),
+   so they need the same icon-row layout as the ≤1024px rack. */
+@media (min-width: 1800px) {
+  body:not(.vip-master-wide) #section-output .dsp-slider-row.vip-master-row,
+  body:not(.vip-master-wide) #section-output .dsp-slider-row.vip-master-row[data-master-id="outGain"] {
+    grid-template-columns: var(--vip-hit) var(--vip-hit) var(--vip-hit) var(--vip-hit) minmax(0, 1fr) minmax(72px, auto);
+    grid-template-areas:
+      "label label label label label num"
+      "track track track track track track"
+      "reset lock hint info . ."
+      "readout readout readout readout readout readout"
+      "hintpanel hintpanel hintpanel hintpanel hintpanel hintpanel"
+      "popover popover popover popover popover popover";
+  }
+}
+@media (max-width: 640px) {
+  #section-output {
+    --vip-thumb: 48px;
+    --vip-thumb-half: 24px;
+    --vip-master-meter-w: 48px;
+  }
+  /* Mobile: Output panel takes the full rack width. */
+  #section-output {
+    width: 100%;
+  }
+  #section-output .vip-master-layout {
+    gap: 8px;
+  }
+  #section-output .vip-master-tip {
+    font-size: 13px;
+  }
+}
+
+/* ── Reduced motion ─────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  #section-output .vip-master-row,
+  #section-output .vip-master-row *,
+  #section-output .vip-out-meter,
+  #section-output .vip-out-meter *,
+  #section-output .vip-master-tool-btn {
+    transition: none !important;
+    animation: none !important;
+  }
+  #section-output .vip-out-meter-clip.is-clipping {
+    animation: none;
+  }
+}
