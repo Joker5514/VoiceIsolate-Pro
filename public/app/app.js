@@ -76,6 +76,7 @@ import {
   buildAriaValueText,
   normalizeSliderValue,
 } from '/src/presentation/DspSlider.js';
+import { initOutputMaster } from '/src/presentation/OutputMaster.js';
 import { decodeBlobToAudioBuffer } from '/src/pipeline/media-decode.js';
 import { preflightIngestion, assertDecodedIngestionBudget } from '/src/pipeline/IngestionPreflight.js';
 import { formatIngestionPlan, resolveIngestionPlan } from '/src/core/IngestionBudget.js';
@@ -599,6 +600,29 @@ function _formatSliderUnit(unit) {
 /** Live-Mix bridge sliders — canonical list in ParameterSchema / EngineerModeBridge. */
 const BRIDGE_RT_SLIDER_IDS = new Set(LIVE_MIX_PARAM_IDS);
 
+// ── Output-panel Master variant (fix/output-master-panel) ────────────────────
+// Per-slider Master config passed to createDspSliderRow (see DspSlider.js).
+// Registry values are NOT changed here: defaults/min/max/step come from
+// SLIDER_REGISTRY. outGain's registry default is 0 dB (NOT 6 — the brief's
+// "default 6" was wrong); the default notch sits at that registry default.
+const OUTPUT_MASTER_CONFIG = {
+  outGain: {
+    tickEvery: 6, tickLabels: [-24, 0, 12], boldTicks: [0], defaultNotch: true,
+    fineStep: 0.1,
+    gainZones: [{ above: 0, zone: 'hot' }, { above: 9, zone: 'clip' }],
+  },
+  dryWet: {
+    endLabels: ['DRY', 'WET'], snapPoints: [0, 50, 100], snapZone: 3, fineStep: 0.1,
+  },
+  ditherAmt: {
+    segmented: [0, 1, 2, 3],
+    segmentedLabels: ['Off', 'TPDF', 'Error feedback', 'Strong error feedback'],
+    fineStep: 1,
+  },
+  outWidth: { detent: 100, detentZone: 3, fineStep: 0.1 },
+};
+const OUTPUT_MASTER_IDS = new Set(Object.keys(OUTPUT_MASTER_CONFIG));
+
 /** Calibrated render contract — min/max/step/default from SLIDER_REGISTRY. */
 const RENDER_SLIDERS = SLIDER_REGISTRY.map((s) => ({
   id: s.id,
@@ -1108,6 +1132,7 @@ class VoiceIsolatePro {
     try {
       // Yielded on mobile so 50+ slider rows do not freeze WebView before first paint.
       await this._renderSliders();
+      this._initOutputMaster();
       this.bindEvents();
       this._initCollapsibleSections();
       fixUploadTouchTargets();
@@ -2018,6 +2043,19 @@ class VoiceIsolatePro {
     this._bindHintDismiss();
   }
 
+  /** Output-panel Master chrome (meter, toolbar, undo/redo, A/B). */
+  _initOutputMaster() {
+    try {
+      this._outputMaster = initOutputMaster(this);
+      if (this._outputMaster) {
+        this._onOutputSliderChange = (id, v, meta) => this._outputMaster?.recordChange(id, v, meta);
+      }
+    } catch (err) {
+      structuredLog('warn', '[VIP] Output Master init failed (panel unchanged)', { err: err?.message });
+      this._outputMaster = null;
+    }
+  }
+
   _appendSliderRow(s, container) {
       if (!container || container.querySelector(`[data-slider-id="${s.id}"]`)) return;
       const rawInitVal = (window.VIP_PARAMS && window.VIP_PARAMS[s.id] !== undefined)
@@ -2050,6 +2088,8 @@ class VoiceIsolatePro {
         },
         value: initVal,
         groupLabel,
+        // Master variant for the 4 Output sliders only (undefined elsewhere).
+        master: OUTPUT_MASTER_CONFIG[s.id],
         isLocked: () => this._isSliderLocked(s.id),
         onToggleLock: (id) => this.toggleSliderLock(id),
         onReset: (id) => {
@@ -2060,6 +2100,11 @@ class VoiceIsolatePro {
           this._userTouchedSliders.delete(id);
           this._applyControlFilters?.();
         },
+        // Output-panel Master: close a pointer-drag gesture with a single
+        // undo entry (live check #5: a 0 → +7 drag recorded one entry per
+        // input event, so one Ctrl+Z only stepped 7 → 6). endDrag no-ops
+        // for non-Output ids and for clicks without a move.
+        onDragEnd: (id, from, to) => this._outputMaster?.endDrag?.(id, from, to),
         onChange: (id, v, meta = {}) => {
           if (this._isSliderLocked(id) && !this._programmaticSliderUpdate) return;
           if (!this._programmaticSliderUpdate && meta.source !== 'programmatic') {
@@ -2108,6 +2153,16 @@ class VoiceIsolatePro {
           if (meta.source !== 'programmatic') {
             const q = (this.dom?.sliderSearch?.value || '').trim();
             if (q !== '' || (this._sliderFilterMode || 'all') !== 'all') this._applyControlFilters?.();
+          }
+          // Output-panel Master: record the change for undo/redo + A/B, and
+          // refresh the expected-peak readout when gain or limiter moves.
+          // meta.dragging marks mid-drag commits so the recorder holds the
+          // gesture as one pending entry instead of one per input event.
+          if (OUTPUT_MASTER_IDS.has(id)) {
+            this._onOutputSliderChange?.(id, v, { source: meta.source, programmatic: meta.source === 'programmatic', dragging: !!meta.dragging });
+          }
+          if ((id === 'outGain' || id === 'limThresh') && typeof this._updateOutPeakReadout === 'function') {
+            this._updateOutPeakReadout();
           }
         },
       });
@@ -3546,6 +3601,20 @@ class VoiceIsolatePro {
     this.onSlider(id, value);
     this._applySliderToWorklet(id, value);
     if (notify && el) el.dispatchEvent(new Event('change', { bubbles: true }));
+    // Output-panel Master: keep the undo/redo last-value map in sync for
+    // programmatic applies (presets, A/B, undo/redo) without pushing entries.
+    if (OUTPUT_MASTER_IDS.has(id)) {
+      this._onOutputSliderChange?.(id, value, { source: 'programmatic', programmatic: true });
+    }
+    // Output-panel Master: the expected-peak readout reads the live gain,
+    // so programmatic applies (Reset, presets, undo/redo, A/B) must
+    // refresh it too — the widget's onChange (which refreshes the
+    // readout) only fires for user gestures; setValue({ silent: true })
+    // above skips it (live check: Reset from +12 to 0 left the readout
+    // saying "gain +12.0 dB" until reload).
+    if ((id === 'outGain' || id === 'limThresh') && typeof this._updateOutPeakReadout === 'function') {
+      this._updateOutPeakReadout();
+    }
     return true;
   }
 

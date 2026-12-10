@@ -191,9 +191,18 @@ export function initPanelResize(options = {}) {
     if (persistSize) persist();
   }
 
+  /**
+   * Wide Master (OutputMaster.js) owns --vip-rack-w while body carries
+   * .vip-master-wide. Every re-apply path below must leave the variable
+   * alone in that state, or a resize / mode change after the Wide Master
+   * click silently reverts the rack to the stored width (live check:
+   * Wide Master ON, rack back at 340px).
+   */
+  const wideMasterOn = () => doc.body?.classList.contains('vip-master-wide') ?? false;
+
   function applyStored() {
     if (!active) return;
-    if (Number.isFinite(sizes.rackW)) applyRackWidth(sizes.rackW, { persistSize: false });
+    if (!wideMasterOn() && Number.isFinite(sizes.rackW)) applyRackWidth(sizes.rackW, { persistSize: false });
     for (const section of sections) {
       const stored = sizes.heights[section.id];
       if (Number.isFinite(stored)) applyPanelHeight(section, stored, { persistSize: false });
@@ -205,7 +214,8 @@ export function initPanelResize(options = {}) {
       section.style.removeProperty(HEIGHT_VAR);
       delete section.dataset.vipSized;
     }
-    doc.documentElement.style.removeProperty(RACK_WIDTH_VAR);
+    // Wide Master owns the rack width while it is on — do not strip it.
+    if (!wideMasterOn()) doc.documentElement.style.removeProperty(RACK_WIDTH_VAR);
   }
 
   function resetAll() {
@@ -337,7 +347,7 @@ export function initPanelResize(options = {}) {
     resizeRaf = schedule(() => {
       resizeRaf = 0;
       if (!active) return;
-      if (Number.isFinite(sizes.rackW)) applyRackWidth(sizes.rackW, { persistSize: false });
+      if (!wideMasterOn() && Number.isFinite(sizes.rackW)) applyRackWidth(sizes.rackW, { persistSize: false });
       for (const section of sections) {
         const stored = sizes.heights[section.id];
         if (Number.isFinite(stored)) applyPanelHeight(section, stored, { persistSize: false });

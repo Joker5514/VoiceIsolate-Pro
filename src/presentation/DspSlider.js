@@ -176,9 +176,17 @@ export const SLIDER_SEARCH_ALIASES = Object.freeze({
  * @param {number} [options.value]
  * @param {boolean} [options.locked]
  * @param {() => boolean} [options.isLocked]
- * @param {(id: string, value: number, meta: { source: string }) => void} options.onChange
+ * @param {(id: string, value: number, meta: { source: string, dragging?: boolean }) => void} options.onChange
  * @param {(id: string) => void} [options.onToggleLock]
  * @param {(id: string) => void} [options.onReset]
+ * @param {(id: string, from: number, to: number) => void} [options.onDragEnd]
+ *   Called when a pointer-drag gesture on the range ends (pointerup /
+ *   pointercancel / lostpointercapture), with the pre-drag value — so one
+ *   drag records one undo entry instead of one per input event.
+ * @param {object} [options.master] Master variant (Output panel only):
+ *   tickEvery/tickLabels/boldTicks/defaultNotch, snapPoints/snapZone,
+ *   detent/detentZone, segmented/segmentedLabels, endLabels, fineStep,
+ *   gainZones. Absent for every other row.
  * @param {Document} [options.document]
  * @param {string} [options.groupLabel] parent group for filter announcements
  * @returns {{ row: HTMLElement, range: HTMLInputElement, number: HTMLInputElement, setValue: Function, setLocked: Function, dispose: Function }}
@@ -203,16 +211,46 @@ export function createDspSliderRow(options) {
     ? options.isLocked
     : () => !!options.locked;
 
+  // ── Master variant (Output panel only) ───────────────────────────────────
+  // Opt-in via options.master. Everything else (lock/reset/RT/onChange) is
+  // untouched; non-Master rows never see these code paths.
+  // master: {
+  //   tickEvery, tickLabels, boldTicks, defaultNotch,   // outGain ticks
+  //   snapPoints, snapZone, detent, detentZone,         // snap-assist
+  //   segmented, segmentedLabels,                       // dither buttons
+  //   endLabels,                                        // dryWet DRY/WET
+  //   fineStep,                                         // wheel Shift step
+  //   gainZones,                                        // outGain amber/red
+  // }
+  // Declared up here (before the DOM building below) because the
+  // decorations block and paint() both reference them.
+  const master = options.master || null;
+  const masterDisposers = [];
+  let segGroup = null;
+  let segButtons = [];
+  let valueTip = null;
+
   let value = normalizeSliderValue(
     options.value != null ? options.value : def,
     { min, max, step, default: def },
     def,
   );
 
+  // Pre-drag value, remembered at pointerdown so one drag records one undo
+  // entry (live check #5: a 0 → +7 drag pushed one entry per input event,
+  // so one Ctrl+Z only stepped 7 → 6). Null outside a pointer drag; while
+  // set, range commits carry meta.dragging so the recorder can hold the
+  // gesture as a single pending entry until onDragEnd closes it.
+  let dragStartValue = null;
+
   const row = doc.createElement('div');
   row.className = 'sr-row slider-row dsp-slider-row';
   row.dataset.sliderId = id;
   row.dataset.locked = 'false';
+  if (master) {
+    row.classList.add('vip-master-row');
+    row.dataset.masterId = id;
+  }
   if (options.groupLabel) row.dataset.groupLabel = options.groupLabel;
   if (spec.group) row.dataset.group = spec.group;
 
@@ -255,6 +293,92 @@ export function createDspSliderRow(options) {
   range.style.setProperty('--pct', `${pct.toFixed(1)}%`);
 
   trackWrap.appendChild(range);
+
+  // ── Master decorations (ticks, end labels, tooltip, segmented) ─────────
+  if (master) {
+    // Major tick marks at master.tickEvery (e.g. every 6 dB) + labels.
+    if (Number.isFinite(master.tickEvery) && master.tickEvery > 0) {
+      const ticksEl = doc.createElement('div');
+      ticksEl.className = 'vip-master-ticks';
+      ticksEl.setAttribute('aria-hidden', 'true');
+      const span = max - min;
+      const decimals = Math.max(0, (String(master.tickEvery).split('.')[1] || '').length);
+      for (let tv = min; tv <= max + 1e-9; tv += master.tickEvery) {
+        const rounded = Number(tv.toFixed(decimals));
+        if (rounded < min - 1e-9 || rounded > max + 1e-9) continue;
+        const tick = doc.createElement('span');
+        tick.className = 'vip-master-tick';
+        tick.style.left = `${(((rounded - min) / span) * 100).toFixed(2)}%`;
+        if (Array.isArray(master.boldTicks) && master.boldTicks.includes(rounded)) {
+          tick.classList.add('is-major');
+        }
+        if (Array.isArray(master.tickLabels) && master.tickLabels.includes(rounded)) {
+          const lab = doc.createElement('span');
+          lab.className = 'vip-master-tick-label';
+          lab.textContent = rounded > 0 ? `+${rounded}` : String(rounded);
+          tick.appendChild(lab);
+        }
+        ticksEl.appendChild(tick);
+      }
+      // Default notch: a distinct marker at the registry default, placed
+      // on the track itself (child of the wrap, centered on the 12px track).
+      // Positioned by --notch-pct (0..1); CSS maps it onto thumb travel.
+      if (master.defaultNotch && Number.isFinite(def)) {
+        const notch = doc.createElement('span');
+        notch.className = 'vip-master-notch';
+        notch.setAttribute('aria-hidden', 'true');
+        notch.style.setProperty('--notch-pct', (((def - min) / span) || 0).toFixed(3));
+        notch.title = `Default ${def}${unit}`;
+        trackWrap.appendChild(notch);
+      }
+      trackWrap.appendChild(ticksEl);
+    }
+    // End labels (e.g. DRY / WET).
+    if (Array.isArray(master.endLabels) && master.endLabels.length === 2) {
+      const ends = doc.createElement('div');
+      ends.className = 'vip-master-ends';
+      ends.setAttribute('aria-hidden', 'true');
+      const left = doc.createElement('span');
+      left.textContent = master.endLabels[0];
+      const right = doc.createElement('span');
+      right.textContent = master.endLabels[1];
+      ends.appendChild(left);
+      ends.appendChild(right);
+      trackWrap.appendChild(ends);
+    }
+    // Floating value tooltip while dragging.
+    valueTip = doc.createElement('div');
+    valueTip.className = 'vip-master-tip';
+    valueTip.setAttribute('aria-hidden', 'true');
+    trackWrap.appendChild(valueTip);
+    // Segmented buttons replace the slider (Dither: discrete 0/1/2/3).
+    // The range stays in the DOM (hidden) so the row contract — ids, aria,
+    // setValue, presets — is unchanged; only the presentation swaps.
+    if (Array.isArray(master.segmented) && master.segmented.length > 0) {
+      range.hidden = true;
+      range.setAttribute('aria-hidden', 'true');
+      range.tabIndex = -1;
+      row.classList.add('vip-master-row--segmented');
+      segGroup = doc.createElement('div');
+      segGroup.className = 'vip-master-seg';
+      segGroup.setAttribute('role', 'radiogroup');
+      segGroup.setAttribute('aria-label', `${label} mode`);
+      master.segmented.forEach((n, i) => {
+        const b = doc.createElement('button');
+        b.type = 'button';
+        b.className = 'vip-master-seg-btn';
+        b.setAttribute('role', 'radio');
+        b.dataset.segValue = String(n);
+        b.textContent = String(n);
+        const modeName = Array.isArray(master.segmentedLabels) ? master.segmentedLabels[i] : '';
+        b.title = modeName ? `${label} ${n} — ${modeName}` : `${label} ${n}`;
+        b.setAttribute('aria-label', modeName ? `${label} ${n}, ${modeName}` : `${label} ${n}`);
+        segGroup.appendChild(b);
+        segButtons.push(b);
+      });
+      trackWrap.appendChild(segGroup);
+    }
+  }
 
   const numWrap = doc.createElement('div');
   numWrap.className = 'dsp-slider-num-wrap';
@@ -319,23 +443,64 @@ export function createDspSliderRow(options) {
     if (announce) {
       range.setAttribute('aria-valuetext', `${buildAriaValueText(label, v, unit)}. ${shown}`);
     }
+    // Master decorations follow the value.
+    if (master) {
+      if (Array.isArray(master.gainZones)) {
+        let zone = '';
+        for (const z of master.gainZones) {
+          if (Number.isFinite(z.above) && v > z.above) zone = z.zone || '';
+        }
+        row.dataset.gainZone = zone;
+      }
+      if (segButtons.length) {
+        for (const b of segButtons) {
+          const on = Number(b.dataset.segValue) === v;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-checked', String(on));
+          b.tabIndex = on ? 0 : -1;
+        }
+      }
+      if (valueTip && valueTip.classList.contains('is-visible')) {
+        const tipStep = Number.isFinite(master.fineStep) && master.fineStep > 0 ? master.fineStep : step;
+        // Unitless 0..1 fraction; CSS maps it onto thumb travel
+        // (half-thumb inset each side) via --tip-pct.
+        valueTip.style.setProperty('--tip-pct', (max > min ? (v - min) / (max - min) : 0).toFixed(3));
+        valueTip.textContent = formatSliderDisplay(v, { step: tipStep, unit });
+      }
+    }
     const hint = row.querySelector('.slider-hint');
     if (hint) updateHintPanelValue(hint, { min, max, value: v, unit });
   }
 
-  function commit(raw, source) {
+  function commit(raw, source, opts = {}) {
     if (isLockedFn()) {
       paint(value);
       return false;
     }
-    const next = normalizeSliderValue(raw, { min, max, step, default: def }, def);
+    const snapStep = Number.isFinite(opts.snapStep) && opts.snapStep > 0 ? opts.snapStep : step;
+    let next = normalizeSliderValue(raw, { min, max, step: snapStep, default: def }, def);
+    // Master snap-assist, applied after the step snap: a center detent
+    // (outWidth 100 ±3) or snap points (dryWet 0/50/100).
+    if (master) {
+      if (Number.isFinite(master.detent) && Number.isFinite(master.detentZone)) {
+        if (Math.abs(next - master.detent) <= master.detentZone) next = master.detent;
+      }
+      if (Array.isArray(master.snapPoints) && Number.isFinite(master.snapZone)) {
+        for (const sp of master.snapPoints) {
+          if (Math.abs(next - sp) <= master.snapZone) { next = sp; break; }
+        }
+      }
+    }
     if (next === value && source !== 'reset') {
       paint(next);
       return false;
     }
     paint(next);
     if (typeof options.onChange === 'function') {
-      options.onChange(id, next, { source });
+      // Mid-drag range commits are marked so the undo recorder can hold
+      // the gesture as one pending entry; every other source records
+      // exactly one entry per commit (typed, wheel, keyboard, reset).
+      options.onChange(id, next, { source, dragging: dragStartValue !== null && source === 'range' });
     }
     return true;
   }
@@ -357,6 +522,11 @@ export function createDspSliderRow(options) {
     number.readOnly = on;
     range.setAttribute('aria-disabled', on ? 'true' : 'false');
     number.setAttribute('aria-disabled', on ? 'true' : 'false');
+    // Master segmented buttons lock with the row (visual + aria).
+    for (const b of segButtons) {
+      b.disabled = on;
+      b.setAttribute('aria-disabled', String(on));
+    }
     if (on) {
       range.setAttribute('aria-readonly', 'true');
       number.setAttribute('aria-readonly', 'true');
@@ -373,10 +543,28 @@ export function createDspSliderRow(options) {
       ev.stopPropagation();
       return;
     }
+    // Master: explicit pointer capture so a drag never drops off-track.
+    if (master && typeof range.setPointerCapture === 'function') {
+      try { range.setPointerCapture(ev.pointerId); } catch { /* synthetic pointer */ }
+    }
+    // Remember the pre-drag value for the single undo entry the gesture
+    // will record at pointerup. A second pointerdown while one drag is
+    // already open (multi-touch) must not overwrite it.
+    if (dragStartValue === null) dragStartValue = value;
     doc.body?.classList.add('is-slider-dragging');
   };
   const onPointerUp = () => {
     doc.body?.classList.remove('is-slider-dragging');
+    // Close the pointer-drag gesture: one undo entry for the whole drag.
+    // A click without a move has from === to and records nothing; the
+    // recorder (options.onDragEnd) no-ops on that. Runs on pointerup,
+    // pointercancel and lostpointercapture — the second of pointerup +
+    // lostpointercapture is a no-op because dragStartValue is already null.
+    if (dragStartValue !== null) {
+      const from = dragStartValue;
+      dragStartValue = null;
+      if (typeof options.onDragEnd === 'function') options.onDragEnd(id, from, value);
+    }
   };
   const onRangeInput = () => commit(range.value, 'range');
   const onRangeKeydown = (ev) => {
@@ -433,6 +621,92 @@ export function createDspSliderRow(options) {
   resetBtn.addEventListener('click', onReset);
   lockBtn.addEventListener('click', onLock);
 
+  // ── Master interaction: wheel, tooltip, label reset, segmented ─────────
+  if (master) {
+    // Wheel steers a FOCUSED slider only — never hijack page scroll.
+    // ±1 step; Shift = fine (master.fineStep); Alt/Ctrl/Meta = coarse (×10).
+    const onRangeWheel = (ev) => {
+      if (doc.activeElement !== range) return;
+      if (isLockedFn()) {
+        ev.preventDefault();
+        return;
+      }
+      ev.preventDefault();
+      const dir = ev.deltaY < 0 ? 1 : -1;
+      let stepSize = step;
+      let snapStep = step;
+      if (ev.shiftKey && Number.isFinite(master.fineStep) && master.fineStep > 0) {
+        stepSize = master.fineStep;
+        snapStep = master.fineStep;
+      } else if (ev.altKey || ev.ctrlKey || ev.metaKey) {
+        stepSize = step * 10;
+        snapStep = step;
+      }
+      commit(value + dir * stepSize, 'wheel', { snapStep });
+    };
+    range.addEventListener('wheel', onRangeWheel, { passive: false });
+    masterDisposers.push(() => range.removeEventListener('wheel', onRangeWheel));
+
+    // Floating value tooltip while dragging.
+    const showTip = () => {
+      if (!valueTip || isLockedFn()) return;
+      valueTip.classList.add('is-visible');
+      paint(value);
+    };
+    const hideTip = () => {
+      if (!valueTip) return;
+      valueTip.classList.remove('is-visible');
+    };
+    range.addEventListener('pointerdown', showTip);
+    range.addEventListener('pointerup', hideTip);
+    range.addEventListener('pointercancel', hideTip);
+    range.addEventListener('blur', hideTip);
+    masterDisposers.push(() => {
+      range.removeEventListener('pointerdown', showTip);
+      range.removeEventListener('pointerup', hideTip);
+      range.removeEventListener('pointercancel', hideTip);
+      range.removeEventListener('blur', hideTip);
+    });
+
+    // Double-click the label resets to default (thumb already does).
+    const onLabelDblclick = (ev) => {
+      ev.preventDefault();
+      if (!isLockedFn()) commit(def, 'reset');
+    };
+    labelEl.addEventListener('dblclick', onLabelDblclick);
+    masterDisposers.push(() => labelEl.removeEventListener('dblclick', onLabelDblclick));
+
+    // Segmented group: click + arrow-key radio behaviour (delegated).
+    if (segGroup) {
+      const onSegClick = (ev) => {
+        const btn = ev.target?.closest?.('.vip-master-seg-btn');
+        if (!btn || isLockedFn()) return;
+        commit(Number(btn.dataset.segValue), 'segmented');
+      };
+      const onSegKeydown = (ev) => {
+        const btn = ev.target?.closest?.('.vip-master-seg-btn');
+        if (!btn) return;
+        const idx = segButtons.indexOf(btn);
+        if (idx < 0) return;
+        let next = -1;
+        if (ev.key === 'ArrowRight' || ev.key === 'ArrowDown') next = Math.min(segButtons.length - 1, idx + 1);
+        else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowUp') next = Math.max(0, idx - 1);
+        else if (ev.key === 'Home') next = 0;
+        else if (ev.key === 'End') next = segButtons.length - 1;
+        else return;
+        ev.preventDefault();
+        segButtons[next].focus();
+        if (!isLockedFn()) commit(Number(segButtons[next].dataset.segValue), 'segmented');
+      };
+      segGroup.addEventListener('click', onSegClick);
+      segGroup.addEventListener('keydown', onSegKeydown);
+      masterDisposers.push(() => {
+        segGroup.removeEventListener('click', onSegClick);
+        segGroup.removeEventListener('keydown', onSegKeydown);
+      });
+    }
+  }
+
   // Double-click range → default (common DAW pattern)
   range.addEventListener('dblclick', (ev) => {
     ev.preventDefault();
@@ -477,6 +751,10 @@ export function createDspSliderRow(options) {
       number.removeEventListener('blur', onNumberChange);
       resetBtn.removeEventListener('click', onReset);
       lockBtn.removeEventListener('click', onLock);
+      for (const fn of masterDisposers) {
+        try { fn(); } catch { /* already detached */ }
+      }
+      masterDisposers.length = 0;
       doc.body?.classList.remove('is-slider-dragging');
     },
   };
