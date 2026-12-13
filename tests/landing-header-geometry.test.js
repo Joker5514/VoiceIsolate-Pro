@@ -32,6 +32,7 @@ describe('landing header geometry', () => {
   let chrome;
   let origin;
   let send;
+  const pageExceptions = [];
 
   beforeAll(async () => {
     server = http.createServer((req, res) => {
@@ -90,6 +91,7 @@ describe('landing header geometry', () => {
     const pending = new Map();
     ws.addEventListener('message', (ev) => {
       const msg = JSON.parse(ev.data);
+      if (msg.method === 'Runtime.exceptionThrown') pageExceptions.push(msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
       if (msg.id && pending.has(msg.id)) {
         const { resolve, reject } = pending.get(msg.id);
         pending.delete(msg.id);
@@ -106,12 +108,7 @@ describe('landing header geometry', () => {
         ws.send(JSON.stringify(payload));
       });
     };
-    const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
-    const attached = await send('Target.attachToTarget', { targetId, flatten: true });
-    send.sessionId = attached.sessionId;
     send.ws = ws;
-    await send('Page.enable', {}, send.sessionId);
-    await send('Runtime.enable', {}, send.sessionId);
   }, 30000);
 
   afterAll(async () => {
@@ -120,15 +117,49 @@ describe('landing header geometry', () => {
     if (server) await new Promise((resolve) => server.close(resolve));
   });
 
+  // Each measurement gets a brand-new tab with its metrics set BEFORE the
+  // first navigation. Reusing one tab and flipping Emulation 'mobile'
+  // (769 -> 1024) reloaded the old page underneath the next navigation; in
+  // ~1 of 5 runs the landing modules never executed (no header nav block,
+  // no DBG/Diagnostics toggles, no page exception) and the test burned its
+  // 20 s budget, then failed.
+  let currentTarget = null;
+  async function freshPage(metrics) {
+    if (currentTarget) await send('Target.closeTarget', { targetId: currentTarget }).catch(() => {});
+    const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
+    currentTarget = targetId;
+    const attached = await send('Target.attachToTarget', { targetId, flatten: true });
+    send.sessionId = attached.sessionId;
+    await send('Page.enable', {}, send.sessionId);
+    await send('Runtime.enable', {}, send.sessionId);
+    await send('Emulation.setDeviceMetricsOverride', metrics, send.sessionId);
+  }
+
+  async function navigateTo(url, search) {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await send('Page.navigate', { url }, send.sessionId);
+      const until = Date.now() + 4000;
+      while (Date.now() < until) {
+        const r = await send('Runtime.evaluate', { expression: 'location.search', returnByValue: true }, send.sessionId);
+        if (r.result && r.result.value === search) return;
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    }
+    throw new Error(`navigation to ${url} never committed`);
+  }
+
   async function measure(width) {
-    await send('Emulation.setDeviceMetricsOverride', {
-      width, height: 900, deviceScaleFactor: 1, mobile: width < 800,
-    }, send.sessionId);
+    await freshPage({ width, height: 900, deviceScaleFactor: 1, mobile: width < 800 });
     // Measure the settled page, not whatever is on screen when navigate returns:
     // a per-call query tells the new document from the previous one, and the
     // workspace blocks (which add chrome inside the nav) must have mounted.
     const nonce = `w${width}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    await send('Page.navigate', { url: `${origin}/?debug=1&geom=${nonce}` }, send.sessionId);
+    // Flipping Emulation 'mobile' (769 -> 1024 crosses it) can reload the
+    // current page asynchronously and abort a navigation issued right after
+    // it, leaving the old document up for the whole 20 s budget ("never
+    // mounted", 1 in 5 runs). navigateTo() re-issues the navigation until the
+    // nonce URL is the live document.
+    await navigateTo(`${origin}/?debug=1&geom=${nonce}`, `?debug=1&geom=${nonce}`);
     const expr = `(() => {
       if (location.search !== '?debug=1&geom=${nonce}' || document.readyState !== 'complete') return null;
       const header = document.querySelector('.v3-header');
@@ -178,10 +209,12 @@ describe('landing header geometry', () => {
     const settle = `document.fonts.ready.then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true)))))`;
     let data = null;
     let last = null;
+    let lastError = null;
     // A loaded full-suite run can take a while to boot the page: allow 20 s.
     const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
       const evaluated = await send('Runtime.evaluate', { expression: expr, returnByValue: true }, send.sessionId);
+      if (evaluated.exceptionDetails) lastError = evaluated.exceptionDetails.exception?.description || evaluated.exceptionDetails.text;
       const now = evaluated.result && evaluated.result.value ? evaluated.result.value : null;
       if (now) {
         await send('Runtime.evaluate', { expression: settle, awaitPromise: true }, send.sessionId);
@@ -192,7 +225,11 @@ describe('landing header geometry', () => {
       }
       await new Promise((resolve) => setTimeout(resolve, 150));
     }
-    if (!data) throw new Error(`landing header did not mount and settle at ${width}px (${last ? "mounted, layout kept changing" : "never mounted"})`);
+    if (!data) {
+      const d = await send('Runtime.evaluate', { expression: `JSON.stringify({ s: location.search, rs: document.readyState, h: !!document.querySelector('.v3-header'), b: !!document.querySelector('.v3-nav.vip-block'), dbg: !!document.getElementById('vip-debug-toggle'), diag: !!document.getElementById('vip-diag-toggle'), n: document.querySelectorAll('.v3-header .v3-nav a').length, pend: performance.getEntriesByType('resource').filter((e) => !e.responseEnd).map((e) => e.name).slice(0, 5) })`, returnByValue: true }, send.sessionId);
+      lastError = (lastError ? lastError + '; ' : '') + 'state ' + (d.result && d.result.value) + (pageExceptions.length ? '; page exceptions: ' + pageExceptions.slice(-3).join(' | ') : '');
+    }
+    if (!data) throw new Error(`landing header did not mount and settle at ${width}px (${last ? "mounted, layout kept changing" : "never mounted"}${lastError ? `; last page error: ${lastError}` : ''})`);
     return data;
   }
 
@@ -233,12 +270,13 @@ describe('landing header geometry', () => {
   }, 45000);
 
   test('a second click on DBG still reaches the toggle when the header wraps', async () => {
-    await send('Emulation.setDeviceMetricsOverride', {
-      width: 390, height: 844, deviceScaleFactor: 1, mobile: true,
-    }, send.sessionId);
+    await freshPage({ width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
     // DBG is opt-in in production (?debug=1).
-    await send('Page.navigate', { url: `${origin}/?debug=1` }, send.sessionId);
+    // Same nonce guard as measure(): never evaluate against the previous page.
+    const nonce = `dbg-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    await navigateTo(`${origin}/?debug=1&geom=${nonce}`, `?debug=1&geom=${nonce}`);
     const expr = `(() => {
+      if (location.search !== '?debug=1&geom=${nonce}' || document.readyState !== 'complete') return null;
       const btn = document.getElementById('vip-debug-toggle');
       const panel = document.getElementById('vip-debug-panel');
       if (!btn || !panel) return null;
