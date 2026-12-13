@@ -154,3 +154,37 @@ test('serial-mixed (waveform) stereo progress is the channel mean, monotonic and
   }
   expect(Math.max(...pcts)).toBe(100);
 });
+
+test('mains-hum removal posts request-scoped stage progress before inference (no silent stretch for the page watchdog)', async () => {
+  const timers = manualTimers();
+  const { sandbox, messages } = loadWorker({ timers, getSessionImpl: async () => onesSession() });
+  await sandbox.self.onmessage({ data: { type: 'init', manifest: [ENTRY] } });
+  // Stand-in for MainsHumFilter on a buzzy file: four notches per channel.
+  sandbox.self.removeMainsHum = async (samples, sampleRate, yieldFn, onProgress) => {
+    for (let h = 1; h <= 4; h++) {
+      if (yieldFn) await yieldFn();
+      if (typeof onProgress === 'function') onProgress(h / 4);
+    }
+    return { samples, hum: { fundamental: 60, harmonics: [60, 120, 180, 240] } };
+  };
+  await sandbox.self.onmessage({ data: {
+    type: 'process', requestId: 11, modelIds: ['mask'],
+    channelData: [new Float32Array(4000).fill(0.2), new Float32Array(4000).fill(-0.2)],
+    sampleRate: 48000,
+  } });
+  const stemsAt = messages.findIndex((m) => m.type === 'stems' && m.requestId === 11);
+  expect(stemsAt).toBeGreaterThan(-1);
+  const hum = messages
+    .map((m, i) => ({ m, i }))
+    .filter(({ m }) => m.type === 'stage' && m.stage === 'hum');
+  // One message per notch per channel (2 x 4), all before the first inference progress.
+  expect(hum.map(({ m }) => m.humPercent)).toEqual([13, 25, 38, 50, 63, 75, 88, 100]);
+  for (const { m } of hum) {
+    expect(m.requestId).toBe(11);
+    // Inference has not started: hosts that map stage percent must not jump ahead.
+    expect(m.percent).toBe(0);
+    expect(m.label).toMatch(/hum/i);
+  }
+  const firstProgress = messages.findIndex((m) => m.type === 'progress' && m.requestId === 11);
+  expect(hum[hum.length - 1].i).toBeLessThan(firstProgress);
+});

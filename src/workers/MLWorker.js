@@ -2263,10 +2263,26 @@ async function processRequest({ requestId, modelId, modelIds, channelData, sampl
   let modelInput = channelData;
   if (typeof self.removeMainsHum === 'function') {
     modelInput = [];
-    for (const samples of channelData) {
+    // A buzzy source can carry 200+ detected harmonics, each a zero-phase
+    // notch over the whole file: tens of seconds on a 3-minute stereo file,
+    // during which the worker used to post nothing. The page's no-progress
+    // watchdog (45 s) then terminated the worker mid-filter and Process
+    // failed. Report the filter's own progress as a request-scoped stage.
+    // Its percent stays 0 (inference has not started, so hosts that map stage
+    // percent onto their bar do not jump ahead and fall back); the filter's
+    // own share rides in humPercent and the label.
+    let lastHumPct = -1;
+    const humProgress = (ch) => (fraction) => {
+      const pct = Math.round(((ch + fraction) / channelData.length) * 100);
+      if (pct === lastHumPct) return;
+      lastHumPct = pct;
+      postStage('hum', 0, { humPercent: pct, label: 'Removing mains hum… ' + pct + '%' });
+    };
+    for (let ch = 0; ch < channelData.length; ch++) {
+      const samples = channelData[ch];
       // Detection and filtering run per channel; the filter yields to the
       // cancellation point between chunks so a long file stays cancellable.
-      const r = await self.removeMainsHum(samples, sampleRate, () => cancellationPoint(requestId));
+      const r = await self.removeMainsHum(samples, sampleRate, () => cancellationPoint(requestId), humProgress(ch));
       if (r.hum) humRemoved = r.hum;
       modelInput.push(r.samples);
     }

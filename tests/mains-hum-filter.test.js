@@ -105,4 +105,16 @@ describe('MainsHumFilter', () => {
     expect(detectMainsHum(new Float32Array(SR * 2), SR)).toBeNull();
     expect(detectMainsHum(S.whiteNoise(SR * 2, 7), SR)).toBeNull();
   });
+
+  it('reports progress once per notch, monotonic to 1, without changing the output', async () => {
+    const x = tones(3, [[60, 0.1], [180, 0.05], [300, 0.03], [440, 0.2]]);
+    const plain = await removeMainsHum(x.slice(), SR);
+    const fractions = [];
+    const reported = await removeMainsHum(x.slice(), SR, null, (f) => fractions.push(f));
+    expect(plain.hum).not.toBeNull();
+    expect(fractions).toHaveLength(plain.hum.harmonics.length);
+    for (let i = 1; i < fractions.length; i++) expect(fractions[i]).toBeGreaterThan(fractions[i - 1]);
+    expect(fractions[fractions.length - 1]).toBe(1);
+    expect(Array.from(reported.samples)).toEqual(Array.from(plain.samples));
+  });
 });
