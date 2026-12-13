@@ -17,6 +17,7 @@ const {
   mapWhisperUi,
   analyzeAcousticEnvironment,
   maskConfidence,
+  chunkedMaskInference,
   detectWhisperPlatform,
   getWhisperPlatformProfile,
   buildHeuristicMask,
@@ -69,6 +70,38 @@ describe('WhisperHunterAI DSP', () => {
     const vad = hunter.processFrame(speechRe, speechIm, params);
     expect(vad).toBe(1);
     expect(Math.abs(speechRe[voiceBin])).toBeGreaterThanOrEqual(Math.abs(before) * 0.5);
+  });
+
+  test('processFrame gates noise-only frames instead of passing them raw', () => {
+    const hunter = new WhisperHunterAI(512, 48000);
+    hunter.noiseFloor = 1e-4;
+    const halfN = hunter.halfBins;
+    const re = new Float32Array(halfN).fill(0.001);
+    const im = new Float32Array(halfN).fill(0.001);
+    const vad = hunter.processFrame(re, im, { clarity: 0.5, sensitivity: 0.5, threshold: 0.5, harmonic: 0 });
+    expect(vad).toBe(0);
+    expect(Math.abs(re[10])).toBeLessThan(0.001 * 0.2);
+  });
+
+  test('chunkedMaskInference accepts the ml-worker mask reply protocol', async () => {
+    // ml-worker replies {type:'mask', id, mask}; the hunter used to wait for
+    // 'maskResult', timing out every chunk and faking the mask from raw mag.
+    const listeners = new Set();
+    const worker = {
+      addEventListener: (_t, fn) => listeners.add(fn),
+      removeEventListener: (_t, fn) => listeners.delete(fn),
+      postMessage: (msg) => {
+        const mask = new Float32Array(2049).fill(0.42);
+        setTimeout(() => listeners.forEach((fn) => fn({ data: { type: 'mask', id: msg.id, mask } })), 1);
+      },
+    };
+    const data = new Float32Array(48000).map((_, i) => 0.1 * Math.sin(i / 10));
+    const buffer = { sampleRate: 48000, getChannelData: () => data };
+    const started = Date.now();
+    const masks = await chunkedMaskInference(buffer, worker, { maxChunks: 2, timeoutMs: 5000 });
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(masks.length).toBe(2 * 2049);
+    expect(masks[0]).toBeCloseTo(0.42);
   });
 
   test('seedNoiseFromAudio updates noise profile from quiet audio', () => {
