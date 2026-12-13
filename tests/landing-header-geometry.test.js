@@ -78,7 +78,7 @@ describe('landing header geometry', () => {
     chrome = spawn(binary, [
       '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
       `--user-data-dir=${userDir}`, '--remote-debugging-port=0', 'about:blank',
-    ], { stdio: 'ignore' });
+    ], { stdio: 'ignore', detached: true });
     chrome.on('error', (err) => { spawnError = err; });
     // Port 0 + DevToolsActivePort: no fixed-port collisions between sequential
     // or concurrent runs. Line 1 is the port, line 2 the browser WS path.
@@ -133,7 +133,9 @@ describe('landing header geometry', () => {
     send = null;
     if (chrome) {
       const exited = new Promise((resolve) => { chrome.once('exit', resolve); });
-      if (chrome.exitCode === null) chrome.kill('SIGKILL');
+      // Kill the whole process group: Chrome's renderer/GPU helpers would
+      // otherwise keep writing into the profile dir while it is deleted.
+      try { process.kill(-chrome.pid, 'SIGKILL'); } catch { chrome.kill('SIGKILL'); }
       await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 3000))]);
       chrome = null;
     }
