@@ -18,7 +18,7 @@ import { mountModelCapabilityPanel } from '/src/presentation/ModelCapabilityPane
 import { EngineerProvenanceCoordinator } from '/src/pipeline/EngineerProvenanceCoordinator.js';
 import { mountForensicInspectorUI } from '/src/presentation/ForensicInspectorUI.js';
 import { adaptFullAnalysisToSnapshot } from '/src/core/AnalysisSnapshotAdapter.js';
-import { computeQuickAudioFingerprint } from '/src/pipeline/AnalysisCoordinator.js';
+import { computeFullAudioFingerprint } from '/src/pipeline/AnalysisCoordinator.js';
 import { getCalibratedPresets, resolvePresetName } from '/src/core/PresetCalibration.js';
 import { buildMlProcessingConfig, snapshotParams } from '/src/core/ParameterSchema.js';
 import { exportAudioBuffer, safeFilename } from '/src/pipeline/ExportManager.js';
@@ -737,7 +737,7 @@ export function installAnalysisWorkspace(app) {
       analysis = collaborateWithHunter(analysis, buf);
       try {
         const fp = app._provenance?.getSourceDescriptor?.()?.sha256
-          || computeQuickAudioFingerprint(channels, buf.sampleRate);
+          || await computeFullAudioFingerprint(channels, buf.sampleRate);
         const snapshot = adaptFullAnalysisToSnapshot(
           {
             ...analysis,
