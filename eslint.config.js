@@ -42,6 +42,24 @@ export default [
     files: ['public/app/batch-orchestrator.js'],
     languageOptions: { globals: { createFFmpeg: 'readonly', DSPCore: 'readonly' } },
   },
+  {
+    // Browser scripts that also evaluate under Jest and Electron. The shared
+    // WAV encoder is loaded with a CJS fallback (`typeof require` / `process.cwd`).
+    // `require` is a CommonJS free variable, not a browser global and not
+    // `globalThis.require`, so the guard has to name it. Declare those two
+    // names only on these files. `no-undef` stays an error everywhere else.
+    files: [
+      'public/app/batch-orchestrator.js',
+      'public/app/batch-processor.js',
+      'public/app/dsp-core.js',
+    ],
+    languageOptions: {
+      globals: {
+        process: 'readonly',
+        require: 'readonly',
+      },
+    },
+  },
 
   // ── Specific file overrides (come after catch-all; later entries win) ─────────
   {
@@ -385,6 +403,8 @@ export default [
   {
     // Browser-driving tools: page.evaluate()/addInitScript() callbacks and the
     // a11y probes run inside the page, so browser globals are real there.
+    // scripts/lib/a11y-probes.js used to say `/* eslint-env browser */`. Flat
+    // config ignores that comment and warns. These globals replace it.
     files: [
       'scripts/*-smoke.cjs',
       'scripts/*-check.cjs',
