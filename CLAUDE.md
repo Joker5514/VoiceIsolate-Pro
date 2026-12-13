@@ -230,6 +230,7 @@ Layer 1  src/core/           Pure primitives. No DOM, no Web Audio, no I/O.
 | `src/workers/DiarizationWorker.js` | 2 | Module worker (`{ type: 'module' }`) wrapping `diarization.js` — keeps segmentation off the main thread. |
 | `src/workers/SpectralCleanupWorker.js` | 2 | Module worker (`{ type: 'module' }`) wrapping `SpectralCleanup.js` — runs the offline NR/dereverb passes off the main thread. |
 | `src/workers/DeepFilterNet.js` | 2 | Classic-worker helper MLWorker imports for the `deepfilternet` strategy: DeepFilterNet3 features, ERB mask, deep filter, own 960-point STFT/iSTFT. |
+| `src/workers/HarmonicTracker.js` | 2 | Optional causal pitch-continuity harmonic tracker (YIN CMNDF + online pYIN-style Viterbi, harmonic comb) applied per frame on top of the DFN3 output. OFF unless `processingConfig.harmonicTracker.enabled === true`; corpus A/B: `scripts/quality/harmonic-tracker-eval.cjs`. |
 | `src/workers/SpeakerEmbeddingWorker.js` | 2 | Classic worker (ORT's vendored build is classic): optional ECAPA-TDNN speaker embeddings for target-speaker enrollment/isolation. Refuses the model unless it matches the `ecapa_tdnn` SHA-256 pin; Kaldi fbank front end in `SpeakerFeatures.js`. |
 | `src/workers/AudioEncoderWorker.js` | 2 | Module worker that encodes stems to 16-bit WAV off the main thread (validated PCM, clipped-sample count); stateless, one request per job. No MP3 encoder is bundled. |
 | `src/pipeline/FileIngestion.js` | 3 | Accept audio/video blobs, decode, resample to 48 kHz; `pickAndIngestFile()` for Electron native open. |

@@ -66,6 +66,9 @@ importScripts('/src/workers/MainsHumFilter.js');
 // Classic-worker helper: DeepFilterNet3 feature extraction, deep filter and
 // its own 960-point STFT/iSTFT (src/workers/DeepFilterNet.js).
 importScripts('/src/workers/DeepFilterNet.js');
+// Optional causal harmonic tracker for the DFN3 branch (off unless
+// processingConfig.harmonicTracker.enabled === true).
+importScripts('/src/workers/HarmonicTracker.js');
 // Classic-worker helper: Kaiser windowed-sinc rate conversion. The short-file
 // path uses OfflineAudioContext; this is the in-worker path (Demucs and any
 // other waveform model whose rate is not the file rate). Do not replace it
@@ -1760,7 +1763,18 @@ async function getCompositeSessions(entry, requestId) {
  * STFT/iSTFT (src/workers/DeepFilterNet.js). Runs once per Process, in
  * chunks, yielding to the cancellation point between chunks.
  */
-async function runDeepFilterNetEntry(entry, sessions, samples, onProgress, requestId) {
+/** Harmonic-tracker options from a processing config: only an explicit
+ *  boolean true enables it (default OFF until measured). */
+function harmonicTrackerOptions(processingConfig) {
+  const h = processingConfig && processingConfig.harmonicTracker;
+  if (!h || h.enabled !== true) return null;
+  const out = { enabled: true };
+  if (Number.isFinite(h.protectDb) || h.protectDb === -Infinity) out.protectDb = h.protectDb;
+  if (Number.isFinite(h.attenDb)) out.attenDb = Math.max(0, Math.min(6, h.attenDb));
+  return out;
+}
+
+async function runDeepFilterNetEntry(entry, sessions, samples, onProgress, requestId, processingConfig = null) {
   if (typeof self.runDeepFilterNet !== 'function') {
     throw new Error('[VIP][MLWorker] DeepFilterNet helper not loaded.');
   }
@@ -1775,9 +1789,11 @@ async function runDeepFilterNetEntry(entry, sessions, samples, onProgress, reque
     }
     return out;
   };
+  const harmonicTracker = harmonicTrackerOptions(processingConfig);
   return self.runDeepFilterNet(samples, run, {
     onProgress,
     yieldFn: () => cancellationPoint(requestId),
+    ...(harmonicTracker ? { harmonicTracker } : {}),
   });
 }
 
@@ -2366,7 +2382,7 @@ async function processRequest({ requestId, modelId, modelIds, channelData, sampl
             return runWaveformMask(entry, session, samples, sampleRate, progress, requestId);
           }
           if (entry.strategy === 'deepfilternet') {
-            return runDeepFilterNetEntry(entry, session, samples, progress, requestId);
+            return runDeepFilterNetEntry(entry, session, samples, progress, requestId, processingConfig);
           }
           throw new Error(`[VIP][MLWorker] Unsupported strategy '${entry.strategy}' for '${entry.id}'.`);
         }));
