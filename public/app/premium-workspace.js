@@ -778,6 +778,9 @@ function initPlatform() {
       cropOut: () => window.__vipCropOut?.(),
       // Desktop: keys 1-4 select Quick/Meeting/Studio/Forensic profiles
       selectProfile: (profile) => {
+        // A profile whose preset is disabled stays off for the keyboard too.
+        const target = $('engineerProfiles')?.querySelector('[data-profile="' + profile + '"]');
+        if (target && target.disabled) return;
         sessionStore.setProfile(profile);
         // Sync profile button aria-pressed state in the DOM
         const container = $('engineerProfiles');

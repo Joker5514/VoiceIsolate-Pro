@@ -388,12 +388,15 @@ async function tabWalk(page, steps = 60) {
     }
 
     // ── phone entry point: the sticky Process bar must be tappable ────────
-    // Below 768px the panel Process button is hidden and `#mobileActionBar`
-    // owns Process. It was painted under the field nav (<=640px) and the hero
+    // Randy's rule: one Process control, in the bottom transport dock.
+    // `#mobileActionBar` is hidden on purpose (premium-audio-control.css), so
+    // the phone check drives the dock's `#processBtn` with the same strength:
+    // exactly one, on top (hit-tested), a >= 44px touch target, and a real
+    // tap that starts Process. Historically the sticky bar It was painted under the field nav (<=640px) and the hero
     // (its z-index was scoped to `.main-grid`), and the upload toast covered
     // it, so a phone tap never started Process.
     for (const width of [390, 768]) {
-      console.log(`\n[phone entry point @ ${width}px — tap the sticky Process bar]`);
+      console.log(`\n[phone entry point @ ${width}px — tap the dock Process button]`);
       const { ctx, page } = await newPage(browser, width, { touch: true });
       await page.goto(`${BASE}/app/`, { waitUntil: 'load' });
       await page.waitForFunction(() => typeof window._vipApp?.handleFile === 'function', null, { timeout: 30000 });
@@ -404,17 +407,22 @@ async function tabWalk(page, steps = 60) {
       });
       await page.setInputFiles('#fileInput', wav);
       await page.waitForFunction(
-        () => { const b = document.getElementById('mobileProcessBtn'); return b && !b.disabled; },
+        () => { const b = document.getElementById('processBtn'); return b && !b.disabled; },
         null, { timeout: 60000 },
       );
       const hit = await page.evaluate(() => {
-        const b = document.getElementById('mobileProcessBtn');
+        const b = document.getElementById('processBtn');
         const r = b.getBoundingClientRect();
         const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
         return { onTop: !!top && b.contains(top), by: top ? `${top.tagName}#${top.id}.${top.className}` : null,
-          box: [r.x, r.y, r.width, r.height].map(Math.round) };
+          box: [r.x, r.y, r.width, r.height].map(Math.round),
+          inDock: !!b.closest('.transport-card'),
+          count: document.querySelectorAll('#processBtn').length };
       });
-      check(hit.onTop, `the mobile Process button is on top right after upload @ ${width}px`, hit);
+      check(hit.onTop && hit.inDock && hit.count === 1,
+        `the dock Process button is the only Process control and is on top right after upload @ ${width}px`, hit);
+      check(hit.box[2] >= 44 && hit.box[3] >= 44,
+        `the dock Process button is a >= 44px touch target @ ${width}px`, hit.box);
       // The upload toast sits over the sticky header on phones; a tap on it
       // must reach whatever is underneath, not the toast body.
       const toastTap = await page.evaluate(() => {
@@ -429,13 +437,13 @@ async function tabWalk(page, steps = 60) {
         `taps on the upload toast reach the page beneath @ ${width}px`, toastTap);
       let started = false;
       try {
-        await page.locator('#mobileProcessBtn').tap({ timeout: 5000 });
+        await page.locator('#processBtn').tap({ timeout: 5000 });
         started = await page.waitForFunction(() => {
           const st = document.getElementById('hStatus')?.textContent?.trim();
           return window._vipApp?.isProcessing || st === 'DONE';
         }, null, { timeout: 15000 }).then(() => true, () => false);
       } catch { /* reported below */ }
-      check(started, `tapping the mobile Process button starts Process @ ${width}px`);
+      check(started, `tapping the dock Process button starts Process @ ${width}px`);
       await ctx.close();
     }
   } catch (err) {

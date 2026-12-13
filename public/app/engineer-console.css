@@ -125,6 +125,8 @@ body.eng-console .ec-col-rack::-webkit-scrollbar-thumb {
 }
 
 /* Sticky rack nav pills */
+/* Short racks: the nav scrolls away (engineer-console.js sets data-unstick). */
+.ec-rack-nav[data-unstick="1"] { position: static; }
 .ec-rack-nav {
   position: sticky;
   top: 0;
@@ -236,10 +238,23 @@ body.eng-console .ec-col-rack .vip-section-body {
   body.eng-console {
     --ec-rack-w: minmax(420px, 560px);
   }
-  body.eng-console .ec-col-rack .slider-panel {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px 12px;
+}
+/* Split rows into two columns only when the rack itself is wide enough.
+   The workstation layout can hand the rack ~300px even at 1920px; two 137px
+   cells there are narrower than a row's fixed controls (56px field + two
+   44px buttons), so each row overflowed ~32px: left-column locks sat under
+   the right-column row and right-column locks were clipped by the section.
+   A half-cell needs >=180px, hence the 400px container threshold. */
+body.eng-console .ec-col-rack {
+  container: ec-rack / inline-size;
+}
+@media (min-width: 1800px) {
+  @container ec-rack (min-width: 400px) {
+    body.eng-console .ec-col-rack .slider-panel {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 12px;
+    }
   }
 }
 /* Compact laptop heights: keep rack scrollable and last row reachable */
