@@ -43,6 +43,7 @@
       installPanelResize();
       installWorkspaceBlocks();
       installNeuralChrome();
+      installCompactHeader();
       pinEngineerDock();
       installExplainBullets();
       trackHeaderHeight();
@@ -1048,6 +1049,65 @@
     if (fileInfo && typeof MutationObserver === 'function') {
       new MutationObserver(tick).observe(fileInfo, { childList: true, characterData: true, subtree: true });
     }
+  }
+
+  /*
+   * Phone/tablet header (<1024px): one compact bar - brand, Import, Export and
+   * a menu toggle. Utilities (UI scale, latency, file chip, header links,
+   * stats) and the section nav move into a drawer under the bar so the
+   * workspace starts above the fold. Nodes keep their IDs; the section nav is
+   * moved back after #ncModeTabs at workstation widths.
+   */
+  function installCompactHeader() {
+    const hdr = document.querySelector('.hdr');
+    if (!hdr || document.getElementById('hdrMenuToggle')) return;
+    const nav = document.querySelector('.vip-unified-nav');
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.id = 'hdrMenuToggle';
+    toggle.className = 'hdr-menu-toggle';
+    toggle.setAttribute('aria-label', 'Open console menu');
+    toggle.setAttribute('aria-expanded', 'false');
+    toggle.innerHTML = '<span class="hdr-menu-toggle__bars" aria-hidden="true"><span></span></span>';
+    hdr.appendChild(toggle);
+    const setOpen = (open) => {
+      hdr.classList.toggle('is-menu-open', open);
+      toggle.setAttribute('aria-expanded', String(open));
+      toggle.setAttribute('aria-label', open ? 'Close console menu' : 'Open console menu');
+    };
+    toggle.addEventListener('click', () => setOpen(!hdr.classList.contains('is-menu-open')));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && hdr.classList.contains('is-menu-open')) {
+        setOpen(false);
+        toggle.focus();
+      }
+    });
+    if (nav) {
+      nav.addEventListener('click', (e) => { if (e.target.closest('a')) setOpen(false); });
+    }
+    const place = (compact) => {
+      if (!compact) setOpen(false);
+      if (!nav) return;
+      if (compact && nav.parentElement !== hdr) hdr.appendChild(nav);
+      else if (!compact && nav.parentElement === hdr) {
+        const tabs = document.getElementById('ncModeTabs');
+        if (tabs) tabs.insertAdjacentElement('afterend', nav);
+        else hdr.insertAdjacentElement('afterend', nav);
+      }
+    };
+    // Column labels are the console's region headings (h1 -> h2).
+    document.querySelectorAll('.nc-col-label').forEach((lab) => {
+      if (!lab.hasAttribute('role')) {
+        lab.setAttribute('role', 'heading');
+        lab.setAttribute('aria-level', '2');
+      }
+    });
+    if (!window.matchMedia) return;
+    const mq = window.matchMedia('(max-width: 1023.98px)');
+    place(mq.matches);
+    const onChange = (e) => place(e.matches);
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else if (mq.addListener) mq.addListener(onChange);
   }
 
   function installNeuralHeader() {

@@ -107,6 +107,7 @@
   <link rel="stylesheet" href="/workspace-blocks.css" />
   <link rel="stylesheet" href="premium-audio-control.css" />
   <link rel="stylesheet" href="neural-console.css" />
+  <link rel="stylesheet" href="/ui-polish.css" />
 
   <!-- Module-error guard: surfaces broken imports as a red banner instead of blank page -->
   <style>
@@ -400,7 +401,7 @@
       <summary class="vip-section-summary">Signal Canvas</summary>
       <div class="vip-section-body">
       <div class="vip-workstation__header" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-        <h2 style="margin:0;font:700 13px/1 ui-sans-serif;letter-spacing:0.06em;text-transform:uppercase;color:#8d9aaa;">Signal Canvas</h2>
+        <h2 style="margin:0;font:700 13px/1 ui-sans-serif, system-ui, sans-serif;letter-spacing:0.06em;text-transform:uppercase;color:#8d9aaa;">Signal Canvas</h2>
         <span class="vip-ondevice"><span class="vip-ondevice__dot"></span>Raw immutable · 100% local</span>
         <span style="flex:1"></span>
         <div class="vip-profiles" id="engineerProfiles" role="group" aria-label="Profiles">
@@ -457,11 +458,11 @@
         <summary class="vip-section-summary">Analysis Overlay</summary>
         <div class="vip-section-body">
         <div id="analysisOverlayLegend" style="display:flex;flex-wrap:wrap;gap:6px;">
-          <span class="vip-chip" style="--chip-color:#ff2d55;background:rgba(255,45,85,0.12);border:1px solid rgba(255,45,85,0.28);color:#ff8fa3;padding:2px 8px;border-radius:999px;font:600 10px/1 ui-sans-serif;">Speech</span>
-          <span class="vip-chip" style="background:rgba(255,143,163,0.10);border:1px solid rgba(255,143,163,0.28);color:#ff8fa3;padding:2px 8px;border-radius:999px;font:600 10px/1 ui-sans-serif;">Whisper</span>
-          <span class="vip-chip" style="background:rgba(154,138,144,0.12);border:1px solid rgba(154,138,144,0.28);color:#9a8a90;padding:2px 8px;border-radius:999px;font:600 10px/1 ui-sans-serif;">Background Noise</span>
-          <span class="vip-chip" style="background:rgba(255,92,138,0.12);border:1px solid rgba(255,92,138,0.32);color:#ff5c8a;padding:2px 8px;border-radius:999px;font:600 10px/1 ui-sans-serif;">Hum</span>
-          <span class="vip-chip" style="background:rgba(255,143,163,0.12);border:1px solid rgba(255,143,163,0.32);color:#ff8fa3;padding:2px 8px;border-radius:999px;font:600 10px/1 ui-sans-serif;">Music/bleed</span>
+          <span class="vip-chip" style="--chip-color:#ff2d55;background:rgba(255,45,85,0.12);border:1px solid rgba(255,45,85,0.28);color:#ff8fa3;padding:2px 8px;border-radius:999px;font:600 10px/1 ui-sans-serif, system-ui, sans-serif;">Speech</span>
+          <span class="vip-chip" style="background:rgba(255,143,163,0.10);border:1px solid rgba(255,143,163,0.28);color:#ff8fa3;padding:2px 8px;border-radius:999px;font:600 10px/1 ui-sans-serif, system-ui, sans-serif;">Whisper</span>
+          <span class="vip-chip" style="background:rgba(154,138,144,0.12);border:1px solid rgba(154,138,144,0.28);color:#9a8a90;padding:2px 8px;border-radius:999px;font:600 10px/1 ui-sans-serif, system-ui, sans-serif;">Background Noise</span>
+          <span class="vip-chip" style="background:rgba(255,92,138,0.12);border:1px solid rgba(255,92,138,0.32);color:#ff5c8a;padding:2px 8px;border-radius:999px;font:600 10px/1 ui-sans-serif, system-ui, sans-serif;">Hum</span>
+          <span class="vip-chip" style="background:rgba(255,143,163,0.12);border:1px solid rgba(255,143,163,0.32);color:#ff8fa3;padding:2px 8px;border-radius:999px;font:600 10px/1 ui-sans-serif, system-ui, sans-serif;">Music/bleed</span>
         </div>
         <div id="analysisOverlayList" style="margin-top:10px;display:flex;flex-direction:column;gap:6px;"></div>
         </div>
@@ -469,7 +470,7 @@
       <details class="card vip-section" id="section-forensic" open style="padding:12px;">
         <summary class="vip-section-summary">Advanced / Forensic</summary>
         <div class="vip-section-body">
-        <details><summary style="cursor:pointer;font:500 12px/1 ui-sans-serif;color:#c5ced6;">Deep metrics</summary>
+        <details><summary style="cursor:pointer;font:500 12px/1 ui-sans-serif, system-ui, sans-serif;color:#c5ced6;">Deep metrics</summary>
           <div style="margin-top:8px;display:flex;flex-direction:column;gap:4px;font:400 11px/1.4 ui-monospace,monospace;color:#cbd5e1;">
             <span>SNR: <span id="deepSnr">--</span> dB</span>
             <span>RMS: <span id="deepRms">--</span></span>

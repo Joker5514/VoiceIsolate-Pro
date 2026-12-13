@@ -1277,7 +1277,7 @@ body::after {
   height: 1px;
   background: linear-gradient(90deg, transparent, rgba(0,255,231,.9), rgba(255,42,61,.8), rgba(167,107,255,.9), transparent);
   background-size: 200% 100%;
-  animation: vip-hdr-flow 6s linear infinite;
+  /* Static hairline: the infinite background-position loop repainted every frame. */
   pointer-events: none;
   opacity: .85;
 }
@@ -1291,7 +1291,6 @@ body::after {
     0 0 22px rgba(255,42,61,.45),
     0 0 60px rgba(255,42,61,.12),
     inset 0 1px 1px rgba(255,255,255,.22);
-  animation: vip-hdr-icon-pulse 3.6s ease-in-out infinite;
 }
 @keyframes vip-hdr-icon-pulse {
   0%,100% { box-shadow: 0 0 22px rgba(255,42,61,.45), 0 0 60px rgba(255,42,61,.12), inset 0 1px 1px rgba(255,255,255,.22); }
@@ -1303,7 +1302,7 @@ body::after {
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
-  animation: vip-title-shimmer 8s linear infinite;
+  background-position: 0% 50%;
 }
 @keyframes vip-title-shimmer {
   from { background-position: 0% 50%; }
@@ -1344,8 +1343,6 @@ body::after {
   opacity: .35;
   pointer-events: none;
   transition: opacity .25s ease;
-  animation: vip-card-border 12s ease infinite;
-  animation-play-state: paused;
 }
 .card:hover::before {
   animation-play-state: running;

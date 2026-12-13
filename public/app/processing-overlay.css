@@ -163,7 +163,12 @@ body.vip-processing-lock {
   -webkit-mask-composite: xor;
   mask-composite: exclude;
   pointer-events: none;
-  animation: vip-border-flow 6s ease infinite;
+  /* Opacity breathe (compositor-only) instead of a background-position loop. */
+  animation: vip-border-breathe 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite alternate;
+}
+@keyframes vip-border-breathe {
+  from { opacity: 0.55; }
+  to   { opacity: 1; }
 }
 
 /* Corner accents */

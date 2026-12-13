@@ -12,6 +12,35 @@ const DBG_VERSION = '1.0.0';
 const REFRESH_MS  = 500;
 const LOG_MAX     = 200;
 const DISMISS_KEY = 'vip-debug-dismissed';
+const DEBUG_MODE_KEY = 'vip-debug-mode';
+
+/* Debug tools are opt-in in production: ?debug=1 (remembered in
+   localStorage; ?debug=0 clears it). Without it the DBG toggle and the
+   Debug / Audit nav entry stay hidden. The backtick shortcut still opens the
+   panel for engineers who know it. */
+function debugModeEnabled() {
+  try {
+    const q = new URLSearchParams(location.search).get('debug');
+    if (q === '1' || q === 'true') {
+      localStorage.setItem(DEBUG_MODE_KEY, '1');
+      return true;
+    }
+    if (q === '0' || q === 'false') {
+      localStorage.removeItem(DEBUG_MODE_KEY);
+      return false;
+    }
+    return localStorage.getItem(DEBUG_MODE_KEY) === '1';
+  } catch { return false; }
+}
+
+/* A closed panel is opacity 0; inert + aria-hidden keep it out of the tab
+   order and the accessibility tree too. */
+function setPanelReachable(on) {
+  if (!_panel) return;
+  _panel.inert = !on;
+  if (on) _panel.removeAttribute('aria-hidden');
+  else _panel.setAttribute('aria-hidden', 'true');
+}
 
 function userDismissedDebug() {
   try { return sessionStorage.getItem(DISMISS_KEY) === '1'; } catch { return false; }
@@ -491,6 +520,7 @@ function openPanel(reason) {
   syncDebugOpenClass();
   placeDebugPanel();
   _panel.classList.remove('hidden');
+  setPanelReachable(true);
   setToggleExpanded(true);
   _lastLogId = _log.length > 0 ? _log[_log.length - 1].id - 1 : 0;
   checkWorker('./ml-worker.js', 'ml');
@@ -504,6 +534,7 @@ function closePanel() {
   _open = false;
   syncDebugOpenClass();
   if (_panel) _panel.classList.add('hidden');
+  setPanelReachable(false);
   setToggleExpanded(false);
   clearInterval(_timer);
 }
@@ -687,6 +718,8 @@ function mount() {
   _panel.innerHTML = buildHTML();
   _panel.classList.add('hidden');
   document.body.appendChild(_panel);
+  setPanelReachable(false);
+  if (debugModeEnabled()) document.body.classList.add('vip-debug-mode');
 
   // Toggle button in the page toolbar. Appended so it trails the
   // page's own actions instead of shoving them aside.
@@ -755,6 +788,7 @@ function enforceDebugDismissed() {
   _open = false;
   syncDebugOpenClass();
   _panel.classList.add('hidden');
+  setPanelReachable(false);
   setToggleExpanded(false);
   clearInterval(_timer);
 }

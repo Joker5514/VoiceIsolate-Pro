@@ -128,9 +128,9 @@ describe('landing header geometry', () => {
     // a per-call query tells the new document from the previous one, and the
     // workspace blocks (which add chrome inside the nav) must have mounted.
     const nonce = `w${width}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    await send('Page.navigate', { url: `${origin}/?geom=${nonce}` }, send.sessionId);
+    await send('Page.navigate', { url: `${origin}/?debug=1&geom=${nonce}` }, send.sessionId);
     const expr = `(() => {
-      if (location.search !== '?geom=${nonce}' || document.readyState !== 'complete') return null;
+      if (location.search !== '?debug=1&geom=${nonce}' || document.readyState !== 'complete') return null;
       const header = document.querySelector('.v3-header');
       const ready = header && document.querySelector('.v3-nav.vip-block') && document.getElementById('vip-debug-toggle') && document.getElementById('vip-diag-toggle') && header.querySelectorAll('.v3-nav a').length === 3;
       if (!ready) return null;
@@ -236,7 +236,8 @@ describe('landing header geometry', () => {
     await send('Emulation.setDeviceMetricsOverride', {
       width: 390, height: 844, deviceScaleFactor: 1, mobile: true,
     }, send.sessionId);
-    await send('Page.navigate', { url: `${origin}/` }, send.sessionId);
+    // DBG is opt-in in production (?debug=1).
+    await send('Page.navigate', { url: `${origin}/?debug=1` }, send.sessionId);
     const expr = `(() => {
       const btn = document.getElementById('vip-debug-toggle');
       const panel = document.getElementById('vip-debug-panel');

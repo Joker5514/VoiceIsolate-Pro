@@ -149,7 +149,7 @@ export class RegionActionPalette {
     const header = document.createElement('div');
     header.style.cssText = 'display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;';
     header.innerHTML = `
-      <span style="font:600 12px/1 ui-sans-serif; color:#f4f7fa;">Selection Action</span>
+      <span style="font:600 12px/1 ui-sans-serif, system-ui, sans-serif; color:#f4f7fa;">Selection Action</span>
       <button data-action="close" style="width:32px; height:32px; border-radius:50%; border:1px solid #1d2a34; background:transparent; color:#8d9aaa; cursor:pointer;">✕</button>
     `;
     fragMobile.appendChild(header);
@@ -180,7 +180,7 @@ export class RegionActionPalette {
         gap: 6px;
         min-height: 36px;
         padding: 6px 12px;
-        font: 500 12px/1 ui-sans-serif;
+        font: 500 12px/1 ui-sans-serif, system-ui, sans-serif;
         color: #c5ced6;
         background: ${canonical === Actions.ISOLATE ? '#d90429' : '#141114'};
         border: 1px solid ${canonical === Actions.ISOLATE ? '#d90429' : '#2a2226'};
@@ -224,7 +224,7 @@ export class RegionActionPalette {
         width: 100%;
         min-height: 48px;
         padding: 12px 16px;
-        font: 500 14px/1 ui-sans-serif;
+        font: 500 14px/1 ui-sans-serif, system-ui, sans-serif;
         color: #f4f7fa;
         background: ${canonical === Actions.ISOLATE ? '#d90429' : '#141114'};
         border: 1px solid ${canonical === Actions.ISOLATE ? '#d90429' : '#2a2226'};
