@@ -206,8 +206,48 @@ await pickTier(page, 'creator');
       window.__smokeProfileEvents = [];
       getAudioSessionStore().subscribe('PROFILE_CHANGED', (p) => window.__smokeProfileEvents.push(p));
     });
-    const expectedPreset = { meeting: 'Room Echo Reduction', studio: 'Podcast Clean', forensic: 'Forensic Extract', quick: 'Voice Clarity' };
-    const clicks = ['meeting', 'studio', 'forensic', 'quick', 'quick'];
+    // Meeting is disabled until Room Echo Reduction is requalified (Randy,
+    // pt45u): derived from PRESETS, reason visible and in the accessible name.
+    // The preset is NOT remapped to another profile to make this green. (The 1-4
+    // keyboard shortcut only exists on the Electron/desktop adapter, which this
+    // browser smoke does not run; its guard is pinned in the Jest test.)
+    await page.evaluate(async () => {
+      const { getAudioSessionStore } = await import('/src/state/audioSessionStore.js');
+      document.activeElement?.blur?.();
+      window.__meetingBefore = {
+        events: window.__smokeProfileEvents.length,
+        profile: getAudioSessionStore().getActiveProfile(),
+        preset: window._vipApp._activePresetName,
+      };
+      document.querySelector('#engineerProfiles [data-profile="meeting"]').click(); // disabled: must not fire
+    });
+    await page.waitForTimeout(250);
+    const meetingState = await page.evaluate(async () => {
+      const b = document.querySelector('#engineerProfiles [data-profile="meeting"]');
+      const { getAudioSessionStore } = await import('/src/state/audioSessionStore.js');
+      const note = document.getElementById('disabledProfilesNote');
+      const before = window.__meetingBefore;
+      return {
+        disabled: b.disabled, pressed: b.getAttribute('aria-pressed'), title: b.title, label: b.getAttribute('aria-label'),
+        note: note ? note.textContent : '',
+        unchanged: window.__smokeProfileEvents.length === before.events && getAudioSessionStore().getActiveProfile() === before.profile
+          && window._vipApp._activePresetName === before.preset,
+      };
+    });
+    const presetReason = await page.evaluate(async () => (await import('/src/core/PresetCalibration.js')).getCalibratedPresets()['Room Echo Reduction']);
+    check(
+      presetReason.disabled === true && meetingState.disabled === true && meetingState.pressed === 'false'
+        && meetingState.title === presetReason.disabledReason
+        && meetingState.label === 'Meeting. Disabled. ' + presetReason.disabledReason
+        && meetingState.note.includes(presetReason.disabledReason) && meetingState.unchanged,
+      'profile meeting: disabled with reason in title, accessible name and visible note; click does nothing',
+    );
+    const expectedPreset = { studio: 'Podcast Clean', forensic: 'Forensic Extract', quick: 'Voice Clarity' };
+    // Studio is the store's default profile, so start with Forensic (a real
+    // change) and come back to Studio; every enabled profile still changes once
+    // and a repeated click emits nothing.
+    const initialProfile = await page.evaluate(async () => (await import('/src/state/audioSessionStore.js')).getAudioSessionStore().getActiveProfile());
+    const clicks = ['forensic', 'studio', 'quick', 'quick'];
     for (const [i, profile] of clicks.entries()) {
       const before = await page.evaluate(() => window.__smokeProfileEvents.length);
       await page.click(`#engineerProfiles [data-profile="${profile}"]`, { timeout: 5000 });
@@ -217,7 +257,7 @@ await pickTier(page, 'creator');
         return { events: window.__smokeProfileEvents.length, store: getAudioSessionStore().getActiveProfile(), preset: window._vipApp._activePresetName };
       });
       const emitted = r.events - before;
-      const wantEvents = i > 0 && clicks[i - 1] === profile ? 0 : 1;
+      const wantEvents = (i > 0 ? clicks[i - 1] : initialProfile) === profile ? 0 : 1;
       check(
         pageErrors.length === 0 && r.store === profile && r.preset === expectedPreset[profile] && emitted === wantEvents,
         `profile ${profile}: store ${r.store}, preset ${r.preset}, ${emitted} PROFILE_CHANGED${pageErrors.length ? `, errors: ${pageErrors.join(' | ')}` : ''}`,
