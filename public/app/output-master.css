@@ -340,7 +340,9 @@
   transform: translateX(-50%);
   font-size: 10px;
   line-height: 1;
-  color: var(--vip-text-dim);
+  /* AA: the label is a child of the semi-opaque white tick, so it composites
+     over a mid-grey; --vip-text-dim measured below 4.5:1 there (shell-qa). */
+  color: var(--vip-text-primary, #f4eef1);
   white-space: nowrap;
 }
 #section-output .vip-master-notch {
