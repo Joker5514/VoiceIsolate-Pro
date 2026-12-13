@@ -259,3 +259,21 @@ body.eng-console #vip-proc-badge .vip-pb-label { white-space: normal !important;
   body.v3 #landingTransport #landingReady { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; line-height: 1.25; min-width: 0; }
 }
 
+
+/* Drawer open: the bar row keeps brand + actions + close on one line */
+@media (max-width: 1023.98px) {
+  html body.eng-console .hdr.is-menu-open > .hdr-left { flex: 1 1 0 !important; }
+  html body.eng-console .hdr.is-menu-open > .hdr-scale { align-items: center !important; }
+}
+
+
+@media (max-width: 1023.98px) {
+  html body.eng-console .hdr.is-menu-open > .hdr-left { flex: 1 1 120px !important; }
+  /* Row break between the bar and the drawer rows */
+  html body.eng-console .hdr.is-menu-open::before {
+    content: "" !important; display: block !important; position: static !important; order: 18 !important;
+    flex: 0 0 100% !important; width: 100% !important; height: 0 !important; margin: 0 !important; padding: 0 !important;
+    background: none !important; border: 0 !important; box-shadow: none !important; opacity: 1 !important; animation: none !important;
+  }
+}
+
