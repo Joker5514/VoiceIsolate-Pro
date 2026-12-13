@@ -17,7 +17,7 @@ describe('mission-100 pass 2: lock reachability', () => {
   const css = read('public/app/engineer-console.css');
 
   test('fixed dock reserves scroll-padding-bottom equal to its height', () => {
-    const m = js.match(/function syncDockScrollPadding\(card\)\s*{([\s\S]*?)\n  }\n/);
+    const m = js.match(/function syncDockScrollPadding\(card\)\s*{([\s\S]*?)\n {2}}\n/);
     expect(m).not.toBeNull();
     expect(m[1]).toMatch(/scrollPaddingBottom/);
     expect(m[1]).toMatch(/ResizeObserver/);
@@ -25,7 +25,7 @@ describe('mission-100 pass 2: lock reachability', () => {
   });
 
   test('rack nav unsticks when it would eat >40% of a short rack scroller', () => {
-    const m = js.match(/function syncRackNavScrollPadding\(nav\)\s*{([\s\S]*?)\n  }\n/);
+    const m = js.match(/function syncRackNavScrollPadding\(nav\)\s*{([\s\S]*?)\n {2}}\n/);
     expect(m).not.toBeNull();
     expect(m[1]).toMatch(/clientHeight \* 0\.4/);
     expect(m[1]).toMatch(/dataset\.unstick = '1'/);
