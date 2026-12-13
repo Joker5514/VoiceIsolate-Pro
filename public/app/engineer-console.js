@@ -146,6 +146,7 @@
       nav.appendChild(a);
     }
     colRack.insertBefore(nav, colRack.firstChild);
+    syncRackNavScrollPadding(nav);
 
     // Relabel module subtitles (visual only)
     annotateSummary('#section-gate', 'Input & pre-cleaning');
@@ -1024,6 +1025,30 @@
   function formatSec(sec) {
     const t = Math.max(0, Math.round(Number(sec) || 0));
     return t >= 60 ? `${Math.floor(t / 60)}m ${t % 60}s` : `${t}s`;
+  }
+
+  /**
+   * The sticky rack nav wraps to 2-3 rows in the ~310px rack, taller than the
+   * static 56px scroll-padding-top. scrollIntoView (nav pills, keyboard focus)
+   * then parked controls - slider locks included - under the nav. Keep the
+   * scroll container's padding equal to the nav's real height.
+   */
+  function syncRackNavScrollPadding(nav) {
+    const scroller = () => {
+      for (let n = nav.parentElement; n && n !== document.body; n = n.parentElement) {
+        const oy = getComputedStyle(n).overflowY;
+        if (oy === 'auto' || oy === 'scroll') return n;
+      }
+      return null;
+    };
+    const apply = () => {
+      const sc = scroller();
+      if (!sc) return;
+      const h = Math.ceil(nav.getBoundingClientRect().height);
+      if (h > 0) sc.style.scrollPaddingTop = (h + 8) + 'px';
+    };
+    apply();
+    if (typeof ResizeObserver === 'function') new ResizeObserver(apply).observe(nav);
   }
 
   function el(tag, cls, text) {
