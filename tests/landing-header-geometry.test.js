@@ -138,7 +138,7 @@ describe('landing header geometry', () => {
       chrome = null;
     }
     if (userDir) {
-      try { fs.rmSync(userDir, { recursive: true, force: true }); } catch { /* best effort */ }
+      try { fs.rmSync(userDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* best effort */ }
       userDir = null;
     }
   }
