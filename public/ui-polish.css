@@ -1,0 +1,279 @@
+/*
+ * ui-polish.css — Dec 2026 UI audit polish pass (loaded last on / and /app/).
+ * Layout/visual only: no IDs renamed, no data bindings touched.
+ * Motion: expo-out curve, transform/opacity only, reduced-motion safe.
+ */
+:root {
+  --vip-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --vip-font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* ── 7. Pill typography: never fall back to a serif face ─────────────── */
+.vip-ondevice { font-family: var(--vip-font-sans) !important; letter-spacing: 0.01em; }
+
+/* ── 4. Landing primary CTA: white ink on solid crimson (AA ≥ 4.5:1) ──── */
+body.v3 .v3-btn--primary,
+body.v3 .v3-console__cta { background: #d90429; color: #fff; }
+body.v3 .v3-btn--primary:hover,
+body.v3 .v3-console:hover .v3-console__cta { background: #b5021f; color: #fff; }
+
+/* ── 5. Landing transport dock never covers content ───────────────────── */
+body.v3 { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important; }
+@media (max-width: 600px) {
+  body.v3 { padding-bottom: calc(140px + env(safe-area-inset-bottom, 0px)) !important; }
+  body.v3 #landingTransport > summary.pac-bar { flex-wrap: wrap; row-gap: 6px; column-gap: 10px; }
+  body.v3 #landingTransport #playSlot { order: 1; }
+  body.v3 #landingTransport #timeReadout { order: 2; }
+  body.v3 #landingTransport .pac-bar__seek { order: 3; flex: 1 1 0; min-width: 0; }
+  body.v3 #landingTransport #landingReady {
+    order: 4; flex: 1 1 0; min-width: 0; max-width: none;
+    white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25;
+  }
+  body.v3 #landingTransport #landingProcessBar { order: 5; margin-left: auto; }
+  body.v3 #landingTransport .pac-chevron { order: 6; }
+}
+
+/* ── 6. Debug tools are opt-in (?debug=1); closed panel is unreachable ── */
+body:not(.vip-debug-mode) #vip-debug-toggle,
+body:not(.vip-debug-mode) .vip-engineer-nav__item[data-nav="audit"] { display: none !important; }
+#vip-debug-panel.hidden {
+  visibility: hidden;
+  transition: opacity 180ms var(--vip-ease-out), transform 180ms var(--vip-ease-out), visibility 0s linear 180ms;
+}
+
+/* ── 7. Motion: GPU-only, no infinite paint loops ─────────────────────── */
+body.eng-console .hdr,
+body.eng-console .hdr-icon,
+body.eng-console .hdr-title,
+body.eng-console .processing-card,
+body.eng-console #engineerInspector > details,
+body.eng-console details.vip-section,
+body.eng-console .vip-section { animation: none !important; }
+body.eng-console .hdr-title { background-position: 0 50% !important; }
+body.eng-console .hdr-icon svg { shape-rendering: geometricPrecision; transform: translateZ(0); }
+body.eng-console .hdr-icon { filter: none !important; image-rendering: auto; }
+body.eng-console :is(button, a, input, select, summary, label, .btn, .nc-tab, .nc-btn, .vip-block, details, .slider-row, .vip-section-body, .vip-engineer-nav__item) {
+  transition-property: color, background-color, border-color, opacity, transform !important;
+  transition-duration: 200ms !important;
+  transition-timing-function: var(--vip-ease-out) !important;
+}
+
+/* ── 7. Clipped labels ────────────────────────────────────────────────── */
+body.eng-console .dsp-slider-row .sr-label { overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+body.eng-console #fileInfo { min-width: 0; flex: 1 1 auto; white-space: normal; overflow: visible; text-overflow: clip; }
+body.eng-console #uploadZone { box-sizing: border-box; max-width: 100%; overflow-wrap: anywhere; overflow: visible; }
+body.eng-console #heroStatus,
+body.eng-console .vip-pb-label { white-space: normal; overflow: visible; text-overflow: clip; }
+
+/* ── 1. Compact mobile / tablet header + one drawer for utilities ─────── */
+.hdr-menu-toggle { display: none; }
+@media (max-width: 1023.98px) {
+  html body.eng-console .hdr {
+    display: flex !important; flex-wrap: nowrap !important; align-items: center !important;
+    justify-content: flex-start !important; gap: 8px !important;
+    min-height: 60px !important; height: auto !important;
+    padding: 8px max(12px, env(safe-area-inset-left, 0px)) !important;
+    grid-template-columns: none !important;
+  }
+  html body.eng-console .hdr > .hdr-left {
+    display: flex !important; flex: 1 1 auto !important; min-width: 0 !important;
+    flex-wrap: nowrap !important; justify-content: flex-start !important; gap: 10px !important; margin: 0 !important; width: auto !important;
+  }
+  html body.eng-console .hdr > .hdr-left > :not(.hdr-icon):not(:nth-child(2)) { display: none !important; }
+  html body.eng-console .hdr > .hdr-left > :nth-child(2) { min-width: 0; align-items: flex-start; }
+  html body.eng-console .hdr .hdr-title { font-size: 16px !important; line-height: 1.15; white-space: nowrap; letter-spacing: -0.01em; }
+  html body.eng-console .hdr .hdr-ver { display: none !important; }
+  html body.eng-console .hdr .hdr-icon { width: 32px !important; height: 32px !important; flex: none; }
+  html body.eng-console .hdr > :is(.hdr-scale, .nc-latency, .hdr-actions, #statsToggle, #hdrStats, #ncFileChip, .vip-unified-nav) { display: none !important; }
+  html body.eng-console .hdr > :is(#ncImport, #ncExport) {
+    display: inline-flex !important; align-items: center; justify-content: center;
+    flex: none !important; width: auto !important; min-width: 44px !important; min-height: 44px !important; height: 44px !important;
+    padding: 0 12px !important; margin: 0 !important; font-size: 11.5px !important; letter-spacing: 0.08em !important;
+  }
+  html body.eng-console .hdr > .hdr-menu-toggle {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    width: 44px; height: 44px; padding: 0; border-radius: 12px;
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12); color: #f4f7fa; cursor: pointer;
+  }
+  .hdr-menu-toggle__bars { position: relative; width: 18px; height: 12px; display: block; }
+  .hdr-menu-toggle__bars::before, .hdr-menu-toggle__bars::after, .hdr-menu-toggle__bars span {
+    content: ""; position: absolute; left: 0; right: 0; height: 1.5px; border-radius: 2px; background: currentColor;
+    transition: transform 260ms var(--vip-ease-out), opacity 200ms var(--vip-ease-out);
+  }
+  .hdr-menu-toggle__bars::before { top: 0; }
+  .hdr-menu-toggle__bars span { top: 5.25px; }
+  .hdr-menu-toggle__bars::after { bottom: 0; }
+  .hdr.is-menu-open .hdr-menu-toggle__bars::before { transform: translateY(5.25px) rotate(45deg); }
+  .hdr.is-menu-open .hdr-menu-toggle__bars span { opacity: 0; transform: scaleX(0.4); }
+  .hdr.is-menu-open .hdr-menu-toggle__bars::after { transform: translateY(-5.25px) rotate(-45deg); }
+
+  /* Drawer: utilities + section nav stack under the bar */
+  html body.eng-console .hdr.is-menu-open { flex-wrap: wrap !important; row-gap: 10px !important; }
+  html body.eng-console .hdr.is-menu-open > :is(.hdr-scale, .nc-latency, .hdr-actions, #ncFileChip, .vip-unified-nav) {
+    display: flex !important; order: 20; flex: 1 1 100% !important; flex-wrap: wrap; gap: 8px;
+    justify-content: flex-start !important; margin: 0 !important; width: 100% !important; max-width: none !important;
+    animation: vip-drawer-in 420ms var(--vip-ease-out) both;
+  }
+  html body.eng-console .hdr.is-menu-open > #ncFileChip { order: 19; justify-content: flex-start !important; align-self: flex-start; flex: 0 1 auto !important; width: auto !important; }
+  html body.eng-console .hdr.is-menu-open > .nc-latency { order: 19; flex: 0 1 auto !important; width: auto !important; align-items: center; flex-direction: row; gap: 8px; }
+  html body.eng-console .hdr.is-menu-open > .vip-unified-nav { order: 21; padding: 8px 0 0 !important; border: 0 !important; border-top: 1px solid rgba(255,255,255,0.08) !important; background: none !important; box-shadow: none !important; }
+  html body.eng-console .hdr.is-menu-open > .hdr-actions > *,
+  html body.eng-console .hdr.is-menu-open > .vip-unified-nav > .vip-engineer-nav__item { min-height: 44px; display: inline-flex; align-items: center; }
+  html body.eng-console .hdr.is-menu-open > .vip-unified-nav > .vip-ondevice { flex: 1 1 100%; justify-content: center; min-height: 36px; }
+  html body.eng-console .hdr.is-menu-open > .hdr-scale button { min-width: 44px; min-height: 44px; }
+  html body.eng-console .vip-unified-nav { display: none !important; }
+  html body.eng-console .hdr.is-menu-open > .vip-unified-nav { display: flex !important; }
+
+  /* Mode toggle: one compact segmented row */
+  html body.eng-console #ncModeTabs { padding: 10px 12px 4px !important; margin: 0 !important; }
+  html body.eng-console #ncModeTabs .nc-tab { min-height: 44px !important; padding-top: 0 !important; padding-bottom: 0 !important; }
+
+  /* Bottom dock: transport + field nav read as one unit */
+  html body.eng-console #psFieldNav .ps-field-nav__btn { min-height: 44px; }
+
+  /* ── 2. ≥44px touch targets across the rack ──────────────────────────── */
+  html body.eng-console input[type="range"][id^="sl_"] { min-height: 44px !important; height: 44px !important; }
+  html body.eng-console input[id^="val_"] { min-height: 44px !important; height: 44px !important; min-width: 56px !important; box-sizing: border-box; }
+  html body.eng-console :is(.slider-lock-btn, .slider-reset-btn) { min-width: 44px !important; min-height: 44px !important; width: 44px !important; height: 44px !important; }
+  html body.eng-console :is(.btn-preset, #resetSlidersBtn, #vipAbBtn, .btn-reset-group, .vip-explain__q, .vip-block-btn, .ps-quick-strip__btn) { min-height: 44px !important; min-width: 44px !important; }
+  html body.eng-console #vipStemPath a { display: inline-flex !important; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 12px !important; box-sizing: border-box; }
+  html body.eng-console :is(main, section, .hdr, #psFieldNav, details) :is(button, select, a.btn, [role="tab"], [role="button"]) { min-height: 44px; min-width: 44px; }
+  html body.eng-console label:has(> input[type="checkbox"]),
+  html body.eng-console label:has(> input[type="radio"]) { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; min-width: 44px; padding: 0 6px; box-sizing: border-box; cursor: pointer; }
+  html body.eng-console input[type="checkbox"], html body.eng-console input[type="radio"] { width: 20px; height: 20px; }
+}
+
+/* Tablet (600–1023): real tablet layout, not the stretched phone stack */
+@media (min-width: 600px) and (max-width: 1023.98px) {
+  html body.eng-console .hdr .hdr-ver { display: block !important; font-size: 9.5px !important; }
+  html body.eng-console .hdr > #ncFileChip { display: inline-flex !important; flex: 0 1 auto !important; min-width: 0; max-width: 220px; }
+  html body.eng-console #vipHero .vip-hero-inner {
+    display: grid !important; grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr) !important;
+    align-items: center !important; gap: 28px !important; text-align: left !important;
+  }
+  html body.eng-console #vipHero .vip-hero-copy { align-items: flex-start !important; text-align: left !important; }
+  html body.eng-console #vipHero :is(.vip-hero-cta-row, .vip-hero-scene, .vip-hero-trust) { justify-content: flex-start !important; }
+}
+
+/* ── 3. Workstation 1280×800: give the stage and session room to breathe ─ */
+@media (min-width: 1024px) and (max-width: 1365.98px) {
+  body.eng-console.ws #vipHero #heroStatus { min-width: 0; flex: 1 1 auto; white-space: normal; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; text-overflow: clip; }
+}
+
+@keyframes vip-drawer-in {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hdr-menu-toggle__bars::before, .hdr-menu-toggle__bars::after, .hdr-menu-toggle__bars span { transition: none !important; }
+  html body.eng-console .hdr.is-menu-open > * { animation: none !important; }
+}
+
+/* ── Audit pass 2 ─────────────────────────────────────────────────────── */
+@media (max-width: 1023.98px) {
+  html body.eng-console .hdr { flex-direction: row !important; }
+  html body.eng-console .hdr > .hdr-left { flex-direction: row !important; align-items: center !important; }
+  html body.eng-console .hdr.is-menu-open > .hdr-menu-toggle { order: 2; }
+}
+@media (max-width: 600px) {
+  body.v3 #landingTransport .pac-bar__seek { flex: 1 0 calc(100% - 210px) !important; }
+  body.v3 #landingTransport #landingReady {
+    -webkit-line-clamp: unset !important; display: block !important; font-size: 11px; align-self: center;
+  }
+}
+/* 1024–1440 × ≤900 workstation: reclaim vertical chrome for the analyser */
+@media (min-width: 1024px) and (max-height: 900px) {
+  body.eng-console.ws #ncModeTabs { padding: 6px 0 !important; margin: 0 !important; }
+  body.eng-console.ws #ncModeTabs .nc-tab { min-height: 36px !important; padding-top: 0 !important; padding-bottom: 0 !important; }
+  body.eng-console.ws #ncModeTabs .nc-tabs { padding: 3px !important; }
+  body.eng-console.ws #ncBottom { min-height: 0 !important; padding-top: 6px !important; padding-bottom: 6px !important; }
+  body.eng-console.ws #ncBottom .nc-channel { padding-top: 8px !important; padding-bottom: 8px !important; min-height: 0 !important; }
+  body.eng-console.ws #ncBottom :is(button, .nc-scene-btn) { min-height: 36px !important; padding-top: 0 !important; padding-bottom: 0 !important; }
+}
+
+
+/* ── Audit pass 3 ─────────────────────────────────────────────────────── */
+@media (max-width: 1023.98px) {
+  html body.eng-console .hdr > .hdr-left { overflow: hidden !important; gap: 8px !important; }
+  html body.eng-console .hdr .hdr-icon { width: 28px !important; height: 28px !important; }
+  html body.eng-console .hdr .hdr-icon svg { width: 22px; height: 22px; }
+  html body.eng-console .hdr .hdr-title { font-size: 15px !important; overflow: hidden; text-overflow: ellipsis; }
+  html body.eng-console .hdr > :is(#ncImport, #ncExport) { padding: 0 10px !important; font-size: 11px !important; letter-spacing: 0.05em !important; }
+  html body.eng-console .hdr { gap: 6px !important; }
+}
+@media (max-width: 600px) {
+  body.v3 #landingTransport > summary.pac-bar { flex-wrap: wrap !important; }
+  body.v3 #landingTransport #landingReady { flex: 1 1 0 !important; min-width: 0 !important; max-width: none !important; width: auto !important; }
+}
+/* Library panel grows with its toolbar instead of spilling over the next block */
+body.eng-console #fileLibraryPanel { height: auto !important; min-height: 0 !important; }
+body.eng-console.ws .file-library-toolbar :is(button, a) { min-height: 32px; }
+
+
+/* ── Audit pass 4 ─────────────────────────────────────────────────────── */
+@media (max-width: 600px) {
+  body.v3 #landingTransport .pac-bar__seek { flex: 1 1 120px !important; }
+  body.v3 #landingTransport #landingReady { flex: 1 1 120px !important; min-width: 120px !important; }
+}
+@media (min-width: 1024px) and (max-height: 900px) {
+  /* The sticky rack search row covered rows in the short rack column */
+  body.eng-console.ws .control-search-row { position: static !important; }
+}
+@media (min-width: 1024px) and (max-height: 860px) {
+  /* Readouts + scene chips duplicate the meters and the session-bar scene
+     select; on short screens the analyser gets that height instead. */
+  body.eng-console.ws.neural-console #ncBottom { display: none !important; }
+}
+@media (max-width: 600px) {
+  .ps-titlebar .ps-logo { display: inline-flex; align-items: center; min-height: 44px; }
+}
+
+
+/* ── Audit pass 5: motion budget ──────────────────────────────────────── */
+/* Hidden overlay: nothing animates while nobody can see it. */
+#processingOverlay[aria-hidden="true"],
+#processingOverlay[aria-hidden="true"] *,
+#processingOverlay[aria-hidden="true"] *::before,
+#processingOverlay[aria-hidden="true"] *::after { animation-play-state: paused !important; }
+/* Decorative paint loops (background-position / box-shadow) are retired. */
+body.eng-console::after,
+body.eng-console details#section-processing::before,
+body.eng-console #pipeFill,
+body.eng-console .np-live-badge { animation: none !important; }
+body.eng-console .np-live-badge { animation: np-badge-blink 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite !important; }
+/* Meter / progress fills are driven per frame by JS; a width/height
+   transition only re-laid them out twice. */
+body.eng-console :is(#bootSplashProgress, #processingBarFill, #pipelineFill, #pipeFill, [id^="metric"][id$="Fill"], .vu-meter-fill, .vu-meter-peak, .dbg-spark-bar, [class*="-fill"]) { transition: none !important; }
+body.eng-console svg.upload-svg { transition: transform 240ms var(--vip-ease-out), opacity 240ms var(--vip-ease-out) !important; }
+body.eng-console ol.vip-ts-steps { transition: opacity 320ms var(--vip-ease-out), transform 320ms var(--vip-ease-out) !important; }
+
+
+/* ── Audit pass 6 ─────────────────────────────────────────────────────── */
+body.eng-console.ws #vip-block-engineer-session-column > details:not([style*="height"]) { height: auto !important; max-height: none !important; }
+body.eng-console .upload-row { flex-wrap: wrap !important; row-gap: 8px; }
+body.eng-console .upload-row > button { flex: 0 0 auto !important; width: auto !important; white-space: nowrap; }
+body.eng-console .vip-hero-trust-text { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; }
+body.eng-console #vip-proc-badge .vip-pb-label { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; min-width: 0; }
+@media (min-width: 601px) {
+  body.v3 #landingTransport #landingReady { white-space: normal !important; overflow: visible !important; text-overflow: clip !important; line-height: 1.25; min-width: 0; }
+}
+
+
+/* Drawer open: the bar row keeps brand + actions + close on one line */
+@media (max-width: 1023.98px) {
+  html body.eng-console .hdr.is-menu-open > .hdr-left { flex: 1 1 0 !important; }
+  html body.eng-console .hdr.is-menu-open > .hdr-scale { align-items: center !important; }
+}
+
+
+@media (max-width: 1023.98px) {
+  html body.eng-console .hdr.is-menu-open > .hdr-left { flex: 1 1 120px !important; }
+  /* Row break between the bar and the drawer rows */
+  html body.eng-console .hdr.is-menu-open::before {
+    content: "" !important; display: block !important; position: static !important; order: 18 !important;
+    flex: 0 0 100% !important; width: 100% !important; height: 0 !important; margin: 0 !important; padding: 0 !important;
+    background: none !important; border: 0 !important; box-shadow: none !important; opacity: 1 !important; animation: none !important;
+  }
+}
+
