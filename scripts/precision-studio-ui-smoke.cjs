@@ -6,6 +6,23 @@ const http = require('http');
 const path = require('path');
 const { launchChromium } = require('./lib/launch-chromium.cjs');
 
+// The neural Engineer shell (4eb7a5d, 33278cc) hides the hero pill row
+// (.vip-hero-tier { display: none }) and shows the .nc-tab strip, which drives
+// the same [data-hero-tier] pills. Click the control a user can see, and prove
+// it is visible and that the tab and the pill both report the new tier.
+async function pickTier(page, tier) {
+  const tab = page.locator('.nc-tab[data-nc-tier="' + tier + '"]');
+  await tab.first().waitFor({ state: 'visible', timeout: 10000 });
+  const visible = await tab.evaluateAll((els) => els.filter((e) => e.checkVisibility()).length);
+  if (visible !== 1) throw new Error('expected one visible tier tab for ' + tier + ' (got ' + visible + ')');
+  await tab.filter({ visible: true }).click({ timeout: 3000 });
+  await page.waitForFunction((t) => {
+    const pill = document.querySelector('[data-hero-tier="' + t + '"]');
+    const nc = document.querySelector('.nc-tab[data-nc-tier="' + t + '"]');
+    return pill?.getAttribute('aria-pressed') === 'true' && nc?.getAttribute('aria-selected') === 'true';
+  }, tier, { timeout: 3000 });
+}
+
 const ROOT = path.join(__dirname, '..');
 
 function getFreePort() {
@@ -117,7 +134,7 @@ function waitForServer(base, timeoutMs = 20000) {
     check(await page.locator('#processBtn').count() === 1, 'studio processBtn');
     check(await page.locator('#fileInput').count() === 1, 'studio fileInput');
     check(await page.locator('[data-hero-tier="creator"]').count() === 1, 'Quick tier pill');
-await page.click('[data-hero-tier="creator"]', { timeout: 3000 });
+await pickTier(page, 'creator');
     await page.waitForTimeout(200);
     const tier = await page.evaluate(() => document.getElementById('vipHero')?.dataset.workflowTier);
     check(tier === 'creator', `Quick maps to creator (got ${tier})`);
