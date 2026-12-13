@@ -443,7 +443,7 @@
 /* Phone speed and compare rules in mobile.css do not apply inside this module. */
 :is(body.eng-console, body.v3) .pac .tp-speed,
 :is(body.eng-console, body.v3) .pac .tp-ab { display: flex !important; }
-:is(body.eng-console, body.v3) .pac .tp-ab-label { display: inline-flex !important; }
+:is(body.eng-console, body.v3) .pac .tp-ab-label:not([hidden]) { display: inline-flex !important; }
 
 /* Below the workstation breakpoint the module is a bottom dock. */
 :is(body.eng-console, body.v3).ec-skin:not(.ws) > details.transport-card.pac {

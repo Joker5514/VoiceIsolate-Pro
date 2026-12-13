@@ -315,7 +315,8 @@ body.eng-console.neural-console .nc-vu-face {
   box-shadow: 0 0 0 1px var(--nc-brass-dark), inset 0 1px 0 rgba(255, 255, 240, 0.5), 0 8px 16px rgba(0, 0, 0, 0.4);
   overflow: hidden;
 }
-body.eng-console.neural-console .nc-vu-face svg { width: 100%; height: 100%; display: block; }
+/* SVG text paints with fill; keep color equal to the tick ink so text inherits a readable value. */
+body.eng-console.neural-console .nc-vu-face svg { width: 100%; height: 100%; display: block; color: #3a2e1a; }
 body.eng-console.neural-console .nc-vu-label {
   font-size: 9px;
   font-weight: 700;
