@@ -195,19 +195,31 @@
 
   /**
    * One biquad pass over x in place, in chunks; awaits yieldFn between
-   * chunks so a long file stays cancellable.
+   * chunks so a long file stays cancellable. Coefficients and state live in
+   * locals and each direction has its own loop (no per-sample property loads
+   * or direction test). The arithmetic and its order are unchanged, so the
+   * output is bit-identical to the previous loop.
    */
   async function runBiquad(x, c, reverse, yieldFn) {
+    const b0 = c.b0; const b1 = c.b1; const b2 = c.b2; const a1 = c.a1; const a2 = c.a2;
     let x1 = 0; let x2 = 0; let y1 = 0; let y2 = 0;
     const n = x.length;
     for (let s0 = 0; s0 < n; s0 += CHUNK) {
       const end = Math.min(n, s0 + CHUNK);
-      for (let s = s0; s < end; s++) {
-        const i = reverse ? n - 1 - s : s;
-        const v = x[i];
-        const y = c.b0 * v + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2;
-        x2 = x1; x1 = v; y2 = y1; y1 = y;
-        x[i] = y;
+      if (reverse) {
+        for (let i = n - 1 - s0, stop = n - 1 - end; i > stop; i--) {
+          const v = x[i];
+          const y = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+          x2 = x1; x1 = v; y2 = y1; y1 = y;
+          x[i] = y;
+        }
+      } else {
+        for (let i = s0; i < end; i++) {
+          const v = x[i];
+          const y = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+          x2 = x1; x1 = v; y2 = y1; y1 = y;
+          x[i] = y;
+        }
       }
       if (yieldFn && end < n) await yieldFn();
     }
@@ -220,9 +232,11 @@
    * @param {number} sampleRate
    * @param {(() => Promise<void> | void) | null} [yieldFn] awaited between
    *   filter chunks (MLWorker passes its cancellation point)
+   * @param {((fraction: number) => void) | null} [onProgress] called with
+   *   0..1 after each notch so the host can report that the filter is moving
    * @returns {Promise<{ samples: Float32Array, hum: { fundamental: number, harmonics: number[] } | null }>}
    */
-  async function removeMainsHum(samples, sampleRate, yieldFn = null) {
+  async function removeMainsHum(samples, sampleRate, yieldFn = null, onProgress = null) {
     const hum = detectMainsHum(samples, sampleRate);
     if (!hum) return { samples, hum: null };
     const bandwidth = hum.fundamental / Q_FUNDAMENTAL;
@@ -238,10 +252,12 @@
       work[pad + n + i] = 2 * samples[n - 1] - samples[n - 2 - i];
     }
     for (let i = 0; i < n; i++) work[pad + i] = samples[i];
-    for (const f of hum.harmonics) {
-      const c = notchCoefficients(f, bandwidth, sampleRate);
+    const total = hum.harmonics.length;
+    for (let h = 0; h < total; h++) {
+      const c = notchCoefficients(hum.harmonics[h], bandwidth, sampleRate);
       await runBiquad(work, c, false, yieldFn);
       await runBiquad(work, c, true, yieldFn);
+      if (onProgress) onProgress((h + 1) / total);
     }
     return { samples: work.subarray(pad, pad + n), hum };
   }
