@@ -73,7 +73,11 @@ function check(name, ok, detail = '') {
 
 (async () => {
   await waitForServer();
-  const browser = await launchChromium({ headless: HEADLESS });
+  // Live params only move while the AudioContext renders. Without a user
+  // gesture Chromium's autoplay policy leaves it 'suspended', so whether the
+  // ramps settled depended on luck (main 8e6a302: 4/4 runs failed in a fresh
+  // worktree). Same flag as landing-smoke, live-smoke and the debug scripts.
+  const browser = await launchChromium({ headless: HEADLESS, args: ['--no-sandbox', '--autoplay-policy=no-user-gesture-required'] });
   const page = await browser.newContext().then((c) => c.newPage());
   const errors = [];
   // Only JS errors matter here; the frozen legacy /app/ page makes external
@@ -127,11 +131,23 @@ function check(name, ok, detail = '') {
     move('limThresh', -3);
     move('compRatio', 8);
     move('stereoWidth', 150);
-    // Let the live setTargetAtTime ramps settle (tau≈30 ms → ~10 tau).
-    await new Promise((r) => setTimeout(r, 400));
+    // Let the live setTargetAtTime ramps settle (tau≈30 ms → ~13 tau).
+    // The ramps advance on the AUDIO clock, not the wall clock: under CPU
+    // load headless Chromium's render thread lags, so a fixed 400 ms
+    // setTimeout read half-settled params (eqMid 8.92, wet 0.406; failed on
+    // main 8e6a302 4/4 runs in a fresh worktree). Wait until the context
+    // itself has rendered 400 ms past the moves. Targets are unchanged.
+    const t0 = app.ctx.currentTime;
+    const deadline = performance.now() + 10000;
+    while (app.ctx.currentTime - t0 < 0.4 && performance.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    const settledAudioSec = app.ctx.currentTime - t0;
 
     return {
       bridgeReady: true,
+      settledAudioSec,
+      ctxState: app.ctx.state,
       playing: bridge.isPlaying(),
       duration: bridge.duration(),
       eqMidGain: mix.graphicBands.get('mid').gain.value,
@@ -149,6 +165,7 @@ function check(name, ok, detail = '') {
   check('Live-Mix bridge instantiates in /app/', result.bridgeReady === true);
   if (result.bridgeReady) {
     check('playback running through the bridge', result.playing === true);
+    check('audio clock advanced >= 400 ms after the slider moves', result.settledAudioSec >= 0.4, `${result.settledAudioSec.toFixed(3)} s (${result.ctxState})`);
     check('buffer loaded (≈1 s)', Math.abs(result.duration - 1) < 0.05, `${result.duration}s`);
     check('eqMid slider → graphic-EQ band live', Math.abs(result.eqMidGain - 9) < 0.001, `gain ${result.eqMidGain}`);
     check('outGain slider → output trim live', Math.abs(result.outputTrim - Math.pow(10, 6 / 20)) < 0.01, `${result.outputTrim.toFixed(3)}`);
