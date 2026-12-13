@@ -703,3 +703,12 @@ body.v3 .pac .compare-row__ab .vip-btn[aria-pressed="true"] {
     padding-bottom: calc(72px + var(--ps-field-nav-h, 64px) + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* Engineer: Process stays on the collapsed bar (same node moves into the
+   Processing group while the dock is open). */
+body.eng-console details.transport-card.pac > summary.pac-bar #pacProcessBar {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+body.eng-console details.transport-card.pac > summary.pac-bar #pacProcessBar:empty { display: none; }
+body.eng-console details.transport-card.pac > summary.pac-bar #processBtn { white-space: nowrap; }

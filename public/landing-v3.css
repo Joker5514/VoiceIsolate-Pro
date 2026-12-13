@@ -53,7 +53,8 @@ body.v3 {
   overflow-x: clip;
 }
 body.v3::before, body.v3::after { content: none; display: none; }
-html:has(body.v3) { scroll-behavior: smooth; scroll-padding-top: 60px; background: #0a0e14; }
+/* scroll-padding-bottom keeps scrolled-to controls above the fixed transport dock (53px). */
+html:has(body.v3) { scroll-behavior: smooth; scroll-padding-top: 60px; scroll-padding-bottom: 80px; background: #0a0e14; }
 body.v3 a { color: var(--v3-cyan); text-underline-offset: 3px; }
 body.v3 a:hover { color: var(--v3-cyan-hi); }
 /* The skip link paints white on --action-process-solid; the cyan link colour
