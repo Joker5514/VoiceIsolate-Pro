@@ -7,6 +7,7 @@
 
 const fs = require('fs');
 const http = require('http');
+const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const { resolveExecutable } = require('../scripts/lib/launch-chromium.cjs');
@@ -29,9 +30,7 @@ function chromeBinary() {
 
 describe('landing header geometry', () => {
   let server;
-  let chrome;
   let origin;
-  let send;
   const pageExceptions = [];
   const reqUrls = new Map();
 
@@ -61,29 +60,41 @@ describe('landing header geometry', () => {
     });
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     origin = `http://127.0.0.1:${server.address().port}`;
-    const debugPort = 9600 + (server.address().port % 300);
+  }, 30000);
+
+  // Every width gets its OWN Chrome process (fresh profile, fresh debug port,
+  // fresh CDP socket). The flake needed an earlier case in the same Chrome: a
+  // width run alone passed 0/8 failures, and the failing runs were the ones
+  // that followed other widths in a shared browser. No browser state survives
+  // from one case to the next now.
+  let chrome = null;
+  let userDir = null;
+  let send = null;
+  async function launchBrowser() {
     const binary = chromeBinary();
     if (!binary) throw new Error('No Chrome binary. Set VIP_CHROMIUM_PATH to the executable.');
+    userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vip-hdr-'));
     let spawnError = null;
     chrome = spawn(binary, [
       '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
-      `--remote-debugging-port=${debugPort}`, 'about:blank',
+      `--user-data-dir=${userDir}`, '--remote-debugging-port=0', 'about:blank',
     ], { stdio: 'ignore' });
     chrome.on('error', (err) => { spawnError = err; });
-    let version;
-    for (let i = 0; i < 50; i += 1) {
+    // Port 0 + DevToolsActivePort: no fixed-port collisions between sequential
+    // or concurrent runs. Line 1 is the port, line 2 the browser WS path.
+    let wsUrl = null;
+    for (let i = 0; i < 100 && !wsUrl && !spawnError; i += 1) {
       try {
-        const res = await fetch(`http://127.0.0.1:${debugPort}/json/version`);
-        if (res.ok) {
-          version = await res.json();
-          break;
-        }
+        const [port, wsPath] = fs.readFileSync(path.join(userDir, 'DevToolsActivePort'), 'utf8').trim().split('\n');
+        if (port && wsPath) wsUrl = `ws://127.0.0.1:${port}${wsPath}`;
       } catch { /* chrome is still booting */ }
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      if (!wsUrl) await new Promise((resolve) => setTimeout(resolve, 100));
     }
     if (spawnError) throw new Error(`Chrome failed to start (${binary}): ${spawnError.message}`);
-    if (!version) throw new Error(`headless Chrome did not open a debug port (${binary})`);
-    const ws = new WebSocket(version.webSocketDebuggerUrl);
+    if (!wsUrl) throw new Error(`headless Chrome did not open a debug port (${binary})`);
+    pageExceptions.length = 0;
+    reqUrls.clear();
+    const ws = new WebSocket(wsUrl);
     await new Promise((resolve, reject) => {
       ws.addEventListener('open', resolve);
       ws.addEventListener('error', reject);
@@ -115,11 +126,27 @@ describe('landing header geometry', () => {
       });
     };
     send.ws = ws;
-  }, 30000);
+  }
+
+  async function closeBrowser() {
+    if (send && send.ws) send.ws.close();
+    send = null;
+    if (chrome) {
+      const exited = new Promise((resolve) => { chrome.once('exit', resolve); });
+      if (chrome.exitCode === null) chrome.kill('SIGKILL');
+      await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 3000))]);
+      chrome = null;
+    }
+    if (userDir) {
+      try { fs.rmSync(userDir, { recursive: true, force: true }); } catch { /* best effort */ }
+      userDir = null;
+    }
+  }
+
+  afterEach(closeBrowser);
 
   afterAll(async () => {
-    if (send && send.ws) send.ws.close();
-    if (chrome) chrome.kill('SIGKILL');
+    await closeBrowser();
     if (server) await new Promise((resolve) => server.close(resolve));
   });
 
@@ -129,11 +156,10 @@ describe('landing header geometry', () => {
   // ~1 of 5 runs the landing modules never executed (no header nav block,
   // no DBG/Diagnostics toggles, no page exception) and the test burned its
   // 20 s budget, then failed.
-  let currentTarget = null;
   async function freshPage(metrics) {
-    if (currentTarget) await send('Target.closeTarget', { targetId: currentTarget }).catch(() => {});
+    await closeBrowser();
+    await launchBrowser();
     const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
-    currentTarget = targetId;
     const attached = await send('Target.attachToTarget', { targetId, flatten: true });
     send.sessionId = attached.sessionId;
     await send('Page.enable', {}, send.sessionId);
