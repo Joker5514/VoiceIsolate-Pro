@@ -44,7 +44,7 @@ function stripComments(text) {
 function filesCalling(files, pattern) {
   return files
     .filter((file) => pattern.test(stripComments(fs.readFileSync(file, 'utf8'))))
-    .map((file) => path.relative(ROOT, file));
+    .map((file) => path.relative(ROOT, file).split(path.sep).join('/'));
 }
 
 describe('VIP-032 analysis routing', () => {

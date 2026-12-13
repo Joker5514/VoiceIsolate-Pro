@@ -7810,7 +7810,7 @@ class VoiceIsolatePro {
       this._extremeCircularMag = Array.from({ length: 5 }, () => new Float32Array(halfN));
       this._extremeFrameIdx = 0;
     }
-    const noiseProfile = this._extremeNoiseProfile || this._trackNoiseFloor(mag, sr, HOP);
+    const noiseProfile = this._extremeNoiseProfile || this._trackNoiseFloor(mag, sr, hop);
     if (!this._extremeNoiseProfile) this._extremeNoiseProfile = noiseProfile;
 
     const bassCrushCutoff = Math.round((bassCrush / 100) * 0.045 * fftSize);
