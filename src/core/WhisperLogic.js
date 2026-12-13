@@ -10,21 +10,58 @@
 import { framesToSegments, majoritySmooth, labelFrames } from './SegmentMerger.js';
 
 /**
- * Per-frame whisper confidence in [0, 1].
+ * Unvoiced-whisper confidence in [0, 1] (the excitation-based branch).
+ *
+ * Whispered speech is speech-shaped (formant-filtered) energy with no
+ * periodic glottal excitation (Ito, Takeda & Itakura 2005; Morris & Clements
+ * 2002). So a whisper frame is: (1) clearly above the file's own noise floor,
+ * (2) aperiodic, (3) spectrally shaped rather than flat broadband noise.
+ * None of these depends on recording gain, unlike an absolute dBFS window.
+ *
+ *  detect   = clamp((20 log10(rms / noiseFloor) - 6) / 6)   0 at +6 dB, 1 at +12 dB
+ *  unvoiced = clamp((0.55 - periodicity) / 0.2)             0.5 at 0.45 (Praat's
+ *             default voicing threshold, Boersma 1993); LPC-residual NCCF is
+ *             ~0.8-1 for voiced speech and ~0.1-0.25 for noise / whisper
+ *  shaped   = clamp((0.845 - flatness) / 0.3)               0.845 = flatness of
+ *             white Gaussian noise for this magnitude-domain measure
+ *             (geo/arith mean of Rayleigh magnitudes = 2 e^{-gamma/2} / sqrt(pi))
+ *
+ * Frames without a periodicity feature (older extractions) score 0 here.
+ * @param {object} frame
+ * @param {object} [ctx] { noiseFloor }
+ */
+export function unvoicedWhisperConfidence(frame, ctx = {}) {
+  const p = frame.periodicity;
+  if (typeof p !== 'number' || !Number.isFinite(p)) return 0;
+  // A digitally silent background has p10 rms = 0; treat it as -100 dBFS
+  // (just below 16-bit quantization noise, about -101 dBFS rms).
+  const noiseFloor = Math.max(ctx.noiseFloor > 0 ? ctx.noiseFloor : 0, 1e-5);
+  const rms = frame.rms ?? 0;
+  if (!(rms > 0)) return 0;
+  const clamp = (v) => Math.max(0, Math.min(1, v));
+  const snrFrameDb = 20 * Math.log10(rms / noiseFloor);
+  const detect = clamp((snrFrameDb - 6) / 6);
+  const unvoiced = clamp((0.55 - p) / 0.2);
+  const shaped = clamp((0.845 - (frame.flatness ?? 1)) / 0.3);
+  return clamp(detect * unvoiced * shaped);
+}
+
+/**
+ * Legacy faint-voiced-speech score in [0, 1] (absolute-level heuristic).
  * High when: low RMS, moderate speech-band energy, some harmonicity,
  * not pure noise (flatness not extreme), not pure silence.
  *
  * @param {object} frame feature frame from FeatureExtractor
  * @param {object} [ctx] { noiseFloor, snrDb }
  */
-export function whisperFrameConfidence(frame, ctx = {}) {
+export function faintSpeechConfidence(frame, ctx = {}) {
   const noiseFloor = ctx.noiseFloor ?? 0.001;
   const rms = frame.rms ?? 0;
   const rmsDb = frame.rmsDb ?? (20 * Math.log10(rms + 1e-12));
 
   // Too quiet → silence, not whisper
   if (rms < noiseFloor * 1.2 && rmsDb < -55) return 0;
-  // Loud speech is not whisper
+  // Loud speech is not faint speech
   if (rmsDb > -28) return 0;
 
   const speech = frame.speechRatio ?? 0;
@@ -47,6 +84,20 @@ export function whisperFrameConfidence(frame, ctx = {}) {
   const noisePen = Math.min(1, Math.max(0, (zcr - 0.12) * 4 + (flat - 0.55) * 2));
   const conf = Math.max(0, Math.min(1, levelScore * structure * (1 - 0.55 * noisePen)));
   return conf;
+}
+
+/**
+ * Per-frame whisper / faint-speech confidence in [0, 1]: the larger of the
+ * unvoiced-whisper score and the legacy faint-voiced-speech score. The
+ * legacy score alone gated whisper on absolute level (rmsDb in -52..-30
+ * dBFS, zero above -28 dBFS) and rewarded harmonicity/voicing, which
+ * whispers lack, so a normally recorded whisper was rejected.
+ *
+ * @param {object} frame feature frame from FeatureExtractor
+ * @param {object} [ctx] { noiseFloor, snrDb }
+ */
+export function whisperFrameConfidence(frame, ctx = {}) {
+  return Math.max(faintSpeechConfidence(frame, ctx), unvoicedWhisperConfidence(frame, ctx));
 }
 
 /**
@@ -110,7 +161,7 @@ export function detectWhisperRegions(extraction, opts = {}) {
     end: s.end,
     confidence: s.confidence,
     label: 'whisper',
-    explanation: 'Low-level speech-like energy with formant structure (not transcription)',
+    explanation: 'Unvoiced (whispered) or faint speech-like energy above the noise floor (not transcription)',
   }));
 
   const difficultSpeechRegions = framesToSegments(
@@ -178,6 +229,8 @@ export function whisperProcessingPolicy(regions, globalCtx = {}) {
 
 export default {
   whisperFrameConfidence,
+  unvoicedWhisperConfidence,
+  faintSpeechConfidence,
   difficultSpeechConfidence,
   detectWhisperRegions,
   whisperProcessingPolicy,
