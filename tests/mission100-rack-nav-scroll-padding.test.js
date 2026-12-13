@@ -12,5 +12,7 @@ test('rack nav publishes its real height as the scroller scroll-padding-top', ()
   expect(js).toMatch(/colRack\.insertBefore\(nav, colRack\.firstChild\);\s*syncRackNavScrollPadding\(nav\);/);
   const fn = js.slice(js.indexOf('function syncRackNavScrollPadding'));
   expect(fn).toMatch(/scrollPaddingTop\s*=/);
-  expect(fn).toMatch(/new ResizeObserver\(apply\)\.observe\(nav\)/);
+  // The observer also watches the scroller (unstick on short racks), so it is held in a variable.
+  expect(fn).toMatch(/new ResizeObserver\(apply\)/);
+  expect(fn).toMatch(/\.observe\(nav\)/);
 });
