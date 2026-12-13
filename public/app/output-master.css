@@ -326,11 +326,25 @@
   width: 2px;
   height: 6px;
   margin-left: -1px;
-  background: rgba(255, 255, 255, 0.35);
   border-radius: 1px;
+}
+/* The tick mark is painted by ::before, not the tick box, because the dB
+   label is a child of the tick: a translucent white box background behind
+   the label made it composite over mid-grey (1.48:1 measured by shell-qa). */
+#section-output .vip-master-tick::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2px;
+  height: 100%;
+  border-radius: 1px;
+  background: rgba(255, 255, 255, 0.35);
 }
 #section-output .vip-master-tick.is-major {
   height: 9px;
+}
+#section-output .vip-master-tick.is-major::before {
   background: rgba(255, 255, 255, 0.75);
 }
 #section-output .vip-master-tick-label {

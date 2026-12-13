@@ -1158,7 +1158,9 @@ body.is-slider-dragging * {
 .slider-filter-chip.is-active,
 .slider-filter-chip[aria-pressed="true"] {
   border-color: rgba(0, 255, 231, 0.45) !important;
-  color: var(--vip-rt) !important;
+  /* AA: --vip-rt (#ff2d55) measured 4.41:1 on the dark chip; #ff4d6d is the
+     same hue lifted to ~4.9:1. */
+  color: #ff4d6d !important;
   background: rgba(0, 255, 231, 0.1) !important;
 }
 .control-reset-row {

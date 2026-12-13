@@ -497,6 +497,7 @@
       card.addEventListener('toggle', placeProcess);
     }
     if (slot && again && !slot.contains(again)) slot.append(again);
+    syncDockScrollPadding(card);
     wirePremiumAudioChrome(card);
     const memory = document.getElementById('memoryProfile');
     if (memory && memory.dataset.pacPlan !== '1') {
@@ -1046,6 +1047,28 @@
    * then parked controls - slider locks included - under the nav. Keep the
    * scroll container's padding equal to the nav's real height.
    */
+  /**
+   * The transport dock is fixed to the bottom on phones/tablets; opened, its
+   * panel covers the lower part of the viewport. scrollIntoView (keyboard
+   * focus, nav jumps) then parked controls - 40+ slider locks at 390/768 -
+   * under it. Keep the page's scroll-padding-bottom equal to the dock's real
+   * height while it is fixed; clear it when the dock is in flow.
+   */
+  function syncDockScrollPadding(card) {
+    if (!card || card.dataset.dockPadWired === '1') return;
+    card.dataset.dockPadWired = '1';
+    const root = document.documentElement;
+    const apply = () => {
+      const fixed = getComputedStyle(card).position === 'fixed';
+      const h = Math.ceil(card.getBoundingClientRect().height);
+      root.style.scrollPaddingBottom = fixed && h > 0 ? (h + 8) + 'px' : '';
+    };
+    apply();
+    card.addEventListener('toggle', apply);
+    if (typeof ResizeObserver === 'function') new ResizeObserver(apply).observe(card);
+    window.addEventListener('resize', apply, { passive: true });
+  }
+
   function syncRackNavScrollPadding(nav) {
     const scroller = () => {
       for (let n = nav.parentElement; n && n !== document.body; n = n.parentElement) {
@@ -1054,14 +1077,32 @@
       }
       return null;
     };
+    // On short workstation viewports (1024x900 with the dock open the rack
+    // cell is ~92px) a sticky 2-3 row nav plus its scroll padding is taller
+    // than the scroller itself, so scrolled-to controls land below the rack,
+    // over the inspector. When the nav would eat more than 40% of the
+    // scroller, let it scroll away with the content instead.
     const apply = () => {
       const sc = scroller();
       if (!sc) return;
+      const wasStatic = nav.dataset.unstick === '1';
+      if (wasStatic) delete nav.dataset.unstick;
       const h = Math.ceil(nav.getBoundingClientRect().height);
-      if (h > 0) sc.style.scrollPaddingTop = (h + 8) + 'px';
+      if (h <= 0) { if (wasStatic) nav.dataset.unstick = '1'; return; }
+      if (sc.clientHeight > 0 && h > sc.clientHeight * 0.4) {
+        nav.dataset.unstick = '1';
+        sc.style.scrollPaddingTop = '8px';
+      } else {
+        sc.style.scrollPaddingTop = (h + 8) + 'px';
+      }
     };
     apply();
-    if (typeof ResizeObserver === 'function') new ResizeObserver(apply).observe(nav);
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(apply);
+      ro.observe(nav);
+      const sc = scroller();
+      if (sc) ro.observe(sc);
+    }
   }
 
   function el(tag, cls, text) {
