@@ -33,6 +33,7 @@ describe('landing header geometry', () => {
   let origin;
   let send;
   const pageExceptions = [];
+  const reqUrls = new Map();
 
   beforeAll(async () => {
     server = http.createServer((req, res) => {
@@ -91,6 +92,11 @@ describe('landing header geometry', () => {
     const pending = new Map();
     ws.addEventListener('message', (ev) => {
       const msg = JSON.parse(ev.data);
+      const live = !msg.sessionId || msg.sessionId === send.sessionId;
+      if (msg.method === 'Network.requestWillBeSent') reqUrls.set(msg.params.requestId, msg.params.request.url);
+      if (msg.method === 'Network.loadingFailed' && live) pageExceptions.push('net-fail ' + (reqUrls.get(msg.params.requestId) || '?') + ' ' + msg.params.errorText + ' ' + msg.params.type + ' ' + (msg.params.canceled ? 'canceled' : ''));
+      if (msg.method === 'Network.responseReceived' && msg.params.response.status >= 400) pageExceptions.push('http ' + msg.params.response.status + ' ' + msg.params.response.url);
+      if (msg.method === 'Runtime.consoleAPICalled' && msg.params.type === 'error') pageExceptions.push('console.error ' + (msg.params.args || []).map((a) => a.value || a.description || '').join(' ').slice(0, 200));
       if (msg.method === 'Runtime.exceptionThrown') pageExceptions.push(msg.params.exceptionDetails.exception?.description || msg.params.exceptionDetails.text);
       if (msg.id && pending.has(msg.id)) {
         const { resolve, reject } = pending.get(msg.id);
@@ -132,6 +138,7 @@ describe('landing header geometry', () => {
     send.sessionId = attached.sessionId;
     await send('Page.enable', {}, send.sessionId);
     await send('Runtime.enable', {}, send.sessionId);
+    await send('Network.enable', {}, send.sessionId);
     await send('Emulation.setDeviceMetricsOverride', metrics, send.sessionId);
   }
 
