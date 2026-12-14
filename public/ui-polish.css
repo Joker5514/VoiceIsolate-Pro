@@ -71,7 +71,7 @@ body.eng-console .vip-pb-label { white-space: normal; overflow: visible; text-ov
   html body.eng-console .hdr {
     display: flex !important; flex-wrap: nowrap !important; align-items: center !important;
     justify-content: flex-start !important; gap: 8px !important;
-    min-height: 60px !important; height: auto !important;
+    min-height: var(--titlebar-h, 48px) !important; height: auto !important;
     padding: 8px max(12px, env(safe-area-inset-left, 0px)) !important;
     grid-template-columns: none !important;
   }

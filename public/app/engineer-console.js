@@ -146,6 +146,7 @@
       nav.appendChild(a);
     }
     colRack.insertBefore(nav, colRack.firstChild);
+    syncRackNavScrollPadding(nav);
 
     // Relabel module subtitles (visual only)
     annotateSummary('#section-gate', 'Input & pre-cleaning');
@@ -481,8 +482,22 @@
     const slot = document.getElementById('pacProcessSlot');
     const btn = document.getElementById('processBtn');
     const again = document.getElementById('reprocessBtn');
-    if (slot && btn && !slot.contains(btn)) slot.append(btn);
+    // The dock starts collapsed (app.js restores section-transport closed), so
+    // Process must live on the always-visible bar while it is closed and move
+    // into the Processing group only while it is open, as on Stems (155f72c).
+    // append() reparents the one node; never clone.
+    const barSlot = document.getElementById('pacProcessBar');
+    const placeProcess = () => {
+      const target = card && card.open ? slot : (barSlot || slot);
+      if (target && btn && !target.contains(btn)) target.append(btn);
+    };
+    placeProcess();
+    if (card && card.dataset.pacProcessWired !== '1') {
+      card.dataset.pacProcessWired = '1';
+      card.addEventListener('toggle', placeProcess);
+    }
     if (slot && again && !slot.contains(again)) slot.append(again);
+    syncDockScrollPadding(card);
     wirePremiumAudioChrome(card);
     const memory = document.getElementById('memoryProfile');
     if (memory && memory.dataset.pacPlan !== '1') {
@@ -1024,6 +1039,70 @@
   function formatSec(sec) {
     const t = Math.max(0, Math.round(Number(sec) || 0));
     return t >= 60 ? `${Math.floor(t / 60)}m ${t % 60}s` : `${t}s`;
+  }
+
+  /**
+   * The sticky rack nav wraps to 2-3 rows in the ~310px rack, taller than the
+   * static 56px scroll-padding-top. scrollIntoView (nav pills, keyboard focus)
+   * then parked controls - slider locks included - under the nav. Keep the
+   * scroll container's padding equal to the nav's real height.
+   */
+  /**
+   * The transport dock is fixed to the bottom on phones/tablets; opened, its
+   * panel covers the lower part of the viewport. scrollIntoView (keyboard
+   * focus, nav jumps) then parked controls - 40+ slider locks at 390/768 -
+   * under it. Keep the page's scroll-padding-bottom equal to the dock's real
+   * height while it is fixed; clear it when the dock is in flow.
+   */
+  function syncDockScrollPadding(card) {
+    if (!card || card.dataset.dockPadWired === '1') return;
+    card.dataset.dockPadWired = '1';
+    const root = document.documentElement;
+    const apply = () => {
+      const fixed = getComputedStyle(card).position === 'fixed';
+      const h = Math.ceil(card.getBoundingClientRect().height);
+      root.style.scrollPaddingBottom = fixed && h > 0 ? (h + 8) + 'px' : '';
+    };
+    apply();
+    card.addEventListener('toggle', apply);
+    if (typeof ResizeObserver === 'function') new ResizeObserver(apply).observe(card);
+    window.addEventListener('resize', apply, { passive: true });
+  }
+
+  function syncRackNavScrollPadding(nav) {
+    const scroller = () => {
+      for (let n = nav.parentElement; n && n !== document.body; n = n.parentElement) {
+        const oy = getComputedStyle(n).overflowY;
+        if (oy === 'auto' || oy === 'scroll') return n;
+      }
+      return null;
+    };
+    // On short workstation viewports (1024x900 with the dock open the rack
+    // cell is ~92px) a sticky 2-3 row nav plus its scroll padding is taller
+    // than the scroller itself, so scrolled-to controls land below the rack,
+    // over the inspector. When the nav would eat more than 40% of the
+    // scroller, let it scroll away with the content instead.
+    const apply = () => {
+      const sc = scroller();
+      if (!sc) return;
+      const wasStatic = nav.dataset.unstick === '1';
+      if (wasStatic) delete nav.dataset.unstick;
+      const h = Math.ceil(nav.getBoundingClientRect().height);
+      if (h <= 0) { if (wasStatic) nav.dataset.unstick = '1'; return; }
+      if (sc.clientHeight > 0 && h > sc.clientHeight * 0.4) {
+        nav.dataset.unstick = '1';
+        sc.style.scrollPaddingTop = '8px';
+      } else {
+        sc.style.scrollPaddingTop = (h + 8) + 'px';
+      }
+    };
+    apply();
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(apply);
+      ro.observe(nav);
+      const sc = scroller();
+      if (sc) ro.observe(sc);
+    }
   }
 
   function el(tag, cls, text) {
