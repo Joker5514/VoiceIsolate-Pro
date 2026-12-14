@@ -443,7 +443,7 @@
 /* Phone speed and compare rules in mobile.css do not apply inside this module. */
 :is(body.eng-console, body.v3) .pac .tp-speed,
 :is(body.eng-console, body.v3) .pac .tp-ab { display: flex !important; }
-:is(body.eng-console, body.v3) .pac .tp-ab-label { display: inline-flex !important; }
+:is(body.eng-console, body.v3) .pac .tp-ab-label:not([hidden]) { display: inline-flex !important; }
 
 /* Below the workstation breakpoint the module is a bottom dock. */
 :is(body.eng-console, body.v3).ec-skin:not(.ws) > details.transport-card.pac {
@@ -703,3 +703,12 @@ body.v3 .pac .compare-row__ab .vip-btn[aria-pressed="true"] {
     padding-bottom: calc(72px + var(--ps-field-nav-h, 64px) + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* Engineer: Process stays on the collapsed bar (same node moves into the
+   Processing group while the dock is open). */
+body.eng-console details.transport-card.pac > summary.pac-bar #pacProcessBar {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+body.eng-console details.transport-card.pac > summary.pac-bar #pacProcessBar:empty { display: none; }
+body.eng-console details.transport-card.pac > summary.pac-bar #processBtn { white-space: nowrap; }

@@ -187,6 +187,18 @@
   cursor: pointer;
 }
 
+.vip-profiles__btn:disabled,
+.vip-profiles__btn.is-disabled {
+  /* Colour stays AA; the state reads from the dashed border, the not-allowed
+     cursor, the reason text beside the group and the accessible name. */
+  border-style: dashed;
+  cursor: not-allowed;
+}
+.vip-profiles__note {
+  flex-basis: 100%;
+  margin: 4px 0 0;
+}
+
 .vip-profiles__btn[aria-pressed="true"] {
   /* White on the filled violet needs the darker solid variant (AA 4.5:1);
      the bright value stays for the border accent. See --vip-selection-solid. */

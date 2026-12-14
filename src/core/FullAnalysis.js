@@ -38,7 +38,7 @@ export const MUSIC_BED_MIN_DENSITY = 0.25;
  * Bump whenever analysis output changes meaning. Durable analysis caches
  * written by another version are not restored (DerivedCache).
  */
-export const ANALYZER_VERSION = 'fa-2026-11-r13';
+export const ANALYZER_VERSION = 'fa-2026-12-r14';
 
 /**
  * Classify each frame into a primary activity label.

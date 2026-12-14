@@ -190,6 +190,17 @@ body.eng-console.ws .ec-col-stage {
   }
 }
 
+@media (min-width: 1280px) {
+  /* Landing Compare/export: the absolute overlay chrome (4 buttons, wraps to
+     60px) sat on top of #downloadBtn and swallowed the click once hover
+     revealed it. Keep this block's chrome in flow, as below 1280px. */
+  body.v3 #compareRow.vip-block > .vip-block-chrome {
+    position: static;
+    opacity: 1;
+    padding: 4px 0;
+  }
+}
+
 @media (max-width: 1279px) {
   .vip-block-handle--width,
   .vip-block-handle--corner {

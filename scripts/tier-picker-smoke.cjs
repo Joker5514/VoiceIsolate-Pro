@@ -6,6 +6,23 @@ const { spawn } = require('child_process');
 const http = require('http');
 const path = require('path');
 
+// The neural Engineer shell (4eb7a5d, 33278cc) hides the hero pill row
+// (.vip-hero-tier { display: none }) and shows the .nc-tab strip, which drives
+// the same [data-hero-tier] pills. Click the control a user can see, and prove
+// it is visible and that the tab and the pill both report the new tier.
+async function pickTier(page, tier) {
+  const tab = page.locator('.nc-tab[data-nc-tier="' + tier + '"]');
+  await tab.first().waitFor({ state: 'visible', timeout: 10000 });
+  const visible = await tab.evaluateAll((els) => els.filter((e) => e.checkVisibility()).length);
+  if (visible !== 1) throw new Error('expected one visible tier tab for ' + tier + ' (got ' + visible + ')');
+  await tab.filter({ visible: true }).click({ timeout: 3000 });
+  await page.waitForFunction((t) => {
+    const pill = document.querySelector('[data-hero-tier="' + t + '"]');
+    const nc = document.querySelector('.nc-tab[data-nc-tier="' + t + '"]');
+    return pill?.getAttribute('aria-pressed') === 'true' && nc?.getAttribute('aria-selected') === 'true';
+  }, tier, { timeout: 3000 });
+}
+
 const ROOT = path.join(__dirname, '..');
 
 function getFreePort() {
@@ -58,7 +75,7 @@ function waitForServer(base, timeoutMs = 20000) {
     );
     await page.evaluate(() => window._vipApp._dismissBootSplash());
 
-    await page.click('[data-hero-tier="creator"]');
+    await pickTier(page, 'creator');
     await page.waitForTimeout(200);
     const creator = await page.evaluate(() => ({
       tier: document.getElementById('vipHero')?.dataset.workflowTier,
@@ -70,7 +87,7 @@ function waitForServer(base, timeoutMs = 20000) {
     }
     console.log('  ✓ Creator Pro tier hides scene picker and preset grid');
 
-    await page.click('[data-hero-tier="studio"]');
+    await pickTier(page, 'studio');
     await page.waitForTimeout(200);
     const studio = await page.evaluate(() => ({
       tier: document.getElementById('vipHero')?.dataset.workflowTier,
@@ -81,7 +98,7 @@ function waitForServer(base, timeoutMs = 20000) {
     }
     console.log('  ✓ Studio tier shows scene preset picker');
 
-    await page.click('[data-hero-tier="forensic"]');
+    await pickTier(page, 'forensic');
     await page.waitForTimeout(200);
     const forensic = await page.evaluate(() => ({
       tier: document.getElementById('vipHero')?.dataset.workflowTier,

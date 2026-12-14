@@ -217,6 +217,103 @@ export function computeQuickAudioFingerprint(channelData, sampleRate) {
   return `pcm-fnv-${chCount}ch-${sr}hz-${len}-${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
 }
 
+const inflightFingerprints = new WeakMap();
+
+/**
+ * Full-content fingerprint: every sample of every channel goes into the digest,
+ * so two different buffers can only share a key through a SHA-256 collision.
+ * computeQuickAudioFingerprint() above samples ~4096 points per channel, so two
+ * takes that differ only between sampled indices (an edit, a re-render with a
+ * different gain stage) produced the SAME key and the coordinator cache handed
+ * back the other file's analysis.
+ *
+ * Cooperative: the PCM is digested in chunks (default 2^20 samples = 4 MB) with
+ * an await between chunks, so a long file never blocks the main thread in one
+ * task; crypto.subtle runs each digest off the main thread in browsers. The
+ * final key is SHA-256 over (header || chunk digests), a two-level hash tree.
+ * Without crypto.subtle it falls back to a full (not sampled) 2x32-bit FNV-1a
+ * pass, still yielding between chunks.
+ *
+ * @param {Float32Array[]} channelData
+ * @param {number} sampleRate
+ * @param {{ chunkSamples?: number, signal?: AbortSignal, yieldFn?: () => Promise<void> }} [opts]
+ * @returns {Promise<string>}
+ */
+export function computeFullAudioFingerprint(channelData, sampleRate, opts = {}) {
+  // Concurrent callers handing in the same decoded channel arrays (Landing and
+  // Engineer on one import) share one digest so they still reach the
+  // coordinator together and share one analysis pass. Only in-flight work is
+  // shared; nothing is memoised after it settles, so in-place edits rehash.
+  const first = Array.isArray(channelData) ? channelData[0] : null;
+  const canShare = first && typeof first === 'object' && !opts.signal && !opts.yieldFn && !opts.chunkSamples;
+  if (canShare) {
+    const hit = inflightFingerprints.get(first);
+    if (hit && hit.sampleRate === sampleRate && hit.channels.length === channelData.length
+      && hit.channels.every((c, i) => c === channelData[i])) return hit.promise;
+  }
+  const promise = digestAudioFingerprint(channelData, sampleRate, opts);
+  if (canShare) {
+    const rec = { sampleRate, channels: channelData.slice(), promise };
+    inflightFingerprints.set(first, rec);
+    const done = () => { if (inflightFingerprints.get(first) === rec) inflightFingerprints.delete(first); };
+    promise.then(done, done);
+  }
+  return promise;
+}
+
+async function digestAudioFingerprint(channelData, sampleRate, opts) {
+  if (!Array.isArray(channelData) || channelData.length === 0 || !channelData[0]?.length) {
+    return 'unknown';
+  }
+  const chCount = channelData.length;
+  const len = channelData[0].length;
+  const sr = Math.round(Number(sampleRate) || 0);
+  const chunk = Math.max(1024, Math.floor(opts.chunkSamples || 1 << 20));
+  const yieldFn = typeof opts.yieldFn === 'function'
+    ? opts.yieldFn
+    : () => new Promise((r) => setTimeout(r, 0));
+  const subtle = globalThis.crypto?.subtle;
+  const header = new Uint32Array([chCount, sr, len, chunk]);
+  const toHex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+  if (subtle && typeof subtle.digest === 'function') {
+    const digests = [];
+    for (let c = 0; c < chCount; c++) {
+      const ch = channelData[c] || new Float32Array(0);
+      const f32 = ch instanceof Float32Array ? ch : Float32Array.from(ch);
+      for (let off = 0; off < f32.length; off += chunk) {
+        if (opts.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+        const view = new Uint8Array(f32.buffer, f32.byteOffset + off * 4, Math.min(chunk, f32.length - off) * 4);
+        digests.push(new Uint8Array(await subtle.digest('SHA-256', view)));
+      }
+    }
+    const all = new Uint8Array(16 + digests.length * 32);
+    all.set(new Uint8Array(header.buffer), 0);
+    digests.forEach((d, i) => all.set(d, 16 + i * 32));
+    return 'pcm-sha256-' + chCount + 'ch-' + sr + 'hz-' + len + '-' + toHex(await subtle.digest('SHA-256', all));
+  }
+  let h1 = 0x811c9dc5;
+  let h2 = 0x9dc5811c;
+  const mix = (v) => {
+    h1 = Math.imul(h1 ^ (v & 0xffff), 0x01000193) >>> 0;
+    h1 = Math.imul(h1 ^ (v >>> 16), 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (v >>> 16), 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (v & 0xffff), 0x01000193) >>> 0;
+  };
+  header.forEach(mix);
+  for (let c = 0; c < chCount; c++) {
+    const ch = channelData[c] || new Float32Array(0);
+    const f32 = ch instanceof Float32Array ? ch : Float32Array.from(ch);
+    const u32 = new Uint32Array(f32.buffer, f32.byteOffset, f32.length);
+    for (let off = 0; off < u32.length; off += chunk) {
+      if (opts.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      const end = Math.min(u32.length, off + chunk);
+      for (let i = off; i < end; i++) mix(u32[i]);
+      await yieldFn();
+    }
+  }
+  return 'pcm-fnvfull-' + chCount + 'ch-' + sr + 'hz-' + len + '-' + h1.toString(16).padStart(8, '0') + h2.toString(16).padStart(8, '0');
+}
+
 let sharedAutoCoordinator = null;
 
 /**
@@ -262,7 +359,7 @@ export function getSharedAutoAnalysisCoordinator() {
 export async function runCoordinatedAutoAnalysis(channelData, sampleRate, options = {}) {
   const coordinator = options.coordinator || getSharedAutoAnalysisCoordinator();
   const contentFingerprint = options.contentFingerprint
-    || computeQuickAudioFingerprint(channelData, sampleRate);
+    || await computeFullAudioFingerprint(channelData, sampleRate, { signal: options.signal });
   const identity = {
     sessionId: options.sessionId || undefined,
     contentFingerprint,

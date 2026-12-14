@@ -110,7 +110,7 @@ describe('store calls resolve on the real stores', () => {
 describe('Engineer profiles apply real presets', () => {
   const src = () => read('public/app/lib/signal-canvas-integration.js');
   const profileMap = () => {
-    const literal = src().match(/const presets = (\{[^}]*\});/);
+    const literal = read('public/app/lib/profile-presets.js').match(/export const PROFILE_PRESETS = Object\.freeze\((\{[^}]*\})\);/);
     expect(literal).not.toBeNull();
     return Function(`"use strict"; return (${literal[1]});`)();
   };
@@ -129,6 +129,6 @@ describe('Engineer profiles apply real presets', () => {
     // VIP-021: assignment form changed (bind() now guards rebinding, so the
     // `||` fallback is gone) but the pin stays: __vipApplyProfile must be
     // defined from a function whose body declares the presets map it applies.
-    expect(src()).toMatch(/window\.__vipApplyProfile = (?:window\.__vipApplyProfile \|\| )?\(?\(profile\) => \{[\s\S]{0,400}const presets = \{/);
+    expect(src()).toMatch(/window\.__vipApplyProfile = (?:window\.__vipApplyProfile \|\| )?\(?\(profile\) => \{[\s\S]{0,400}const presets = PROFILE_PRESETS;/);
   });
 });

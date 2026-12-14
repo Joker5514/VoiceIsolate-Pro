@@ -7,6 +7,7 @@
  */
 
 import { getAudioSessionStore } from '/src/state/audioSessionStore.js';
+import { PROFILE_PRESETS } from './profile-presets.js';
 import { ComparisonModes } from '/src/ui/tokens/design-tokens.js';
 import {
   ENGINEER_ACTIONS,
@@ -364,7 +365,7 @@ export function createSignalCanvasIntegration({ app, sessionStore, processingCon
       const appInstance = window._vipApp || app;
       if (!appInstance) return;
       // Values must be real PRESETS keys: applyPreset() ignores unknown names.
-      const presets = { quick: 'Voice Clarity', meeting: 'Room Echo Reduction', studio: 'Podcast Clean', forensic: 'Forensic Extract' };
+      const presets = PROFILE_PRESETS;
       const presetName = presets[profile] || 'Voice Clarity';
       appInstance.applyPreset?.(presetName);
       appInstance._provenance?.recordOperation({
