@@ -563,3 +563,67 @@ describe('Output-panel Master pass (fix/output-master-panel)', () => {
     expect(code(outputMasterCss)).toMatch(/#section-output #tab-out > \* \{\s*min-width: 0;/);
   });
 });
+
+describe('bottom dock collapse (live check, mobile 390x844: collapsed dock stayed a tall slab)', () => {
+  // MAXIMIZE and the resize grips write an inline px height and
+  // .vip-block--sized on the block. setCollapsed only closes the <details>,
+  // so the stale height kept the closed dock 280px tall: the bar floated
+  // mid-slab, the chrome sat 100px above it, and the slab covered the
+  // content above. Verified in Chromium at 390, 768 and 1280.
+  const css = code(workspaceBlocksCss);
+  const closedRule = css.match(/details\.vip-block:not\(\[open\]\) \{([^}]*)\}/);
+
+  test('closed details blocks size to their summary whatever inline height is set', () => {
+    expect(closedRule).not.toBeNull();
+    // !important is the point: the stale value is an inline style.
+    expect(closedRule[1]).toMatch(/height:\s*auto\s*!important;/);
+    expect(closedRule[1]).toMatch(/overflow:\s*visible;/);
+  });
+
+  test('the closed-details rule is keyed on [open], not the JS-only collapsed class', () => {
+    // A tap on the summary closes the details without COLLAPSE, and the
+    // toggle handler adds the class only after the event, so the class
+    // alone is not enough.
+    expect(closedRule).not.toBeNull();
+    expect(closedRule[0]).not.toContain('vip-block--collapsed');
+  });
+
+  test('closed details blocks hide the injected chrome and the resize grips', () => {
+    // Chrome and grips are siblings of the summary with their own display
+    // rules; pin them hidden so collapse leaves only the bar on any engine.
+    expect(css).toMatch(/details\.vip-block:not\(\[open\]\) > :is\(\.vip-block-chrome, \.vip-block-handle\) \{\s*display:\s*none\s*!important;/);
+  });
+
+  test('the dock is a <details> block wired through WorkspaceBlocks, chrome and grips are its children', () => {
+    expect(engineerHtml).toMatch(/<details[^>]*\bid="section-transport"/);
+    expect(code(workspaceBlocksJs)).toContain("selector: '#section-transport'");
+    // Chrome and grips are appended to the block element itself, so the
+    // selectors above match the runtime tree (no portal or reparent).
+    expect(code(workspaceBlocksJs)).toContain('el.appendChild(chrome);');
+    expect(code(workspaceBlocksJs)).toContain('el.appendChild(block.heightHandle);');
+  });
+
+  test('COLLAPSE still toggles open and the collapsed class and leaves the stored height alone', () => {
+    // Expand must bring the previous size back, so the fix is CSS-only and
+    // setCollapsed keeps record.h and the inline height.
+    const js = code(workspaceBlocksJs);
+    const start = js.indexOf('function setCollapsed(block, collapsed) {');
+    const end = js.indexOf('function toggleMaximize(block) {');
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const fn = js.slice(start, end);
+    expect(fn).toContain("block.el.classList.toggle('vip-block--collapsed', collapsed);");
+    expect(fn).toContain("if (block.el.tagName === 'DETAILS') block.el.open = !collapsed;");
+    expect(fn).not.toMatch(/clearHeight|style\.height|removeProperty\('height'\)/);
+  });
+
+  test('the closed rule adds no animation or transition (reduced-motion safe)', () => {
+    expect(closedRule).not.toBeNull();
+    expect(closedRule[1]).not.toMatch(/transition|animation/);
+  });
+
+  test('the summary bar stays visible and Process stays on it while the dock is closed', () => {
+    expect(css).not.toMatch(/details\.vip-block:not\(\[open\]\) > summary/);
+    expect(read('public/app/engineer-console.js')).toContain('const target = card && card.open ? slot : (barSlot || slot);');
+  });
+});
