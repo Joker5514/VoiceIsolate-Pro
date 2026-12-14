@@ -30,6 +30,7 @@ const path = require('path');
 const http = require('http');
 const { spawn } = require('child_process');
 const { launchChromium } = require('./lib/launch-chromium.cjs');
+const { isAllowedConfigRequest } = require('./lib/privacy-allowlist.cjs');
 
 const ROOT = path.join(__dirname, '..');
 /** Static asset types the app legitimately loads; anything else is an API call. */
@@ -148,7 +149,8 @@ function attachRecorders(context, page, base, record) {
     const body = req.postDataBuffer();
     record.requests.push({
       url: url.slice(0, 300),
-      staticAsset: isStaticAsset(url),
+      // Static asset, or the one allowlisted config GET (scripts/lib/privacy-allowlist.cjs).
+      staticAsset: isStaticAsset(url) || isAllowedConfigRequest({ method: req.method(), url, bodyBytes: body ? body.length : 0 }, origin),
       method: req.method(),
       type: req.resourceType(),
       bodyBytes: body ? body.length : 0,
@@ -171,7 +173,8 @@ function assertBoundary(label, record, egress) {
   const origin = new URL(record.base).origin;
   const proxied = record.proxy.filter((e) => e.kind !== 'http'
     || !['GET', 'HEAD'].includes(e.method) || e.bodyBytes > 0
-    || new URL(e.url).origin !== origin || !isStaticAsset(e.url));
+    || new URL(e.url).origin !== origin
+    || !(isStaticAsset(e.url) || isAllowedConfigRequest(e, origin)));
   check(proxied.length === 0, `${label}: browser-level proxy saw only static same-origin GETs (all contexts)`, proxied);
   check(record.proxy.length > 0, `${label}: browser-level proxy observed traffic`, record.proxy.length);
   check(egress.length === 0, `${label}: no sendBeacon / WebSocket / RTCPeerConnection call`, egress);
