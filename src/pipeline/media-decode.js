@@ -2,6 +2,8 @@
 
 import { SAMPLE_RATE } from '../core/audio-config.js';
 import { inferMediaKind } from '../core/media-types.js';
+import { canonicalFrameCount } from '../core/DecodedAudio.js';
+import { openCompressedReader, readCompressedLayout } from './CompressedAudioReader.js';
 
 /** Minimum capture timeout — long files scale beyond this. */
 const MEDIA_DECODE_MIN_TIMEOUT_MS = 120_000;
@@ -192,8 +194,10 @@ export async function decodeBlobToAudioBuffer(blob, hooks = {}) {
       if (!(await _decodeLooksTruncated(blob, fast, signal))) return fast;
     } catch (error) {
       if (isTerminalOperationError(error)) throw error;
-      /* fall through to media-element capture */
+      /* fall through to the local demuxer, then media-element capture */
     }
+    const local = await _decodeWithWebCodecs(blob, onProgress, signal, maxCaptureBytes);
+    if (local) return local;
     return _decodeViaMediaElement(blob, kind, onProgress, audioContext, signal, { maxCaptureBytes });
   }
 
@@ -208,6 +212,9 @@ export async function decodeBlobToAudioBuffer(blob, hooks = {}) {
     if (isTerminalOperationError(err)) throw err;
     primaryErr = err;
   }
+
+  const local = await _decodeWithWebCodecs(blob, onProgress, signal, maxCaptureBytes);
+  if (local) return local;
 
   try {
     // Must await — otherwise rejections bypass this catch and surface as
@@ -455,6 +462,69 @@ async function _decodeWithAudioData(blob, onProgress, externalCtx = null, option
   });
   onProgress(100);
   return decoded;
+}
+
+// ---------------------------------------------------------------------------
+// Second path — local demux + WebCodecs AudioDecoder (MP4/M4A/MOV AAC, MP3)
+//
+// When decodeAudioData refuses a file (common for phone MP4s on Android),
+// the only remaining path used to be the media-element capture below, which
+// plays the file in real time: a 10-minute phone video spent ten minutes in
+// the 2–12% decode band (each percent of the Stems bar ~70 s) and could still
+// be rejected at the end for a few hundred ms of dropped callbacks. The
+// chunked reader already decodes these containers sample-accurately and far
+// faster than real time; use it for the whole file before falling back.
+// Returns null when the container or codec is not handled here.
+// ---------------------------------------------------------------------------
+const WEBCODECS_WINDOW_FRAMES = SAMPLE_RATE * 10;
+
+async function _decodeWithWebCodecs(blob, onProgress, signal = null, maxCaptureBytes = Infinity) {
+  if (typeof globalThis.AudioDecoder === 'undefined' || typeof globalThis.EncodedAudioChunk === 'undefined') return null;
+  if (typeof globalThis.AudioBuffer === 'undefined') return null;
+  if (signal?.aborted) throw createAbortError();
+  let layout = null;
+  try {
+    layout = await readCompressedLayout(blob, { signal });
+  } catch {
+    if (signal?.aborted) throw createAbortError();
+    return null;
+  }
+  if (!layout?.frames || !(layout.sampleRate > 0) || !layout.channels) return null;
+  const frames = canonicalFrameCount(layout.frames, layout.sampleRate);
+  if (!(frames > 0)) return null;
+  let reader = null;
+  try {
+    reader = await openCompressedReader(blob, layout);
+  } catch {
+    if (signal?.aborted) throw createAbortError();
+    return null;
+  }
+  try {
+    let out = null;
+    for (let start = 0; start < frames; start += WEBCODECS_WINDOW_FRAMES) {
+      if (signal?.aborted) throw createAbortError();
+      const count = Math.min(WEBCODECS_WINDOW_FRAMES, frames - start);
+      const win = await reader.read(start, count);
+      if (!win?.length || !win[0] || win[0].length < count) return null;
+      if (!out) {
+        if (frames * win.length * 4 > maxCaptureBytes) {
+          const err = new RangeError('Decoded audio would exceed the device memory budget; import a shorter excerpt.');
+          err.code = 'INGESTION_BUDGET_EXCEEDED';
+          throw err;
+        }
+        out = new AudioBuffer({ numberOfChannels: win.length, length: frames, sampleRate: SAMPLE_RATE });
+      }
+      for (let ch = 0; ch < win.length; ch++) out.copyToChannel(win[ch].subarray(0, count), ch, start);
+      // Continues past the failed decodeAudioData attempt (50–55) so the bar never steps back.
+      try { onProgress(56 + Math.round((43 * (start + count)) / frames)); } catch { /* UI callback only */ }
+    }
+    return out;
+  } catch (error) {
+    if (signal?.aborted || isTerminalOperationError(error) || error?.code === 'INGESTION_BUDGET_EXCEEDED') throw error;
+    return null;
+  } finally {
+    try { reader.close(); } catch { /* already closed */ }
+  }
 }
 
 // ---------------------------------------------------------------------------
