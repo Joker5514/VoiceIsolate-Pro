@@ -321,4 +321,82 @@ describe('WorkspaceBlocks behavior', () => {
     expect(block('waveform').style.height).toBe('');
     expect(controller.getLayouts().stems.blocks.waveform).toBeUndefined();
   });
+
+  describe('bottom dock sizing (MAXIMIZE and the grip on a position:fixed dock)', () => {
+    // The Engineer dock is position:fixed above the field-nav tab bar on a
+    // phone. Live check (390x844, Chromium): MAXIMIZE capped it at 280px, the
+    // panel plus bar no longer fit, and the bar landed at y=821 under the tab
+    // bar at y=780. These tests pin the sizing rules; the layout itself is
+    // browser-verified in the PR.
+    function mountDock({ viewportH = 844, bottom = '64px', fixed = true } = {}) {
+      Object.defineProperty(window, 'innerHeight', { value: viewportH, configurable: true });
+      const controller = mount('engineer', ENGINEER_FIXTURE);
+      const dock = block('transport');
+      if (fixed) {
+        dock.style.position = 'fixed';
+        dock.style.bottom = bottom;
+      }
+      return { controller, dock };
+    }
+
+    test('MAXIMIZE on a fixed dock grows past the old 280px cap, to the viewport ratio', () => {
+      const { dock } = mountDock();
+      dock.querySelector('[data-act="maximize"]').click();
+      // min(floor(844 * 0.85), 844 - 64 - 8) = 717
+      expect(dock.style.height).toBe('717px');
+    });
+
+    test('a fixed dock never reaches above the viewport: room is viewport - bottom offset - top gap', () => {
+      // Landscape phone: 390px tall, tab bar and safe area put the dock 64px up.
+      const { dock } = mountDock({ viewportH: 390 });
+      dock.querySelector('[data-act="maximize"]').click();
+      expect(dock.style.height).toBe('318px');
+      // dock top stays at or below the 8px gap: bottom offset + height + gap fits.
+      expect(parseInt(dock.style.height, 10) + 64 + 8).toBeLessThanOrEqual(390);
+    });
+
+    test('a grip drag cannot push a fixed dock past the viewport either', () => {
+      const { dock } = mountDock();
+      drag(dock.querySelector(':scope > .vip-block-handle--height'), 0, 100, 0, 5000);
+      expect(dock.style.height).toBe('717px');
+    });
+
+    test('an in-flow dock keeps the spec maxH cap', () => {
+      const { dock } = mountDock({ fixed: false });
+      dock.querySelector('[data-act="maximize"]').click();
+      expect(dock.style.height).toBe('280px');
+    });
+
+    test('a smaller viewport re-clamps a stored dock height', () => {
+      const { dock } = mountDock();
+      dock.querySelector('[data-act="maximize"]').click();
+      expect(dock.style.height).toBe('717px');
+      Object.defineProperty(window, 'innerHeight', { value: 390, configurable: true });
+      media.set(false);
+      expect(dock.style.height).toBe('318px');
+    });
+
+    test('the dock never shrinks below its bar, chrome and grip strip', () => {
+      const { dock } = mountDock();
+      // jsdom has no layout: give the dock the boxes the browser measures.
+      const panel = document.createElement('div');
+      panel.className = 'pac-panel';
+      dock.insertBefore(panel, dock.firstChild);
+      const bar = dock.querySelector('summary');
+      Object.defineProperty(bar, 'offsetHeight', { configurable: true, value: 64 });
+      const chrome = dock.querySelector(':scope > .vip-block-chrome');
+      chrome.style.position = 'absolute';
+      chrome.style.top = '4px';
+      Object.defineProperty(chrome, 'offsetHeight', { configurable: true, value: 44 });
+      dock.style.paddingBottom = '44px';
+      // 44 (grip strip) + 64 (bar) + 4 + 44 (chrome floats over the panel) = 156
+      drag(dock.querySelector(':scope > .vip-block-handle--height'), 0, 500, 0, -4000);
+      expect(dock.style.height).toBe('156px');
+    });
+
+    test('the Playback spec leaves room for the bar and the grip strip', () => {
+      const spec = WorkspaceBlocks.BLOCKS.engineer.find((entry) => entry.id === 'transport');
+      expect(spec.minH).toBeGreaterThanOrEqual(96);
+    });
+  });
 });

@@ -47,7 +47,7 @@ export const BLOCKS = {
     { id: 'processing', selector: '#section-processing', label: 'Processing and signal chain', axes: 'height', minH: 120, reorder: true },
     { id: 'presets', selector: '#section-presets', label: 'Signal-chain rack', axes: 'height', minH: 160, reorder: false },
     { id: 'export', selector: '#section-save', label: 'Export', axes: 'height', minH: 96, reorder: true },
-    { id: 'transport', selector: '#section-transport', label: 'Playback', axes: 'height', minH: 64, maxH: 280, overlay: true, reorder: false },
+    { id: 'transport', selector: '#section-transport', label: 'Playback', axes: 'height', minH: 96, maxH: 280, overlay: true, reorder: false },
     { id: 'target', selector: '#section-target-speaker', label: 'Target speaker', axes: 'height', minH: 88, reorder: true },
   ],
 };
@@ -59,6 +59,8 @@ export const REQUIRED_BLOCKS = {
 };
 
 const HEIGHT_STEP = 16;
+// Gap kept between a fixed dock and the top of the viewport.
+const DOCK_TOP_GAP = 8;
 const WIDTH_STEP = 16;
 
 export function clampDimension(px, min, max) {
@@ -151,7 +153,73 @@ export function initWorkspaceBlocks(options = {}) {
 
   const mounted = [];
 
-  function maxHeight(spec) {
+  // A position:fixed block (the bottom dock) is bounded by the room above
+  // its own bottom offset. That offset is whatever the stylesheet gives it:
+  // the field-nav tab bar plus the safe-area inset on a phone, 0 elsewhere.
+  // Reading the computed value keeps the cap in step with the CSS. Returns
+  // null for in-flow blocks, which have no such ceiling.
+  function dockSpace(el) {
+    let cs = null;
+    try { cs = win.getComputedStyle(el); } catch { cs = null; }
+    if (!cs || cs.position !== 'fixed') return null;
+    const bottom = parseFloat(cs.bottom);
+    return Math.max(0, Math.floor(viewportHeight() - (Number.isFinite(bottom) ? bottom : 0) - DOCK_TOP_GAP));
+  }
+
+  // The least height a fixed dock can have while its bar stays inside it:
+  // everything except the scrolling panel (summary bar, in-flow chrome, the
+  // grip, and the block's own padding and border). Measured, because the bar
+  // wraps to two rows on a narrow phone and the chrome changes with the
+  // pointer type. 0 for in-flow blocks and for a closed dock, which sizes
+  // to its bar by CSS.
+  function dockFloor(block) {
+    const el = block.el;
+    if (dockSpace(el) == null || el.open === false) return 0;
+    const panel = el.querySelector(':scope > .pac-panel');
+    if (!panel) return 0;
+    const num = (v) => (Number.isFinite(parseFloat(v)) ? parseFloat(v) : 0);
+    const box = win.getComputedStyle(el);
+    let total = num(box.paddingTop) + num(box.paddingBottom)
+      + num(box.borderTopWidth) + num(box.borderBottomWidth);
+    let items = 0;
+    let overlayTop = 0;
+    for (const child of el.children) {
+      const cs = win.getComputedStyle(child);
+      if (cs.display === 'none') continue;
+      if (cs.position === 'absolute' || cs.position === 'fixed') {
+        // The overlay chrome floats at the top over the panel. Keep the dock
+        // tall enough that it never reaches down onto the bar. The grip is
+        // bottom-anchored in the reserved strip, so it is skipped (computed
+        // top resolves to a used px value even when the rule says auto).
+        const top = parseFloat(cs.top);
+        if (!child.classList.contains('vip-block-handle') && Number.isFinite(top)) {
+          overlayTop = Math.max(overlayTop, top + (child.offsetHeight || 0));
+        }
+        continue;
+      }
+      items += 1;
+      if (child === panel) continue;
+      total += (child.offsetHeight || 0) + num(cs.marginTop) + num(cs.marginBottom);
+    }
+    // The block's own gap separates its flex items. With ::details-content
+    // the items are that box and the summary (one gap); without it they are
+    // every in-flow child.
+    const wrapped = Boolean(win.CSS && typeof win.CSS.supports === 'function'
+      && win.CSS.supports('selector(::details-content)'));
+    total += num(box.rowGap) * (wrapped ? 1 : Math.max(0, items - 1));
+    total += overlayTop;
+    return Math.ceil(total);
+  }
+
+  function maxHeight(spec, el) {
+    const space = el ? dockSpace(el) : null;
+    if (space != null) {
+      // MAXIMIZE on a bottom dock grows it toward the top of the screen. The
+      // spec.maxH cap is for in-flow blocks: on the dock it made MAXIMIZE
+      // smaller than the open default and left the bar past the dock edge.
+      const ratio = Number.isFinite(spec.maxHRatio) ? spec.maxHRatio : 0.85;
+      return Math.max(spec.minH || 88, Math.min(Math.floor(viewportHeight() * ratio), space));
+    }
     if (Number.isFinite(spec.maxH)) return spec.maxH;
     const ratio = Number.isFinite(spec.maxHRatio) ? spec.maxHRatio : 0.85;
     return Math.max(spec.minH || 88, Math.floor(viewportHeight() * ratio));
@@ -260,14 +328,15 @@ export function initWorkspaceBlocks(options = {}) {
   }
 
   function applyHeight(block, px, { persistSize = true, max = null } = {}) {
-    const limit = Number.isFinite(max) ? max : maxHeight(block.spec);
-    const value = clampDimension(px, block.spec.minH || 88, limit);
+    const limit = Number.isFinite(max) ? max : maxHeight(block.spec, block.el);
+    const floor = Math.max(block.spec.minH || 88, dockFloor(block));
+    const value = clampDimension(px, floor, limit);
     block.record.h = value;
     block.el.style.height = `${value}px`;
     block.el.classList.add('vip-block--sized');
-    syncHandle(block.heightHandle, value, block.spec.minH || 88, limit);
+    syncHandle(block.heightHandle, value, floor, limit);
     if (block.cornerHandle && Number.isFinite(block.record.w)) {
-      syncHandle(block.cornerHandle, value, block.spec.minH || 88, limit);
+      syncHandle(block.cornerHandle, value, floor, limit);
     }
     if (persistSize) persist();
     return value;
@@ -278,7 +347,7 @@ export function initWorkspaceBlocks(options = {}) {
     block.el.style.removeProperty('height');
     block.el.classList.remove('vip-block--sized');
     const now = block.el.offsetHeight || block.spec.minH || 88;
-    syncHandle(block.heightHandle, now, block.spec.minH || 88, maxHeight(block.spec));
+    syncHandle(block.heightHandle, now, block.spec.minH || 88, maxHeight(block.spec, block.el));
     if (persistSize) persist();
   }
 
@@ -413,8 +482,11 @@ export function initWorkspaceBlocks(options = {}) {
           // A section inside a scrolling column can already be taller than
           // 85vh. Keep that size as the floor and allow one more viewport
           // of growth, so the first drag does not snap the panel shorter.
-          const cap = maxHeight(block.spec);
-          const limit = Math.max(cap, Math.min(startH + cap, viewportHeight() * 3));
+          const cap = maxHeight(block.spec, block.el);
+          // A fixed dock never grows past the viewport, so no extra headroom.
+          const limit = dockSpace(block.el) != null
+            ? cap
+            : Math.max(cap, Math.min(startH + cap, viewportHeight() * 3));
           applyHeight(block, startH + (moveEvent.clientY - startY), { persistSize: false, max: limit });
         }
         if (kind === 'width' || kind === 'corner') {
@@ -558,6 +630,11 @@ export function initWorkspaceBlocks(options = {}) {
         block.record.collapsed = collapsed;
         if (!collapsed) block.el.classList.remove('vip-block--collapsed');
         else block.el.classList.add('vip-block--collapsed');
+        // Re-clamp on expand: a closed dock is measured by its bar alone, so
+        // the stored height is checked against the open layout here.
+        if (!collapsed && Number.isFinite(block.record.h) && block.el.classList.contains('vip-block--sized')) {
+          applyHeight(block, block.record.h, { persistSize: false });
+        }
         syncChrome(block);
         persist();
       });
