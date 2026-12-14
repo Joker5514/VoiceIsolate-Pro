@@ -177,7 +177,22 @@ async function startServer() {
     check('A/B is ready without a prepare step and switches instantly mid-playback', ab);
     await page.waitForFunction(() => /level matched|matching is unavailable/i.test(document.querySelector('#comparisonStatus').textContent), null, { timeout: 150000 });
     check('Levels are matched in the background', await page.locator('#comparisonStatus').innerText());
-    await page.locator('#pauseBtn').click();
+    // Pause from the collapsed dock bar: #pauseBtn lives in the dock panel,
+    // which starts closed (Randy's collapsible play button), so the bar's
+    // Play control must toggle to Pause with an honest name and state.
+    await page.evaluate(async () => {
+      const m = window.__vipDiagnostics.mixer;
+      await m.seek(0);
+      if (!m.isPlaying()) document.querySelector('#playBtn').click();
+    });
+    await page.waitForFunction(() => window.__vipDiagnostics.mixer.isPlaying()
+      && document.querySelector('#playBtn').getAttribute('aria-label') === 'Pause (Space)'
+      && document.querySelector('#playBtn').getAttribute('aria-pressed') === 'true', null, { timeout: 5000 });
+    await page.locator('#playBtn').click();
+    await page.waitForFunction(() => !window.__vipDiagnostics.mixer.isPlaying()
+      && document.querySelector('#playBtn').getAttribute('aria-label') === 'Play (Space)'
+      && document.querySelector('#playBtn').getAttribute('aria-pressed') === 'false', null, { timeout: 5000 });
+    check('The collapsed bar Play control toggles to Pause and really pauses', await page.locator('#playBtn').getAttribute('aria-label'));
     await page.locator('#volumeSlider').fill('60');
     assert.equal(await page.locator('#compareOriginalBtn').isDisabled(), false);
     await page.waitForFunction(() => /level matched|matching is unavailable/i.test(document.querySelector('#comparisonStatus').textContent), null, { timeout: 150000 });

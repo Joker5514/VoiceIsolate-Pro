@@ -176,12 +176,18 @@ describe('DSP-02 fricative guard — processor level', () => {
     };
     const diags = driveThrough(factory, whisperBoost, fx.mix);
     expect(Math.max(...diags.map((d) => d.confidence))).toBe(0);
-    // An unprofiled config (no standard block — e.g. engineerConfig
-    // snapshots) also gets the guard off.
-    const unprofiled = { ...canonical, standard: undefined };
+    // Sibilance follow-up (2026-12-13): an unprofiled, non-whisper config
+    // (no standard block — e.g. engineerConfig snapshots) now gets the
+    // guard ON — scoping it to Voice Clarity left the default Engineer
+    // preset (Podcast Clean) cutting /s/ by 4.4 dB (tests/sibilance-deesser.test.js).
+    // With a whisper mode it stays off, like the whisper presets.
+    const unprofiled = { ...canonical, standard: undefined, spectral: { ...canonical.spectral, whisperMode: 0 } };
     delete unprofiled.standard;
     const diagsUnprofiled = driveThrough(factory, unprofiled, fx.mix);
-    expect(Math.max(...diagsUnprofiled.map((d) => d.confidence))).toBe(0);
+    expect(Math.max(...diagsUnprofiled.map((d) => d.confidence))).toBeGreaterThan(0.5);
+    const unprofiledWhisper = { ...unprofiled, spectral: { ...unprofiled.spectral, whisperMode: 1 } };
+    const diagsUnprofiledWhisper = driveThrough(factory, unprofiledWhisper, fx.mix);
+    expect(Math.max(...diagsUnprofiledWhisper.map((d) => d.confidence))).toBe(0);
     // A diverged Voice Clarity config keeps the guard (same profile).
     const diverged = {
       ...canonical,

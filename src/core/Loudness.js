@@ -1,5 +1,5 @@
 /**
- * ITU-R BS.1770-4 integrated loudness at 48 kHz.
+ * ITU-R BS.1770-4 integrated loudness (K-weighting derived per sample rate).
  *
  * K-weighting is the recommendation's 48 kHz biquad pair (high shelf, then
  * the RLB high-pass). Gating uses 400 ms blocks hopped by 100 ms, an absolute
@@ -36,12 +36,39 @@ function step(state, x, b, a) {
   return y;
 }
 
-export function createKWeight() {
+/**
+ * K-weighting biquads for any sample rate. The published BS.1770 table is
+ * only valid at 48 kHz; using it at 44.1 kHz read +0.21 LU high and at
+ * 22.05 kHz +2.60 LU high on a 997 Hz −20 dBFS sine (expected −23.01 LUFS).
+ * Other rates re-derive the same analog prototypes through the bilinear
+ * transform (the libebur128 / pyloudnorm design: shelf f0 1681.97 Hz,
+ * +4.00 dB, Q 0.7072; RLB high-pass f0 38.135 Hz, Q 0.5003).
+ * 48 kHz keeps the published constants bit-for-bit.
+ */
+export function kWeightCoefficients(sampleRate = LOUDNESS_SAMPLE_RATE) {
+  const fs = Number(sampleRate) || LOUDNESS_SAMPLE_RATE;
+  if (fs === LOUDNESS_SAMPLE_RATE) return { shelfB: SHELF_B, shelfA: SHELF_A, hpB: HP_B, hpA: HP_A };
+  let K = Math.tan(Math.PI * 1681.974450955533 / fs);
+  const Q1 = 0.7071752369554196;
+  const Vh = Math.pow(10, 3.999843853973347 / 20);
+  const Vb = Math.pow(Vh, 0.4996667741545416);
+  let a0 = 1 + K / Q1 + K * K;
+  const shelfB = [(Vh + Vb * K / Q1 + K * K) / a0, 2 * (K * K - Vh) / a0, (Vh - Vb * K / Q1 + K * K) / a0];
+  const shelfA = [1, 2 * (K * K - 1) / a0, (1 - K / Q1 + K * K) / a0];
+  K = Math.tan(Math.PI * 38.13547087602444 / fs);
+  const Q2 = 0.5003270373238773;
+  a0 = 1 + K / Q2 + K * K;
+  const hpA = [1, 2 * (K * K - 1) / a0, (1 - K / Q2 + K * K) / a0];
+  return { shelfB, shelfA, hpB: HP_B, hpA };
+}
+
+export function createKWeight(sampleRate = LOUDNESS_SAMPLE_RATE) {
   const shelf = biquad();
   const hp = biquad();
+  const { shelfB, shelfA, hpB, hpA } = kWeightCoefficients(sampleRate);
   return {
     process(x) {
-      return step(hp, step(shelf, x, SHELF_B, SHELF_A), HP_B, HP_A);
+      return step(hp, step(shelf, x, shelfB, shelfA), hpB, hpA);
     },
     reset() {
       shelf.x1 = shelf.x2 = shelf.y1 = shelf.y2 = 0;
@@ -63,7 +90,7 @@ export function kWeightedBlockPowers(channels, sampleRate = LOUDNESS_SAMPLE_RATE
   if (!n) return [];
   const filtered = chs.map((ch) => {
     const y = new Float32Array(n);
-    const filter = createKWeight();
+    const filter = createKWeight(sampleRate);
     for (let i = 0; i < n; i++) y[i] = filter.process(ch[i]);
     return y;
   });

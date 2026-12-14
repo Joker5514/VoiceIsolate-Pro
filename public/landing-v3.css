@@ -53,7 +53,8 @@ body.v3 {
   overflow-x: clip;
 }
 body.v3::before, body.v3::after { content: none; display: none; }
-html:has(body.v3) { scroll-behavior: smooth; scroll-padding-top: 60px; background: #0a0e14; }
+/* scroll-padding-bottom keeps scrolled-to controls above the fixed transport dock (53px). */
+html:has(body.v3) { scroll-behavior: smooth; scroll-padding-top: 60px; scroll-padding-bottom: 80px; background: #0a0e14; }
 body.v3 a { color: var(--v3-cyan); text-underline-offset: 3px; }
 body.v3 a:hover { color: var(--v3-cyan-hi); }
 /* The skip link paints white on --action-process-solid; the cyan link colour
@@ -125,7 +126,7 @@ body.v3 .v3-btn {
 }
 body.v3 .v3-btn:active { transform: scale(0.97); }
 body.v3 .v3-btn--primary {
-  background: #d90429; color: #061018; border: 0; border-radius: 999px;
+  background: #d90429; color: #ffffff; border: 0; border-radius: 999px;
   box-shadow: none;
 }
 body.v3 .v3-btn--primary:hover { background: #ff5c8a; color: #061018; box-shadow: none; }
@@ -496,7 +497,7 @@ body.v3 .v3-transport { display: flex; align-items: center; gap: 12px; flex-wrap
 body.v3 .v3-transport__keys { display: inline-flex; align-items: center; gap: 6px; }
 body.v3 .v3-workspace .v3-transport .vip-iconbtn { width: 40px; height: 40px; min-height: 40px; padding: 0; font-size: 12px; }
 body.v3 .v3-workspace .v3-transport .v3-play {
-  width: 40px; height: 40px; min-height: 40px; border: 0; border-radius: 999px; background: #d90429; color: #061018; font-size: 13px;
+  width: 40px; height: 40px; min-height: 40px; border: 0; border-radius: 999px; background: #d90429; color: #ffffff; font-size: 13px;
 }
 body.v3 .v3-workspace .v3-transport .v3-play:hover:not(:disabled) { background: #ff5c8a; color: #061018; }
 body.v3 .v3-workspace .v3-transport .v3-play:active:not(:disabled) { transform: scale(0.95); }
@@ -720,7 +721,7 @@ body.v3 .v3-link--solid:hover { background: rgba(34, 211, 238, .08); }
 /* One filled primary: cyan pill, dark ink. */
 body.v3 .v3-btn--primary,
 body.v3 .v3-console__cta {
-  background: #d90429; color: #061018;
+  background: #d90429; color: #ffffff;
   box-shadow: none;
   border-radius: 999px;
 }
@@ -737,7 +738,7 @@ body.v3 .v3-workspace .vip-btn--primary,
 body.v3 .v3-workspace .btn-primary,
 body.v3 #processBtn,
 body.v3 .v3-modes .ps-btn--process {
-  background: #d90429; color: #061018; border-color: transparent;
+  background: #d90429; color: #ffffff; border-color: transparent;
   box-shadow: none;
 }
 body.v3 .v3-workspace .vip-btn--primary:hover:not(:disabled),
