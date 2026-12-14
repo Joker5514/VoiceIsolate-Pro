@@ -142,6 +142,30 @@ body.v3 .vip-block--fill.vip-block--sized > canvas.vis-canvas {
   display: none !important;
 }
 
+/* A closed <details> block is its summary bar and nothing else.
+   MAXIMIZE and the resize grips write an inline px height (and
+   .vip-block--sized) on the block. Collapsing only closes the details, so
+   that stale height kept the closed block a tall translucent slab: on the
+   fixed bottom dock the bar floated mid-slab and the slab covered the
+   content above it (390x844: 280px tall, bar 116px below its top). A closed
+   details always sizes to its summary; the inline height is kept in the
+   layout record and applies again on expand. :not([open]) covers both the
+   COLLAPSE button and a tap on the summary. */
+details.vip-block:not([open]) {
+  height: auto !important;
+  min-height: 0;
+  overflow: visible;
+}
+
+/* Injected chrome and resize grips are siblings of the summary and carry
+   their own display rules. Current engines hide closed-details content with
+   ::details-content { content-visibility: hidden }, but engines without it
+   rely on the UA display rule that an author display beats. Pin them hidden
+   so collapsed never shows the chrome or a grip, whatever the engine. */
+details.vip-block:not([open]) > :is(.vip-block-chrome, .vip-block-handle) {
+  display: none !important;
+}
+
 .vip-block--overlay > .vip-block-chrome {
   position: absolute;
   top: 4px;
