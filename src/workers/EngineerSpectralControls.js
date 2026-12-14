@@ -47,6 +47,9 @@
   }
 
   /** Defensive duplicate of the wire contract; the canonical builder lives in ParameterSchema. */
+  /** Profiles whose pinned goldens predate the guard (tests/perf-bundle-identity.test.js). */
+  const GUARD_OFF_PROFILES = new Set(['whisper-boost', 'surveillance']);
+
   function sanitizeProcessingConfig(input) {
     if (!input || Number(input.version) !== VERSION || !input.spectral) return null;
     const spectral = {};
@@ -61,8 +64,21 @@
     // bit-identical (tests/perf-bundle-identity.test.js): the guard changes
     // their output on whisper fixtures, and re-pinning those goldens is a
     // separate, deliberate decision — not a side effect of this guard.
+    //
+    // Sibilance follow-up (2026-12-13): the default Engineer preset is
+    // Podcast Clean, not Voice Clarity, so the guard was off on the path
+    // users actually hit and the focus shelf (voiceFocusHi 4 kHz, x0.649
+    // at nrAmount 55) plus the NR term cut synthetic /s/ bursts by 4.4 dB
+    // in 4-8 kHz on top of the mask (measured; no sibilance measurement
+    // ever justified that cut). The guard, now an adaptive capped
+    // de-esser (see DEESS_* below), is on for every profile except the
+    // whisper presets (Whisper Boost, Surveillance) and any config running
+    // a whisper mode: those keep it off so their pinned goldens stay
+    // bit-identical; changing them is a separate, deliberate re-pin.
     if (input.spectral.fricativeGuard === undefined) {
-      spectral.fricativeGuard = input.standard?.profileId === 'voice-clarity' ? 1 : 0;
+      const profileId = input.standard?.profileId;
+      const whisperProfile = GUARD_OFF_PROFILES.has(profileId) || Math.round(spectral.whisperMode) > 0;
+      spectral.fricativeGuard = profileId === 'voice-clarity' || !whisperProfile ? 1 : 0;
     }
     if (spectral.voiceFocusHi - spectral.voiceFocusLo < 300) {
       spectral.voiceFocusHi = Math.min(RANGES.voiceFocusHi[1], spectral.voiceFocusLo + 300);
@@ -138,10 +154,11 @@
    *   - Temporal continuity: the evidence must persist across frames
    *     (attack ramp over 2 frames, release decay) — a 1-frame HF burst is
    *     a transient, not a fricative.
-   * Protection blends the per-bin gain toward FRICATIVE_GUARD_FLOOR in the
+   * Protection blends the per-bin gain toward the de-esser gain (DEESS_*) in the
    * fricative band, proportional to confidence — conservative when
-   * confidence is low, and never above the input (gain <= 1 in the band is
-   * untouched when already higher). The existing one-pole gain smoothing
+   * confidence is low; the target is the de-esser gain, so a normal
+   * sibilant is restored to unity and a harsh one is pulled down by at
+   * most DEESS_MAX_REDUCTION_DB. The existing one-pole gain smoothing
    * spreads the blend over frames, so there are no sudden gain steps.
    */
   const FRIC_BAND_LO_HZ = 2500;
@@ -171,7 +188,33 @@
    * tests/fricative-guard-word-initial.test.js).
    */
   const FRIC_HF_RUN_RATIO = 0.75;
-  const FRICATIVE_GUARD_FLOOR = 0.8;
+  /**
+   * Adaptive, capped de-esser (sibilance follow-up, 2026-12-13). Replaces
+   * the fixed guard floor (0.8 = -1.9 dB on every protected fricative).
+   * On a frame the guard has confirmed as speech sibilance, the fricative
+   * band gain is set by a split-band de-esser gain computer instead of the
+   * noise shelf: the sidechain is the frame's sibilant-band energy
+   * (3.5-9 kHz) relative to the recent vowel mid-band energy (0.3-3.4 kHz,
+   * peak-held over ~0.5 s), and the static curve is the hard-knee
+   * compressor of Giannoulis, Massberg & Reiss, "Digital Dynamic Range
+   * Compressor Design - A Tutorial and Analysis", JAES 60(6), 2012:
+   *   reduction = (1 - 1/RATIO) * max(0, ratioDb - THRESHOLD_DB),
+   * capped at DEESS_MAX_REDUCTION_DB. The relative (band-to-speech)
+   * sidechain is the classic split-band de-esser topology (Zolzer, DAFX,
+   * 2nd ed., Wiley 2011, sec. 4.2.3), made level-independent by referencing
+   * the speaker's own vowels instead of an absolute threshold.
+   * - Sibilance at or below the threshold: gain 1 (untouched by this pass).
+   * - Harsh sibilance: reduced, never by more than the cap.
+   * - Frames the guard does not confirm (noise, hiss without vowel
+   *   context, vowels): the existing gain path is unchanged.
+   * Threshold: synthetic /s/ in the fricative fixtures and the pass-4
+   * speech fixture measures within the band below it; an exaggerated
+   * 6 kHz /s/ (+12 dB) measures above it (tests/sibilance-deesser.test.js).
+   */
+  const DEESS_THRESHOLD_DB = 6;
+  const DEESS_RATIO = 3;
+  const DEESS_MAX_REDUCTION_DB = 4;
+  const DEESS_VOWEL_REF_TAU_SEC = 0.5;
 
   function smoothStep(value, edge0, edge1) {
     if (edge0 === edge1) return value >= edge1 ? 1 : 0;
@@ -248,11 +291,15 @@
     const fricFutureFrames = Math.max(0, Math.ceil(FRIC_FUTURE_VOWEL_WINDOW_SEC / fricFrameSec));
     const fricMaxHfRunFrames = Math.max(1, Math.ceil(FRIC_MAX_HF_RUN_SEC / fricFrameSec));
     let fricHfRunFrames = 0;
+    // De-esser: peak-held vowel mid-band energy and the current frame gain.
+    let deEssVowelRef = 0;
+    let deEssGain = 1;
+    const deEssRefDecay = Math.exp(-fricFrameSec / DEESS_VOWEL_REF_TAU_SEC);
     // DSP-02 diagnostics (last frame only; measurement/test use, not audio).
     const fricDiagnostics = {
       confidence: 0, hfRatio: 0, peakiness: 0, vowelTimer: 0,
       meanNoiseRatioHf: 0, futureVowel: 0, hfRunFrames: 0, lookaheadFrames: 0,
-      futureHfRun: 0,
+      futureHfRun: 0, sibilanceRatioDb: 0, deEssGain: 1,
     };
     // Breath frames are quiet relative to the surrounding speech. frameEnergy
     // is in un-normalised STFT units (a −20 dBFS broadband signal measures ≈ 4
@@ -321,6 +368,23 @@
           && hfRatio <= FRIC_HF_RATIO_LO;
         if (isVowelFrame) fricVowelTimer = FRIC_VOWEL_WINDOW_SEC;
         else fricVowelTimer = Math.max(0, fricVowelTimer - fricFrameSec);
+        if (!preRoll) {
+          deEssVowelRef = isVowelFrame
+            ? Math.max(fricESp, deEssVowelRef * deEssRefDecay)
+            : deEssVowelRef * deEssRefDecay;
+        }
+        // No vowel reference yet (word-initial): no basis for calling the
+        // sibilant harsh, so leave it untouched (gain 1).
+        const sibilanceRatioDb = deEssVowelRef > EPSILON && fricEHF > EPSILON
+          ? 10 * Math.log10(fricEHF / deEssVowelRef)
+          : -Infinity;
+        const deEssReductionDb = Math.min(
+          DEESS_MAX_REDUCTION_DB,
+          Math.max(0, sibilanceRatioDb - DEESS_THRESHOLD_DB) * (1 - 1 / DEESS_RATIO),
+        );
+        deEssGain = Math.pow(10, -deEssReductionDb / 20);
+        fricDiagnostics.sibilanceRatioDb = sibilanceRatioDb;
+        fricDiagnostics.deEssGain = deEssGain;
         // Consecutive STRONG HF-dominant frames: how long the current
         // HF event has been running. A fricative is short; a hiss is
         // not. Only strong events (hfRatio > FRIC_HF_RUN_RATIO) consume
@@ -542,11 +606,14 @@
         // Proportional to confidence (conservative when low); never raises
         // a gain already above the floor; tapered at the band edges; the
         // one-pole smoothing below spreads the blend over frames.
+        // Sibilance follow-up: the blend target is the adaptive, capped
+        // de-esser gain (1 for normal sibilance, down to -4 dB for harsh),
+        // in both directions — a normal /s/ is restored to unity, a harsh
+        // one is pulled down to the de-esser gain even where the noise
+        // terms would have left it louder.
         if (guardEnabled && fricConfidence > 0 && hz >= FRIC_BAND_LO_HZ && hz <= FRIC_BAND_HI_HZ) {
           const bandW = smoothStep(hz, 2500, 3200) * (1 - smoothStep(hz, 8200, 9000));
-          if (bandW > 0 && gain < FRICATIVE_GUARD_FLOOR) {
-            gain += (FRICATIVE_GUARD_FLOOR - gain) * fricConfidence * bandW;
-          }
+          if (bandW > 0) gain += (deEssGain - gain) * fricConfidence * bandW;
         }
 
         // nrFloor is the minimum gain any bin may be reduced to by this pass.
