@@ -240,7 +240,10 @@
   /**
    * @param {Float32Array} input mono 48 kHz
    * @param {(part: 'enc'|'erb_dec'|'df_dec', feeds: Record<string, { data: Float32Array, dims: number[] }>) => Promise<Record<string, Float32Array>>} run
-   * @param {{ onProgress?: (p: number) => void, yieldFn?: () => Promise<void>|void, chunkFrames?: number, leftFrames?: number, preRoll?: number }} [opts]
+   * @param {{ onProgress?: (p: number) => void, yieldFn?: () => Promise<void>|void, chunkFrames?: number, leftFrames?: number, preRoll?: number, harmonicTracker?: { enabled?: boolean } }} [opts]
+   *   harmonicTracker: optional causal harmonic-comb stage (src/workers/
+   *   HarmonicTracker.js) applied per frame on top of the DFN3 output. OFF
+   *   unless enabled === true; when off, this function is unchanged.
    * @returns {Promise<Float32Array>} enhanced, same length as input
    */
   async function runDeepFilterNet(input, run, opts = {}) {
@@ -260,6 +263,13 @@
     const zi = new Float64Array(M);
     const tmp = new Float64Array(FFT);
     let synthT = 0;
+    const ht = opts.harmonicTracker && opts.harmonicTracker.enabled === true
+      && scope.VipHarmonicTracker
+      ? scope.VipHarmonicTracker.create({ ...opts.harmonicTracker, sampleRate: SR, fftSize: FFT, hop: HOP })
+      : null;
+    if (opts.harmonicTracker && opts.harmonicTracker.enabled === true && !ht) {
+      throw new Error('[VIP][DeepFilterNet] harmonicTracker enabled but HarmonicTracker.js is not loaded.');
+    }
     let state = an.snapshot();
     let stateFrame = 0; // features computed up to (excluding) this frame for `state`
 
@@ -345,6 +355,9 @@
             yI[f] += hR[f] * ci + hI[f] * cr;
           }
         }
+        // Optional harmonic tracker: frame t's window ends at t*HOP + HOP, so
+        // the new hop [t*HOP, t*HOP + HOP) is all it sees (0 extra lookahead).
+        if (ht) ht.processFrame(samples, t * HOP, xR, xI, yR, yI);
         // iSTFT with OLA (DC/Nyquist imaginary parts dropped, as realfft does).
         irfft960(yR, yI, tmp, p, zr, zi);
         const o = synthT * HOP;

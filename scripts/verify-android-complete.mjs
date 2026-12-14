@@ -41,6 +41,7 @@ const REQUIRED = [
   'src/workers/MainsHumFilter.js',
   'src/workers/BandlimitedResampler.js',
   'src/workers/DeepFilterNet.js',
+  'src/workers/HarmonicTracker.js',
   'src/workers/SpeakerEmbeddingWorker.js',
   'src/workers/SpeakerFeatures.js',
   'src/workers/GateProcessor.js',

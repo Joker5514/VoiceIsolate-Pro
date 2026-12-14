@@ -1,6 +1,8 @@
-/* eslint-env browser */
 /**
  * Browser-side measurement probes for the shell QA smoke.
+ *
+ * Browser globals are declared in eslint.config.js. Flat config does not
+ * honor an `eslint-env` comment.
  *
  * Injected with `page.addInitScript` and evaluated in the page, so every check
  * reads what Chromium actually rendered (computed styles, real geometry,

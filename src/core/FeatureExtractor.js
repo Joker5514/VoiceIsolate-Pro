@@ -372,6 +372,132 @@ export function detectMainsHum(mono, sampleRate) {
 }
 
 /**
+ * Periodicity (voicing strength) in [0, 1]: the peak normalized
+ * cross-correlation (NCCF, Talkin's RAPT) of the LPC residual over pitch lags
+ * 75–500 Hz, on a ~2 kHz decimated copy of the signal (40 ms window).
+ *
+ * Whisper is speech with NO periodic glottal excitation, so voicing has to be
+ * measured on the excitation, not on the raw waveform: a narrow formant
+ * resonance rings for ~1/(pi*B) s, so a raw autocorrelation of whispered
+ * (noise-excited) formants peaks at 0.4-0.6 inside the pitch-lag range and
+ * looks half-voiced. Inverse-filtering with an order-(fs/1000+2) LPC model
+ * first removes the formant envelope (Markel 1972, SIFT); what is left is a
+ * pulse train for voiced speech (NCCF near 1) and white noise for whisper or
+ * background (NCCF well below Praat's 0.45 voicing threshold).
+ *
+ * @param {Float32Array} dec decimated mono (see decimateForPitch)
+ * @param {number} fsd decimated rate
+ * @param {number} start first decimated sample of the frame
+ * @param {number} win correlation window length (decimated samples)
+ */
+export function periodicityScore(dec, fsd, start, win) {
+  const order = 4; // SIFT: order-4 LPC on the ~2 kHz, <= 900 Hz band
+  const lo = Math.max(2, Math.floor(fsd / 500));
+  let hi = Math.ceil(fsd / 75);
+  if (start < order || win < 16) return 0;
+  if (start + win + hi > dec.length) hi = dec.length - start - win;
+  if (hi <= lo) return 0;
+  // LPC (autocorrelation method, Hann-weighted analysis window).
+  const r = new Float64Array(order + 1);
+  const xw = new Float64Array(win);
+  for (let i = 0; i < win; i++) xw[i] = dec[start + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * (i + 0.5)) / win));
+  for (let k = 0; k <= order; k++) {
+    let acc = 0;
+    for (let i = k; i < win; i++) acc += xw[i] * xw[i - k];
+    r[k] = acc;
+  }
+  if (r[0] < 1e-14) return 0;
+  r[0] *= 1 + 1e-9; // white-noise correction keeps Levinson stable
+  const a = new Float64Array(order + 1);
+  const tmp = new Float64Array(order + 1);
+  a[0] = 1;
+  let err = r[0];
+  for (let i = 1; i <= order; i++) {
+    let acc = r[i];
+    for (let j = 1; j < i; j++) acc += a[j] * r[i - j];
+    const k = -acc / err;
+    for (let j = 1; j < i; j++) tmp[j] = a[j] + k * a[i - j];
+    for (let j = 1; j < i; j++) a[j] = tmp[j];
+    a[i] = k;
+    err *= 1 - k * k;
+    if (err <= 0) return 0;
+  }
+  // Residual over [start, start + win + hi).
+  const len = win + hi;
+  const e = new Float64Array(len);
+  for (let n = 0; n < len; n++) {
+    let acc = dec[start + n];
+    for (let k = 1; k <= order; k++) acc += a[k] * dec[start + n - k];
+    e[n] = acc;
+  }
+  const pre = new Float64Array(len + 1);
+  for (let n = 0; n < len; n++) pre[n + 1] = pre[n] + e[n] * e[n];
+  const e0 = pre[win];
+  if (e0 < 1e-16) return 0;
+  const nccf = new Float64Array(hi + 2);
+  for (let L = Math.max(1, lo - 1); L <= hi; L++) {
+    let c = 0;
+    for (let n = 0; n < win; n++) c += e[n] * e[n + L];
+    nccf[L] = c / (Math.sqrt(e0 * (pre[win + L] - pre[L])) + 1e-20);
+  }
+  let best = 0;
+  for (let L = lo; L <= hi; L++) {
+    let v = nccf[L];
+    // Parabolic interpolation: a period between two lags at ~2 kHz.
+    if (L > lo && L < hi && v >= nccf[L - 1] && v >= nccf[L + 1]) {
+      const den = nccf[L - 1] - 2 * v + nccf[L + 1];
+      if (den < 0) v -= ((nccf[L - 1] - nccf[L + 1]) ** 2) / (8 * den);
+    }
+    if (v > best) best = v;
+  }
+  return Math.max(0, Math.min(1, best));
+}
+
+/**
+ * Anti-aliased integer decimation: Hann-windowed sinc low-pass at 0.45 x the
+ * new rate, evaluated only at the kept samples.
+ * decimateForPitch() lands at ~2 kHz (pass band <= 900 Hz), the SIFT pitch
+ * band (Markel 1972): voiced harmonics dominate there, and the LPC inverse
+ * filter does not amplify noise in the weak 1-4 kHz inter-formant bands.
+ * @returns {{ dec: Float32Array, fsd: number, factor: number }}
+ */
+function decimateStage(mono, sampleRate, target, taps) {
+  const factor = Math.max(1, Math.floor(sampleRate / target));
+  const fsd = sampleRate / factor;
+  if (factor === 1) return { dec: mono, fsd, factor };
+  const half = (taps - 1) / 2;
+  const fc = (0.45 * fsd) / sampleRate; // cycles/sample
+  const h = new Float64Array(taps);
+  let sum = 0;
+  for (let i = 0; i < taps; i++) {
+    const m = i - half;
+    const sinc = m === 0 ? 2 * fc : Math.sin(2 * Math.PI * fc * m) / (Math.PI * m);
+    h[i] = sinc * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (taps - 1)));
+    sum += h[i];
+  }
+  for (let i = 0; i < taps; i++) h[i] /= sum;
+  const m = Math.floor(mono.length / factor);
+  const dec = new Float32Array(m);
+  for (let j = 0; j < m; j++) {
+    const c = j * factor;
+    let acc = 0;
+    for (let i = 0; i < taps; i++) {
+      const idx = c + i - half;
+      if (idx >= 0 && idx < mono.length) acc += h[i] * mono[idx];
+    }
+    dec[j] = acc;
+  }
+  return { dec, fsd, factor };
+}
+
+export function decimateForPitch(mono, sampleRate) {
+  // Two stages (to ~8 kHz, then ~2 kHz) so each FIR stays short and sharp.
+  const a = decimateStage(mono, sampleRate, 8000, 33);
+  const b = decimateStage(a.dec, a.fsd, 2000, 65);
+  return { dec: b.dec, fsd: b.fsd, factor: a.factor * b.factor };
+}
+
+/**
  * Voiced / unvoiced heuristic from ZCR + harmonicity + speech ratio.
  */
 export function voicedUnvoicedScore({ zcr, harmonicity, speechRatio }) {
@@ -404,10 +530,14 @@ export function createFeaturePass(mono, sampleRate, opts = {}) {
   const geo = featureGeometry(sampleRate, opts);
   const n = nextPow2(geo.frameLen);
   const half = (n >> 1) + 1;
+  const pitch = decimateForPitch(mono, sampleRate);
   return {
     mono,
     sampleRate,
     ...geo,
+    pitch,
+    // 40 ms: three periods of the 75 Hz pitch floor (Boersma 1993 / Praat).
+    pitchWin: Math.max(16, Math.round(0.04 * pitch.fsd)),
     frames: [],
     start: 0,
     prevMag: null,
@@ -446,6 +576,10 @@ export function advanceFeaturePass(pass, maxFrames = 256) {
     const harmonicity = harmonicityScore(mag, sampleRate);
     const hum = detectHum(mag, sampleRate);
     const vu = voicedUnvoicedScore({ zcr, harmonicity, speechRatio });
+    const periodicity = periodicityScore(
+      pass.pitch.dec, pass.pitch.fsd,
+      Math.floor((start + frameLen / 2) / pass.pitch.factor - pass.pitchWin / 2), pass.pitchWin,
+    );
     pass.frames.push({
       t: start / sampleRate,
       rms,
@@ -462,6 +596,7 @@ export function advanceFeaturePass(pass, maxFrames = 256) {
       humStrength: hum.strength,
       humFreq: hum.freq,
       voiced: vu.voiced,
+      periodicity,
     });
     pass.prevMag = mag;
     pass.useA = !pass.useA;
@@ -577,6 +712,8 @@ export default {
   detectHum,
   detectMainsHum,
   voicedUnvoicedScore,
+  periodicityScore,
+  decimateForPitch,
   extractFrameFeatures,
   downmixToMono,
 };

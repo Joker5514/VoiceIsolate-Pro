@@ -65,6 +65,7 @@ import {
   upsertPresetOption,
 } from '/src/core/CustomPresets.js';
 import { buildHintPanel, mountInfoPopover, removeAllInfoPopovers } from './slider-hint-ui.js';
+import { markDisabledProfiles } from './lib/profile-presets.js';
 import {
   calibrate,
   getEffectiveDspParams,
@@ -3646,6 +3647,9 @@ class VoiceIsolatePro {
    * applyPreset is unaffected (it has no UI trigger today).
    */
   _markDisabledPresets() {
+    // Profile buttons (Quick/Meeting/Studio/Forensic) inherit the state of the
+    // preset they apply; see lib/profile-presets.js.
+    markDisabledProfiles(document, PRESETS);
     const sel = this.dom?.presetSel;
     const disabled = [];
     Object.entries(PRESETS).forEach(([name, preset]) => {
@@ -7810,7 +7814,7 @@ class VoiceIsolatePro {
       this._extremeCircularMag = Array.from({ length: 5 }, () => new Float32Array(halfN));
       this._extremeFrameIdx = 0;
     }
-    const noiseProfile = this._extremeNoiseProfile || this._trackNoiseFloor(mag, sr, HOP);
+    const noiseProfile = this._extremeNoiseProfile || this._trackNoiseFloor(mag, sr, hop);
     if (!this._extremeNoiseProfile) this._extremeNoiseProfile = noiseProfile;
 
     const bassCrushCutoff = Math.round((bassCrush / 100) * 0.045 * fftSize);

@@ -111,7 +111,7 @@
   gap: 6px;
   min-height: 36px;
   padding: 6px 12px;
-  font: 500 12px/1 ui-sans-serif;
+  font: 500 12px/1 ui-sans-serif, system-ui, sans-serif;
   border-radius: 6px;
   border: 1px solid #26323d;
   background: #121a23;
@@ -151,7 +151,7 @@
   flex: 1;
   min-height: 36px;
   padding: 6px 12px;
-  font: 600 11px/1 ui-sans-serif;
+  font: 600 11px/1 ui-sans-serif, system-ui, sans-serif;
   background: transparent;
   border: 0;
   border-right: 1px solid #26323d;
@@ -183,8 +183,20 @@
   border: 1px solid #26323d;
   background: #121a23;
   color: #8d9aaa;
-  font: 500 12px/1 ui-sans-serif;
+  font: 500 12px/1 ui-sans-serif, system-ui, sans-serif;
   cursor: pointer;
+}
+
+.vip-profiles__btn:disabled,
+.vip-profiles__btn.is-disabled {
+  /* Colour stays AA; the state reads from the dashed border, the not-allowed
+     cursor, the reason text beside the group and the accessible name. */
+  border-style: dashed;
+  cursor: not-allowed;
+}
+.vip-profiles__note {
+  flex-basis: 100%;
+  margin: 4px 0 0;
 }
 
 .vip-profiles__btn[aria-pressed="true"] {
@@ -213,7 +225,7 @@
 }
 
 .vip-live-metrics__label {
-  font: 500 10px/1 ui-sans-serif;
+  font: 500 10px/1 ui-sans-serif, system-ui, sans-serif;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: #7b8894;
@@ -291,7 +303,7 @@
   background: #0d131b;
   border: 1px solid #1d2a34;
   border-radius: 999px;
-  font: 500 10px/1 ui-sans-serif;
+  font: 500 10px/1 ui-sans-serif, system-ui, sans-serif;
   color: #8d9aaa;
 }
 

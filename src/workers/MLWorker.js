@@ -66,6 +66,9 @@ importScripts('/src/workers/MainsHumFilter.js');
 // Classic-worker helper: DeepFilterNet3 feature extraction, deep filter and
 // its own 960-point STFT/iSTFT (src/workers/DeepFilterNet.js).
 importScripts('/src/workers/DeepFilterNet.js');
+// Optional causal harmonic tracker for the DFN3 branch (off unless
+// processingConfig.harmonicTracker.enabled === true).
+importScripts('/src/workers/HarmonicTracker.js');
 // Classic-worker helper: Kaiser windowed-sinc rate conversion. The short-file
 // path uses OfflineAudioContext; this is the in-worker path (Demucs and any
 // other waveform model whose rate is not the file rate). Do not replace it
@@ -1760,7 +1763,18 @@ async function getCompositeSessions(entry, requestId) {
  * STFT/iSTFT (src/workers/DeepFilterNet.js). Runs once per Process, in
  * chunks, yielding to the cancellation point between chunks.
  */
-async function runDeepFilterNetEntry(entry, sessions, samples, onProgress, requestId) {
+/** Harmonic-tracker options from a processing config: only an explicit
+ *  boolean true enables it (default OFF until measured). */
+function harmonicTrackerOptions(processingConfig) {
+  const h = processingConfig && processingConfig.harmonicTracker;
+  if (!h || h.enabled !== true) return null;
+  const out = { enabled: true };
+  if (Number.isFinite(h.protectDb) || h.protectDb === -Infinity) out.protectDb = h.protectDb;
+  if (Number.isFinite(h.attenDb)) out.attenDb = Math.max(0, Math.min(6, h.attenDb));
+  return out;
+}
+
+async function runDeepFilterNetEntry(entry, sessions, samples, onProgress, requestId, processingConfig = null) {
   if (typeof self.runDeepFilterNet !== 'function') {
     throw new Error('[VIP][MLWorker] DeepFilterNet helper not loaded.');
   }
@@ -1775,9 +1789,11 @@ async function runDeepFilterNetEntry(entry, sessions, samples, onProgress, reque
     }
     return out;
   };
+  const harmonicTracker = harmonicTrackerOptions(processingConfig);
   return self.runDeepFilterNet(samples, run, {
     onProgress,
     yieldFn: () => cancellationPoint(requestId),
+    ...(harmonicTracker ? { harmonicTracker } : {}),
   });
 }
 
@@ -2263,10 +2279,26 @@ async function processRequest({ requestId, modelId, modelIds, channelData, sampl
   let modelInput = channelData;
   if (typeof self.removeMainsHum === 'function') {
     modelInput = [];
-    for (const samples of channelData) {
+    // A buzzy source can carry 200+ detected harmonics, each a zero-phase
+    // notch over the whole file: tens of seconds on a 3-minute stereo file,
+    // during which the worker used to post nothing. The page's no-progress
+    // watchdog (45 s) then terminated the worker mid-filter and Process
+    // failed. Report the filter's own progress as a request-scoped stage.
+    // Its percent stays 0 (inference has not started, so hosts that map stage
+    // percent onto their bar do not jump ahead and fall back); the filter's
+    // own share rides in humPercent and the label.
+    let lastHumPct = -1;
+    const humProgress = (ch) => (fraction) => {
+      const pct = Math.round(((ch + fraction) / channelData.length) * 100);
+      if (pct === lastHumPct) return;
+      lastHumPct = pct;
+      postStage('hum', 0, { humPercent: pct, label: 'Removing mains hum… ' + pct + '%' });
+    };
+    for (let ch = 0; ch < channelData.length; ch++) {
+      const samples = channelData[ch];
       // Detection and filtering run per channel; the filter yields to the
       // cancellation point between chunks so a long file stays cancellable.
-      const r = await self.removeMainsHum(samples, sampleRate, () => cancellationPoint(requestId));
+      const r = await self.removeMainsHum(samples, sampleRate, () => cancellationPoint(requestId), humProgress(ch));
       if (r.hum) humRemoved = r.hum;
       modelInput.push(r.samples);
     }
@@ -2350,7 +2382,7 @@ async function processRequest({ requestId, modelId, modelIds, channelData, sampl
             return runWaveformMask(entry, session, samples, sampleRate, progress, requestId);
           }
           if (entry.strategy === 'deepfilternet') {
-            return runDeepFilterNetEntry(entry, session, samples, progress, requestId);
+            return runDeepFilterNetEntry(entry, session, samples, progress, requestId, processingConfig);
           }
           throw new Error(`[VIP][MLWorker] Unsupported strategy '${entry.strategy}' for '${entry.id}'.`);
         }));

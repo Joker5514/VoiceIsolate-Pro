@@ -625,7 +625,7 @@ function wireLiveMetrics() {
         list.innerHTML = '';
         for (const r of state.regions.slice(0, 12)) {
           const div = document.createElement('div');
-          div.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:4px 8px;background:#121a23;border:1px solid #1d2a34;border-radius:4px;font:500 11px/1 ui-sans-serif;';
+          div.style.cssText = 'display:flex;justify-content:space-between;align-items:center;padding:4px 8px;background:#121a23;border:1px solid #1d2a34;border-radius:4px;font:500 11px/1 ui-sans-serif, system-ui, sans-serif;';
           div.innerHTML = `<span style="color:#c5ced6;">${r.type} ${r.start?.toFixed ? r.start.toFixed(1) + 's' : ''}</span><span style="color:${r.confidence > 0.7 ? '#31cf7d' : r.confidence > 0.4 ? '#ffb948' : '#ff5a7a'};">${Math.round((r.confidence || 0) * 100)}%</span>`;
           list.appendChild(div);
         }
@@ -778,6 +778,9 @@ function initPlatform() {
       cropOut: () => window.__vipCropOut?.(),
       // Desktop: keys 1-4 select Quick/Meeting/Studio/Forensic profiles
       selectProfile: (profile) => {
+        // A profile whose preset is disabled stays off for the keyboard too.
+        const target = $('engineerProfiles')?.querySelector('[data-profile="' + profile + '"]');
+        if (target && target.disabled) return;
         sessionStore.setProfile(profile);
         // Sync profile button aria-pressed state in the DOM
         const container = $('engineerProfiles');

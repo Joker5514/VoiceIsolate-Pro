@@ -450,3 +450,8 @@ body.ps-shell {
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* Logo link is a full 44px touch target on phones (UI audit Dec 2026). */
+@media (max-width: 600px) {
+  .ps-titlebar .ps-logo { display: inline-flex; align-items: center; min-height: 44px; }
+}

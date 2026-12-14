@@ -2566,6 +2566,26 @@ function wireTransport() {
     }
     if (mixer) { mixer.pause(); syncVideo(); }
   });
+  // The collapsed dock shows only Play (#pauseBtn lives in the panel), and
+  // Play already toggles pause. Reflect that state so the bar control is an
+  // honest Play/Pause toggle: label, pressed state and glyph follow playback.
+  const syncPlayToggle = () => {
+    const btn = ui.playBtn;
+    if (!btn) return;
+    let playing = false;
+    try { playing = !!(mixer?.isPlaying() || mediaTransport.isPlaying()); } catch { playing = false; }
+    const label = playing ? 'Pause (Space)' : 'Play (Space)';
+    if (btn.getAttribute('aria-label') !== label) {
+      btn.setAttribute('aria-label', label);
+      btn.title = label;
+      btn.setAttribute('aria-pressed', playing ? 'true' : 'false');
+      const glyph = btn.querySelector('span[aria-hidden="true"]');
+      if (glyph) glyph.textContent = playing ? '⏸' : '▶';
+    }
+  };
+  for (const el of [ui.playBtn, ui.pauseBtn, ui.stopBtn]) el?.addEventListener('click', () => setTimeout(syncPlayToggle, 0));
+  setInterval(syncPlayToggle, 250);
+  syncPlayToggle();
   ui.stopBtn.addEventListener('click', () => {
     if (mediaTransport.active()) {
       mediaTransport.stop();
@@ -2696,12 +2716,18 @@ mountExplainBullets(document.getElementById('quickCleanStatus')?.parentElement, 
 (() => {
   const transport = document.getElementById('landingTransport');
   if (!transport) return;
-  const placeProcess = () => placeProcessButton({
-    open: transport.open,
-    bar: document.getElementById('landingProcessBar'),
-    slot: document.getElementById('landingProcessSlot'),
-    button: ui.processBtn,
-  });
+  // Cancel travels with Process: with the dock closed it used to stay in the
+  // collapsed panel, so a running job could not be cancelled from the bar.
+  const placeProcess = () => {
+    for (const button of [ui.processBtn, ui.cancelProcessBtn]) {
+      placeProcessButton({
+        open: transport.open,
+        bar: document.getElementById('landingProcessBar'),
+        slot: document.getElementById('landingProcessSlot'),
+        button,
+      });
+    }
+  };
   transport.addEventListener('toggle', placeProcess);
   guardTransportSummary(transport);
   let store = null;
