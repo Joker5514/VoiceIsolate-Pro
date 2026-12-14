@@ -627,3 +627,75 @@ describe('bottom dock collapse (live check, mobile 390x844: collapsed dock staye
     expect(read('public/app/engineer-console.js')).toContain('const target = card && card.open ? slot : (barSlot || slot);');
   });
 });
+
+describe('bottom dock MAXIMIZE and grip (live check, mobile 390x844: bar buried, grip over the bar)', () => {
+  // Chromium 157 at 390x844 with touch emulation. MAXIMIZE left the summary
+  // bar at y=821 under the tab bar at y=780, and the open dock's 44px grip
+  // (absolute, bottom:0) covered the whole bar so play and seek taps hit
+  // the grip. A short grip drag also pushed the Stems dock bar out of the
+  // dock. Layout is browser-verified; these pin the rules that produce it.
+  const css = code(workspaceBlocksCss);
+  const js = code(workspaceBlocksJs);
+
+  test('one grip-size token drives the grip height, and touch widens it to 44px', () => {
+    expect(css).toMatch(/\.vip-block \{[^}]*--vip-grip-size:\s*14px;/);
+    expect(css).toMatch(/\.vip-block-handle--height \{[^}]*height:\s*var\(--vip-grip-size\);/);
+    const coarse = css.match(/@media \(pointer: coarse\) \{[\s\S]*?\n\}\n/);
+    expect(coarse).not.toBeNull();
+    expect(coarse[0]).toMatch(/\.vip-block \{\s*--vip-grip-size:\s*44px;/);
+  });
+
+  test('an open overlay dock reserves the grip strip under its bar', () => {
+    // !important: premium-audio-control.css sets padding:0 at higher specificity.
+    expect(css).toMatch(/\.vip-block--overlay:is\(\[data-vip-axes="height"\], \[data-vip-axes="both"\]\)\[open\] \{\s*padding-bottom:\s*var\(--vip-grip-size\)\s*!important;/);
+  });
+
+  test('the reserved strip is only for an open block: a closed one still sizes to its bar', () => {
+    expect(css).not.toMatch(/vip-block--overlay[^{]*:not\(\[open\]\)[^{]*\{[^}]*padding-bottom/);
+    expect(css).toMatch(/details\.vip-block:not\(\[open\]\) \{[^}]*height:\s*auto\s*!important;/);
+  });
+
+  test('a sized open dock is a column: panel flexes and scrolls, the bar stays below it', () => {
+    expect(css).toMatch(/details\.pac\.vip-block--sized\[open\] \{\s*display:\s*flex\s*!important;\s*flex-direction:\s*column;\s*flex-wrap:\s*nowrap;/);
+    // The panel's own 46vh/320px cap and auto height are what buried the bar.
+    expect(css).toMatch(/details\.pac\.vip-block--sized\[open\] > \.pac-panel \{[^}]*flex:\s*1 1 0;[^}]*min-height:\s*0;[^}]*max-height:\s*none\s*!important;[^}]*overflow:\s*auto\s*!important;/);
+    expect(css).toMatch(/details\.pac\.vip-block--sized\[open\] > summary \{\s*order:\s*3;/);
+  });
+
+  test('engines that wrap details content in ::details-content get the same column', () => {
+    expect(css).toMatch(/details\.pac\.vip-block--sized\[open\]::details-content \{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*flex:\s*1 1 0;[^}]*min-height:\s*0;/);
+  });
+
+  test('the sized-dock rules add no animation or transition (reduced-motion safe)', () => {
+    const start = css.indexOf('details.pac.vip-block--sized[open] {');
+    const end = css.indexOf('#enhancePanel > .v3-tilt');
+    expect(start).toBeGreaterThan(-1);
+    expect(css.slice(start, end)).not.toMatch(/transition|animation/);
+  });
+
+  test('a fixed dock is capped by the room above its own bottom offset, not by spec.maxH', () => {
+    expect(js).toContain('function dockSpace(el)');
+    expect(js).toContain("cs.position !== 'fixed'");
+    expect(js).toContain('viewportHeight() - (Number.isFinite(bottom) ? bottom : 0) - DOCK_TOP_GAP');
+    expect(js).toMatch(/const space = el \? dockSpace\(el\) : null;\s*if \(space != null\) \{/);
+  });
+
+  test('every height cap call site passes the element, so the fixed-dock cap applies', () => {
+    expect(js).not.toMatch(/maxHeight\(block\.spec\)/);
+    expect(js.match(/maxHeight\(block\.spec, block\.el\)/g).length).toBeGreaterThanOrEqual(3);
+  });
+
+  test('a fixed dock keeps a measured floor so the bar never leaves the dock', () => {
+    expect(js).toContain('function dockFloor(block)');
+    expect(js).toContain('const floor = Math.max(block.spec.minH || 88, dockFloor(block));');
+    expect(js).toContain('const value = clampDimension(px, floor, limit);');
+  });
+
+  test('the dock grip drag gets no headroom past the viewport', () => {
+    expect(js).toContain('dockSpace(block.el) != null');
+  });
+
+  test('tap targets stay 44px on touch: buttons and the grip keep their coarse-pointer minimum', () => {
+    expect(css).toMatch(/\.vip-block-btn,\s*\.vip-workspace-reset,\s*\.vip-block-handle--height \{\s*min-height:\s*44px;\s*height:\s*44px;/);
+  });
+});

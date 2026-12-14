@@ -5,6 +5,10 @@
   position: relative;
   min-width: 0;
   box-sizing: border-box;
+  /* Height of the resize grip. Overlay docks reserve this much below their
+     bar (see the overlay rules), so one token keeps the grip and the strip
+     it lives in the same size. Touch widens it below. */
+  --vip-grip-size: 14px;
 }
 
 .vip-block-chrome {
@@ -48,7 +52,7 @@
 
 .vip-block-handle--height {
   display: block;
-  height: 14px;
+  height: var(--vip-grip-size);
   margin-top: 2px;
   cursor: ns-resize;
   position: relative;
@@ -183,6 +187,60 @@ details.vip-block:not([open]) > :is(.vip-block-chrome, .vip-block-handle) {
   margin: 0;
 }
 
+/* The overlay grip is absolute at the block's bottom edge, which is where
+   the bottom dock keeps its summary bar. On touch it is 44px tall, so it
+   sat on the whole bar and play/seek taps landed on the grip. Reserve the
+   grip's own strip under the bar: the bar ends where the grip begins, and
+   the grip keeps its full tap target. Only an open block has a grip. */
+.vip-block--overlay:is([data-vip-axes="height"], [data-vip-axes="both"])[open] {
+  padding-bottom: var(--vip-grip-size) !important;
+}
+
+/* A sized open dock has a fixed outer height (MAXIMIZE, a grip drag, a
+   stored layout). Lay it out as a column with the panel taking whatever is
+   left and scrolling, and the chrome, grip and bar below it at their natural
+   size, so the bar always ends inside the dock. The panel's own max-height
+   (46vh/320px below 900px) and the auto grid rows made the panel plus bar
+   taller than the dock: at 390x844 MAXIMIZE left the bar at y=821 under the
+   tab bar at y=780, and a short grip drag pushed it out of the Stems dock.
+   !important beats the premium-audio-control grid and panel rules. The
+   visual order stays panel, chrome, grip, bar.
+
+   Current engines wrap everything but the summary in the details' own
+   ::details-content box, so that box is the flex item and holds the panel
+   column. Older engines have no such box and the panel, chrome and grip are
+   direct flex items; the direct-child rules below cover them. */
+details.pac.vip-block--sized[open] {
+  display: flex !important;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+
+details.pac.vip-block--sized[open]::details-content {
+  order: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+details.pac.vip-block--sized[open] > .pac-panel {
+  order: 0;
+  flex: 1 1 0;
+  min-height: 0;
+  max-height: none !important;
+  overflow: auto !important;
+}
+
+details.pac.vip-block--sized[open] > :not(.pac-panel) {
+  flex: none;
+}
+
+details.pac.vip-block--sized[open] > .vip-block-chrome { order: 1; }
+details.pac.vip-block--sized[open] > .vip-block-handle { order: 2; }
+details.pac.vip-block--sized[open] > summary { order: 3; }
+
 #enhancePanel > .v3-tilt {
   display: flex;
   flex-direction: column;
@@ -238,6 +296,10 @@ body.eng-console.ws .ec-col-stage {
 }
 
 @media (pointer: coarse) {
+  .vip-block {
+    --vip-grip-size: 44px;
+  }
+
   .vip-block-btn,
   .vip-workspace-reset,
   .vip-block-handle--height {
