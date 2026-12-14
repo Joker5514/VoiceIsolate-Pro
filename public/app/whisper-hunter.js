@@ -328,7 +328,15 @@ export async function chunkedMaskInference(audioBuffer, worker, options = {}) {
           resolve(value);
         };
         const handler = (ev) => {
-          if (ev.data && ev.data.type === 'maskResult' && ev.data.id === id) {
+          // ml-worker replies {type:'mask', id, mask} (older builds omitted
+          // the id); this handler previously waited for 'maskResult', which
+          // the worker never sends, so every chunk burned the full timeout
+          // and fell back to the raw magnitude as a fake mask.
+          if (!ev.data) return;
+          if (ev.data.type === 'error' && (ev.data.id === undefined || ev.data.id === id)) {
+            finish(mag);
+          } else if ((ev.data.type === 'mask' || ev.data.type === 'maskResult')
+            && (ev.data.id === undefined || ev.data.id === id)) {
             finish(ev.data.mask || mag);
           }
         };
@@ -495,6 +503,10 @@ export class WhisperHunterAI {
       for (let k = 0; k < halfN; k++) {
         this.noisePsd[k] = alpha * this.noisePsd[k] + (1 - alpha) * mags[k] * mags[k];
       }
+      // Gate noise-only frames down; returning them untouched left every
+      // pause between whispered phrases at full noise level.
+      const gate = Math.max(0.03, pClarity * 0.12);
+      for (let k = 0; k < halfN; k++) { re[k] *= gate; im[k] *= gate; }
       return 0;
     }
 

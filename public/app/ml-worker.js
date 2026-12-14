@@ -946,9 +946,10 @@ self.onmessage = async (ev) => {
     // This is a simpler, worker-native alternative to the SAB polling path.
     case 'infer': {
       const modelKey  = ev.data && ev.data.model;
+      const inferId   = ev.data && ev.data.id;
       const magRaw    = ev.data && ev.data.mag;
       if (!modelKey || !magRaw) {
-        self.postMessage({ type: 'error', message: 'infer: missing model or mag' });
+        self.postMessage({ type: 'error', id: inferId, message: 'infer: missing model or mag' });
         break;
       }
       const mag = magRaw instanceof Float32Array ? magRaw : new Float32Array(magRaw);
@@ -1010,7 +1011,7 @@ self.onmessage = async (ev) => {
           outMask[i] = Math.max(0, Math.min(1, Number.isFinite(v) ? v * blendW : 1));
         }
 
-        self.postMessage({ type: 'mask', model: modelKey, mask: outMask }, [outMask.buffer]);
+        self.postMessage({ type: 'mask', id: inferId, model: modelKey, mask: outMask }, [outMask.buffer]);
       } catch (inferErr) {
         const inferErrMsg = (inferErr && inferErr.message) ? inferErr.message : String(inferErr);
         if (inferErrMsg.startsWith('Inference timed out')) {
@@ -1018,7 +1019,7 @@ self.onmessage = async (ev) => {
           delete sessions[modelKey + '-v4'];
           delete sessions[modelKey + '_vocals'];
         }
-        self.postMessage({ type: 'error', message: `infer(${modelKey}): ${inferErrMsg}` });
+        self.postMessage({ type: 'error', id: inferId, message: `infer(${modelKey}): ${inferErrMsg}` });
       }
       break;
     }
