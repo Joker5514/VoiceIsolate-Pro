@@ -47,7 +47,12 @@ export async function preflightIngestion(file, {
       timeoutMessage: 'Audio header read timed out.',
     },
   ) : null;
-  if (!metadata && ['RIFF', 'RF64'].includes(signature)) {
+  // A RIFF file the user or OS labels as WAV (extension or MIME) but whose form
+  // type is not WAVE is a malformed WAV, not another container.
+  const claimsWav = /\.(wav|wave)$/i.test(file.name || '') || /(?:^|\/)(?:x-)?wave?$/i.test(file.type || '');
+  if (!metadata && (isWave || (['RIFF', 'RF64'].includes(signature) && claimsWav))) {
+    // Only files that are WAV (WAVE form, or labelled WAV) have a WAV header to
+    // validate. Other RIFF forms (AVI, ...) take the container-duration path.
     // Malformed PCM metadata is a decode error, not permission to allocate an
     // unbounded fallback capture. The browser decoder never sees this file.
     throw new Error(`[VIP][FileIngestion] Could not decode '${file.name || 'file'}': invalid or incomplete WAV header.`);
@@ -136,6 +141,17 @@ export async function preflightIngestion(file, {
       metadata = null;
     }
     emitIngestionDebug(metadata?.duration > 0 ? 'metadata:browser-probe:success' : 'metadata:browser-probe:unavailable', { duration: metadata?.duration ?? null, source: metadata?.source || null });
+  }
+  if (!(metadata?.duration > 0) && ['RIFF', 'RF64'].includes(signature) && !isWave && !claimsWav) {
+    // A RIFF file that is not WAVE (AVI, ...) and that this browser cannot
+    // open: say the format is unsupported rather than "duration unreadable".
+    const form = head.length >= 12 ? String.fromCharCode(head[8], head[9], head[10], head[11]).trim() : '';
+    const error = new Error(
+      `[VIP][FileIngestion] '${file.name || 'file'}' uses the RIFF '${form || 'unknown'}' container, which this browser cannot open. ` +
+      'Convert it to WAV, MP3, M4A or MP4 and try again.',
+    );
+    error.code = 'UNSUPPORTED_CONTAINER';
+    throw error;
   }
   const signals = readDeviceSignals();
   const tier = selectPerformanceTier(signals);

@@ -380,7 +380,7 @@ async function _probeMediaDuration(blob, signal) {
   return probeContainerDuration(blob, signal, METADATA_PROBE_TIMEOUT_MS);
 }
 
-async function probeContainerDuration(blob, signal, timeoutMs) {
+export async function probeContainerDuration(blob, signal, timeoutMs) {
   const doc = globalThis.document;
   if (!doc?.createElement) return null;
   const kind = inferMediaKind(blob) === 'video' ? 'video' : 'audio';
@@ -396,7 +396,32 @@ async function probeContainerDuration(blob, signal, timeoutMs) {
       timeoutCode: 'MEDIA_METADATA_TIMEOUT',
       signal,
     });
-    return Number.isFinite(media.duration) ? media.duration : null;
+    if (Number.isFinite(media.duration)) return media.duration;
+    // Browser-recorded / streamed WebM (Chrome voice notes, screen recordings) has
+    // no duration header: the element reports Infinity until it has seeked to
+    // the end. Resolve the real length instead of failing closed with
+    // "duration could not be read".
+    if (media.duration === Infinity) {
+      // runBounded stops this controller on timeout or abort, which detaches
+      // every listener the seek wait registered.
+      const seekController = typeof AbortController === 'function' ? new AbortController() : null;
+      try {
+        await runBounded(() => _resolveInfiniteDuration(media, seekController?.signal), {
+          timeoutMs,
+          timeoutMessage: '[VIP][FileIngestion] metadata probe timeout',
+          timeoutCode: 'MEDIA_METADATA_TIMEOUT',
+          signal,
+          onStop: () => seekController?.abort(),
+        });
+      } catch (error) {
+        // A user abort ends the import; a stalled seek just leaves the length
+        // unknown so the caller keeps refusing instead of guessing.
+        if (error?.name === 'AbortError' || error?.code === 'ABORT_ERR') throw error;
+        return null;
+      }
+      return Number.isFinite(media.duration) && media.duration > 0 ? media.duration : null;
+    }
+    return null;
   } finally {
     try { media.removeAttribute('src'); media.load(); } catch { /* ignore */ }
     URL.revokeObjectURL(url);
@@ -884,6 +909,27 @@ export function locateContentWindow(views, expected, prePlayFrames = 0, blockFra
   const guess = opensWithSignal ? first : prePlayFrames;
   const start = Math.min(hi, Math.max(lo, guess));
   return { start, length: expected, shortBy: 0 };
+}
+
+export function _resolveInfiniteDuration(media, signal = null) {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      media.removeEventListener?.('durationchange', check);
+      media.removeEventListener?.('timeupdate', check);
+      media.removeEventListener?.('error', fail);
+      signal?.removeEventListener?.('abort', onAbort);
+    };
+    const finish = (fn) => { cleanup(); fn(); };
+    const check = () => { if (Number.isFinite(media.duration)) finish(resolve); };
+    const fail = () => finish(resolve); // leave duration unknown; caller refuses with the usual message
+    const onAbort = () => finish(() => reject(createAbortError()));
+    media.addEventListener('durationchange', check);
+    media.addEventListener('timeupdate', check);
+    media.addEventListener('error', fail, { once: true });
+    if (signal?.aborted) { onAbort(); return; }
+    signal?.addEventListener?.('abort', onAbort, { once: true });
+    try { media.currentTime = 1e101; } catch { fail(); }
+  });
 }
 
 function _waitForMetadata(media, signal = null) {
