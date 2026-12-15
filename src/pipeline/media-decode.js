@@ -402,12 +402,16 @@ export async function probeContainerDuration(blob, signal, timeoutMs) {
     // the end. Resolve the real length instead of failing closed with
     // "duration could not be read".
     if (media.duration === Infinity) {
+      // runBounded stops this controller on timeout or abort, which detaches
+      // every listener the seek wait registered.
+      const seekController = typeof AbortController === 'function' ? new AbortController() : null;
       try {
-        await runBounded(() => _resolveInfiniteDuration(media, signal), {
+        await runBounded(() => _resolveInfiniteDuration(media, seekController?.signal), {
           timeoutMs,
           timeoutMessage: '[VIP][FileIngestion] metadata probe timeout',
           timeoutCode: 'MEDIA_METADATA_TIMEOUT',
           signal,
+          onStop: () => seekController?.abort(),
         });
       } catch (error) {
         // A user abort ends the import; a stalled seek just leaves the length

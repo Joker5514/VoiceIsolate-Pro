@@ -156,3 +156,48 @@ describe('_resolveInfiniteDuration', () => {
     expect(removed).toEqual(expect.arrayContaining(['durationchange', 'timeupdate', 'error']));
   });
 });
+
+describe('listener cleanup on timeout and abort', () => {
+  function countingMedia() {
+    const media = new FakeMedia({ initial: Infinity, seekFires: false });
+    const live = new Set();
+    const add = media.addEventListener.bind(media);
+    const rem = media.removeEventListener.bind(media);
+    media.addEventListener = (t, f, o) => { live.add(t + ':' + (f.name || 'fn')); add(t, f, o); };
+    media.removeEventListener = (t, f, o) => { live.delete(t + ':' + (f.name || 'fn')); rem(t, f, o); };
+    return { media, live };
+  }
+
+  test('a timed-out seek wait detaches its durationchange, timeupdate and error listeners', async () => {
+    const { media, live } = countingMedia();
+    installDocument(media);
+    await expect(md.probeContainerDuration(namedBlob('a.webm', 'audio/webm'), null, 30)).resolves.toBeNull();
+    const seekListeners = [...live].filter((k) => /^(durationchange|timeupdate|error):/.test(k));
+    expect(seekListeners).toEqual([]);
+  });
+
+  test('a timed-out seek wait does not leave an abort listener on the caller signal', async () => {
+    const { media } = countingMedia();
+    installDocument(media);
+    const controller = new AbortController();
+    const added = [];
+    const removed = [];
+    const add = controller.signal.addEventListener.bind(controller.signal);
+    const rem = controller.signal.removeEventListener.bind(controller.signal);
+    controller.signal.addEventListener = (t, f, o) => { added.push(f); add(t, f, o); };
+    controller.signal.removeEventListener = (t, f, o) => { removed.push(f); rem(t, f, o); };
+    await expect(md.probeContainerDuration(namedBlob('a.webm', 'audio/webm'), controller.signal, 30)).resolves.toBeNull();
+    expect(added.length).toBeGreaterThan(0);
+    for (const fn of added) expect(removed).toContain(fn);
+  });
+
+  test('an aborted seek wait also detaches its listeners', async () => {
+    const { media, live } = countingMedia();
+    installDocument(media);
+    const controller = new AbortController();
+    const pending = md.probeContainerDuration(namedBlob('a.webm', 'audio/webm'), controller.signal, 5000);
+    setTimeout(() => controller.abort(), 10);
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    expect([...live].filter((k) => /^(durationchange|timeupdate|error):/.test(k))).toEqual([]);
+  });
+});
