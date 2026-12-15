@@ -380,7 +380,7 @@ async function _probeMediaDuration(blob, signal) {
   return probeContainerDuration(blob, signal, METADATA_PROBE_TIMEOUT_MS);
 }
 
-async function probeContainerDuration(blob, signal, timeoutMs) {
+export async function probeContainerDuration(blob, signal, timeoutMs) {
   const doc = globalThis.document;
   if (!doc?.createElement) return null;
   const kind = inferMediaKind(blob) === 'video' ? 'video' : 'audio';
@@ -402,12 +402,19 @@ async function probeContainerDuration(blob, signal, timeoutMs) {
     // the end. Resolve the real length instead of failing closed with
     // "duration could not be read".
     if (media.duration === Infinity) {
-      await runBounded(() => _resolveInfiniteDuration(media, signal), {
-        timeoutMs,
-        timeoutMessage: '[VIP][FileIngestion] metadata probe timeout',
-        timeoutCode: 'MEDIA_METADATA_TIMEOUT',
-        signal,
-      });
+      try {
+        await runBounded(() => _resolveInfiniteDuration(media, signal), {
+          timeoutMs,
+          timeoutMessage: '[VIP][FileIngestion] metadata probe timeout',
+          timeoutCode: 'MEDIA_METADATA_TIMEOUT',
+          signal,
+        });
+      } catch (error) {
+        // A user abort ends the import; a stalled seek just leaves the length
+        // unknown so the caller keeps refusing instead of guessing.
+        if (error?.name === 'AbortError' || error?.code === 'ABORT_ERR') throw error;
+        return null;
+      }
       return Number.isFinite(media.duration) && media.duration > 0 ? media.duration : null;
     }
     return null;
@@ -900,7 +907,7 @@ export function locateContentWindow(views, expected, prePlayFrames = 0, blockFra
   return { start, length: expected, shortBy: 0 };
 }
 
-function _resolveInfiniteDuration(media, signal = null) {
+export function _resolveInfiniteDuration(media, signal = null) {
   return new Promise((resolve, reject) => {
     const cleanup = () => {
       media.removeEventListener?.('durationchange', check);
