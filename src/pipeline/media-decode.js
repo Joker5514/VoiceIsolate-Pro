@@ -396,7 +396,21 @@ async function probeContainerDuration(blob, signal, timeoutMs) {
       timeoutCode: 'MEDIA_METADATA_TIMEOUT',
       signal,
     });
-    return Number.isFinite(media.duration) ? media.duration : null;
+    if (Number.isFinite(media.duration)) return media.duration;
+    // Browser-recorded / streamed WebM (Chrome voice notes, screen recordings) has
+    // no duration header: the element reports Infinity until it has seeked to
+    // the end. Resolve the real length instead of failing closed with
+    // "duration could not be read".
+    if (media.duration === Infinity) {
+      await runBounded(() => _resolveInfiniteDuration(media, signal), {
+        timeoutMs,
+        timeoutMessage: '[VIP][FileIngestion] metadata probe timeout',
+        timeoutCode: 'MEDIA_METADATA_TIMEOUT',
+        signal,
+      });
+      return Number.isFinite(media.duration) && media.duration > 0 ? media.duration : null;
+    }
+    return null;
   } finally {
     try { media.removeAttribute('src'); media.load(); } catch { /* ignore */ }
     URL.revokeObjectURL(url);
@@ -884,6 +898,27 @@ export function locateContentWindow(views, expected, prePlayFrames = 0, blockFra
   const guess = opensWithSignal ? first : prePlayFrames;
   const start = Math.min(hi, Math.max(lo, guess));
   return { start, length: expected, shortBy: 0 };
+}
+
+function _resolveInfiniteDuration(media, signal = null) {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      media.removeEventListener?.('durationchange', check);
+      media.removeEventListener?.('timeupdate', check);
+      media.removeEventListener?.('error', fail);
+      signal?.removeEventListener?.('abort', onAbort);
+    };
+    const finish = (fn) => { cleanup(); fn(); };
+    const check = () => { if (Number.isFinite(media.duration)) finish(resolve); };
+    const fail = () => finish(resolve); // leave duration unknown; caller refuses with the usual message
+    const onAbort = () => finish(() => reject(createAbortError()));
+    media.addEventListener('durationchange', check);
+    media.addEventListener('timeupdate', check);
+    media.addEventListener('error', fail, { once: true });
+    if (signal?.aborted) { onAbort(); return; }
+    signal?.addEventListener?.('abort', onAbort, { once: true });
+    try { media.currentTime = 1e101; } catch { fail(); }
+  });
 }
 
 function _waitForMetadata(media, signal = null) {
