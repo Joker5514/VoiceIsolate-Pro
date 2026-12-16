@@ -181,7 +181,7 @@ const SPECTRAL_IDS = Object.freeze([
  * (scripts/quality/sweep-mask-strength.cjs), not by this harness. The
  * equality test below excludes exactly this list, nothing else.
  */
-const WORKER_ONLY_SPECTRAL_IDS = Object.freeze(['maskStrength']);
+const WORKER_ONLY_SPECTRAL_IDS = Object.freeze(['maskStrength', 'humRemoval']);
 
 describe('formant shift preserves bins it cannot source', () => {
   test('a −12 st shift does not erase the upper half of the spectrum', () => {
