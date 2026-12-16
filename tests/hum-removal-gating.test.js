@@ -52,3 +52,13 @@ describe('humRemoval wiring', () => {
     expect(gate({ humRemoval: false })).toBe(false);
   });
 });
+
+describe('preset humRemoval defaults', () => {
+  test('every calibrated preset keeps detection-gated hum enabled', async () => {
+    const { CALIBRATED_ENGINEER_PRESETS } = await import('../src/core/PresetCalibration.js');
+    for (const [name, preset] of Object.entries(CALIBRATED_ENGINEER_PRESETS)) {
+      expect([name, preset.humRemoval]).toEqual([name, 85]);
+      expect(Schema.buildMlProcessingConfig(preset).spectral.humRemoval).toBe(85);
+    }
+  });
+});
