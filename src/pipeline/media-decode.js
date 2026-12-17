@@ -102,7 +102,9 @@ export function runBounded(operation, { timeoutMs, timeoutMessage, timeoutCode, 
 }
 
 export async function resumeAudioContext(ctx, signal) {
-  if (!ctx || ctx.state !== 'suspended') return;
+  // iOS Safari parks contexts in 'interrupted' (calls, Siri, route changes);
+  // decodeAudioData on one never settles, so it needs the same bounded resume.
+  if (!ctx || (ctx.state !== 'suspended' && ctx.state !== 'interrupted')) return;
   await runBounded(() => ctx.resume(), {
     timeoutMs: AUDIO_CONTEXT_RESUME_TIMEOUT_MS,
     timeoutMessage: '[VIP][FileIngestion] AudioContext resume timeout',
