@@ -4,13 +4,14 @@
 'use strict';
 
 let decodeBlobToAudioBuffer;
+let resumeAudioContext;
 let disposeSharedDecodeContexts;
 let resampleToCanonical;
 let ingestFile;
 let getTimings;
 
 beforeAll(async () => {
-  ({ decodeBlobToAudioBuffer, disposeSharedDecodeContexts } = await import('../src/pipeline/media-decode.js'));
+  ({ decodeBlobToAudioBuffer, disposeSharedDecodeContexts, resumeAudioContext } = await import('../src/pipeline/media-decode.js'));
   ({ resampleToCanonical, ingestFile } = await import('../src/pipeline/FileIngestion.js'));
   ({ getTimings } = await import('../src/pipeline/PipelineTiming.js'));
 });
@@ -41,6 +42,20 @@ describe('media decode lifecycle', () => {
       else delete globalThis[name];
     }
     originals.clear();
+  });
+
+  test('resumeAudioContext resumes an iOS interrupted context and bounds a hanging resume', async () => {
+    const interrupted = { state: 'interrupted', resume: jest.fn(async () => { interrupted.state = 'running'; }) };
+    await resumeAudioContext(interrupted);
+    expect(interrupted.resume).toHaveBeenCalledTimes(1);
+    expect(interrupted.state).toBe('running');
+
+    jest.useFakeTimers();
+    const hung = { state: 'suspended', resume: jest.fn(() => new Promise(() => {})) };
+    const pending = resumeAudioContext(hung);
+    const assertion = expect(pending).rejects.toMatchObject({ code: 'AUDIO_CONTEXT_RESUME_TIMEOUT' });
+    await jest.advanceTimersByTimeAsync(10_000);
+    await assertion;
   });
 
   test('a decodeAudioData hang times out and explicit disposal closes the shared context', async () => {

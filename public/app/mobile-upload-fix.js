@@ -119,7 +119,7 @@
    */
   window.safeDecodeAudioData = async function (ctx, arrayBuffer) {
     // Android v4 fix E: resume inside the gesture tick before anything async.
-    if (ctx.state === 'suspended') {
+    if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
       try { await ctx.resume(); } catch (_) {}
     }
 
@@ -202,7 +202,7 @@
       window._vipAudioCtx = new Ctor();
     }
 
-    if (window._vipAudioCtx.state === 'suspended') {
+    if (window._vipAudioCtx.state === 'suspended' || window._vipAudioCtx.state === 'interrupted') {
       await window._vipAudioCtx.resume();
     }
 

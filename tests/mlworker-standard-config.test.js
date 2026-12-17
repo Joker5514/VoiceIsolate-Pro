@@ -107,9 +107,9 @@ describe('four paths, one effective config, one output', () => {
     const stemsCfg = Preset.resolveStemDefaultConfig(['bsrnn_vocals'], undefined);
 
     // Same effective config, proven before any inference runs.
-    expect(landingCfg.revision).toBe('std1:emc1-mu4w9g');
-    expect(engineerCfg.revision).toBe('std1:emc1-mu4w9g');
-    expect(stemsCfg.revision).toBe('std1:emc1-mu4w9g');
+    expect(landingCfg.revision).toBe('std1:emc1-1b467ng');
+    expect(engineerCfg.revision).toBe('std1:emc1-1b467ng');
+    expect(stemsCfg.revision).toBe('std1:emc1-1b467ng');
     expect(engineerCfg.spectral).toEqual(landingCfg.spectral);
     expect(stemsCfg.spectral).toEqual(landingCfg.spectral);
 
@@ -117,9 +117,9 @@ describe('four paths, one effective config, one output', () => {
     const b = await worker.separate(input, { modelIds: ['bsrnn_vocals'], processingConfig: engineerCfg });
     const c = await worker.separate(input, { modelIds: ['bsrnn_vocals'], processingConfig: stemsCfg });
 
-    expect(a.appliedProcessingConfigRevision).toBe('std1:emc1-mu4w9g');
-    expect(b.appliedProcessingConfigRevision).toBe('std1:emc1-mu4w9g');
-    expect(c.appliedProcessingConfigRevision).toBe('std1:emc1-mu4w9g');
+    expect(a.appliedProcessingConfigRevision).toBe('std1:emc1-1b467ng');
+    expect(b.appliedProcessingConfigRevision).toBe('std1:emc1-1b467ng');
+    expect(c.appliedProcessingConfigRevision).toBe('std1:emc1-1b467ng');
     const ha = hashChannels(a.clean);
     const hb = hashChannels(b.clean);
     const hc = hashChannels(c.clean);
@@ -134,7 +134,7 @@ describe('four paths, one effective config, one output', () => {
     expect(Preset.resolveStemDefaultConfig(['bsrnn_vocals', 'rnnoise'], undefined)).toBeNull();
     expect(Preset.resolveStemDefaultConfig(['rnnoise'], undefined)).toBeNull();
     const def = Preset.resolveStemDefaultConfig(['bsrnn_vocals'], undefined);
-    expect(def.revision).toBe('std1:emc1-mu4w9g');
+    expect(def.revision).toBe('std1:emc1-1b467ng');
     expect(def.spectral.maskStrength).toBe(0.15);
   }, TIMEOUT);
 
@@ -176,7 +176,7 @@ describe('maskStrength reaches the frame loop', () => {
     const a = await worker.separate(input, { modelIds: ['bsrnn_vocals'], processingConfig: canonical });
     const b = await worker.separate(input, { modelIds: ['bsrnn_vocals'], processingConfig: s1 });
     expect(hashChannels(b.clean)).not.toBe(hashChannels(a.clean));
-    expect(a.appliedProcessingConfigRevision).toBe('std1:emc1-mu4w9g');
+    expect(a.appliedProcessingConfigRevision).toBe('std1:emc1-1b467ng');
     expect(b.appliedProcessingConfigRevision).toBe(s1.revision);
   }, TIMEOUT);
 
@@ -186,7 +186,7 @@ describe('maskStrength reaches the frame loop', () => {
     // Same spectral values, plain build, no standard claim.
     const plain = Schema.buildMlProcessingConfig({ ...canonical.spectral });
     expect(plain.spectral).toEqual(canonical.spectral);
-    expect(plain.revision).toBe('emc1-mu4w9g');
+    expect(plain.revision).toBe('emc1-1b467ng');
 
     const a = await worker.separate(input, { modelIds: ['bsrnn_vocals'], processingConfig: canonical });
     const b = await worker.separate(input, { modelIds: ['bsrnn_vocals'], processingConfig: plain });

@@ -1681,7 +1681,9 @@ class VoiceIsolatePro {
   // ── Audio context ────────────────────────────────────────────────────────
   async ensureCtx() {
     if (this._ctxReady) {
-      if (this.ctx && this.ctx.state === 'suspended') await this.ctx.resume();
+      // Bounded: a mobile context whose resume() never settles (no gesture,
+      // iOS 'interrupted') must not hang Loading Live-Mix at 97% forever.
+      if (this.ctx) await resumeAudioContext(this.ctx).catch(() => {});
       return;
     }
     if (this._pendingCtxInit) return this._pendingCtxInit;
@@ -1751,13 +1753,9 @@ class VoiceIsolatePro {
     this._pendingWorkletInit = (async () => {
       try {
         // Resume before worklet modules — suspended contexts flake addModule.
-        if (this.ctx?.state === 'suspended') {
-          try { await this.ctx.resume(); } catch { /* best-effort */ }
-        }
+        await resumeAudioContext(this.ctx).catch(() => {});
         const bridge = await this._ensureBridge();
-        if (this.ctx?.state === 'suspended') {
-          try { await this.ctx.resume(); } catch { /* ignore */ }
-        }
+        await resumeAudioContext(this.ctx).catch(() => {});
         if (bridge?.workletsReady) await bridge.workletsReady();
         if (!bridge) {
           this._workletReady = false;
@@ -8308,9 +8306,7 @@ class VoiceIsolatePro {
         pill('engWorkletPill', 'loading');
         pill('engGatePill', 'loading');
         pill('engDeessPill', 'loading');
-        if (this.ctx?.state === 'suspended') {
-          try { await this.ctx.resume(); } catch { /* best-effort */ }
-        }
+        await resumeAudioContext(this.ctx).catch(() => {});
         if (this._bridge.workletsReady) await this._bridge.workletsReady();
         const st = this._bridge.getWorkletStatus?.() || {};
         const gateOk = st.gate?.state === 'loaded' || st.gate?.state === 'bypassed';
