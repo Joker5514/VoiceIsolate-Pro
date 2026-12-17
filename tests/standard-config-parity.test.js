@@ -50,7 +50,7 @@ describe('canonical Standard builder', () => {
 
   test('revision is version-prefixed over the measured emc1 hash', () => {
     const cfg = Preset.buildStandardProcessingConfig();
-    expect(cfg.revision).toBe('std1:emc1-mu4w9g');
+    expect(cfg.revision).toBe('std1:emc1-1b467ng');
   });
 
   test('missing canonical keys are filled AND recorded (never silent)', () => {
@@ -85,7 +85,7 @@ describe('canonical Standard builder', () => {
     expect(rt.spectral.maskStrength).toBe(0.15);
     expect(rt.spectral.whisperMode).toBe(1);
     expect(rt.spectral.whisperLift).toBe(8);
-    expect(rt.revision).toBe('std1:emc1-mu4w9g');
+    expect(rt.revision).toBe('std1:emc1-1b467ng');
     expect(rt.standard.profileId).toBe('voice-clarity');
     expect(rt.standard.configVersion).toBe(1);
     expect(rt.standard.status).toBe('canonical');
@@ -102,7 +102,7 @@ describe('Engineer resolver', () => {
     expect(resolution.mode).toBe('standard');
     expect(resolution.divergences).toEqual([]);
     expect(config.spectral.maskStrength).toBe(0.15);
-    expect(config.revision).toBe('std1:emc1-mu4w9g');
+    expect(config.revision).toBe('std1:emc1-1b467ng');
     expect(config.standard.status).toBe('canonical');
   });
 
@@ -159,7 +159,7 @@ describe('Landing plan (QuickCleanPlan)', () => {
     expect(plan.processingConfig.spectral.maskStrength).toBe(0.15);
     expect(plan.processingConfig.spectral.whisperMode).toBe(1);
     expect(plan.processingConfig.spectral.whisperLift).toBe(8);
-    expect(plan.processingConfig.revision).toBe('std1:emc1-mu4w9g');
+    expect(plan.processingConfig.revision).toBe('std1:emc1-1b467ng');
     expect(plan.processingConfig.standard.status).toBe('canonical');
     expect(plan.processingConfig.standard.source).toBe('quick-clean-plan:bsrnn_vocals');
   });
@@ -309,9 +309,9 @@ describe('joint plan (AnalyzerWhisperBridge)', () => {
 describe('cached plans and config versions', () => {
   test('a config-version change invalidates cached plans (different cache keys)', () => {
     const channels = [new Float32Array([0.1, -0.2, 0.3, -0.4])];
-    const keyV1 = Cache.stemCacheKey(channels, 48000, ['bsrnn_vocals'], 'f.wav', 'std1:emc1-mu4w9g');
-    const keyV2 = Cache.stemCacheKey(channels, 48000, ['bsrnn_vocals'], 'f.wav', 'std2:emc1-mu4w9g');
-    const keyPlain = Cache.stemCacheKey(channels, 48000, ['bsrnn_vocals'], 'f.wav', 'emc1-mu4w9g');
+    const keyV1 = Cache.stemCacheKey(channels, 48000, ['bsrnn_vocals'], 'f.wav', 'std1:emc1-1b467ng');
+    const keyV2 = Cache.stemCacheKey(channels, 48000, ['bsrnn_vocals'], 'f.wav', 'std2:emc1-1b467ng');
+    const keyPlain = Cache.stemCacheKey(channels, 48000, ['bsrnn_vocals'], 'f.wav', 'emc1-1b467ng');
     expect(keyV1).not.toBe(keyV2);
     expect(keyV1).not.toBe(keyPlain);
     expect(keyV2).not.toBe(keyPlain);
@@ -319,8 +319,8 @@ describe('cached plans and config versions', () => {
 
   test('identical Standard configs produce identical cache keys', () => {
     const channels = [new Float32Array([0.1, -0.2, 0.3, -0.4])];
-    const a = Cache.stemCacheKey(channels, 48000, ['bsrnn_vocals'], 'f.wav', 'std1:emc1-mu4w9g');
-    const b = Cache.stemCacheKey(channels, 48000, ['bsrnn_vocals'], 'f.wav', 'std1:emc1-mu4w9g');
+    const a = Cache.stemCacheKey(channels, 48000, ['bsrnn_vocals'], 'f.wav', 'std1:emc1-1b467ng');
+    const b = Cache.stemCacheKey(channels, 48000, ['bsrnn_vocals'], 'f.wav', 'std1:emc1-1b467ng');
     expect(a).toBe(b);
   });
 });
