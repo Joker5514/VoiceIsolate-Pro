@@ -2277,7 +2277,14 @@ async function processRequest({ requestId, modelId, modelIds, channelData, sampl
   // against the untouched input, so the removed hum is audible there.
   let humRemoved = null;
   let modelInput = channelData;
-  if (typeof self.removeMainsHum === 'function') {
+  // Hum gate: explicit humRemoval 0/false opts out entirely (bit-identical
+  // model input, no hum stage). Undefined (legacy/null config) keeps the
+  // historical detection-gated behavior; the schema default is 85.
+  const humAmt = Number(processingConfig?.spectral?.humRemoval);
+  const humEnabled = processingConfig?.humRemoval !== false
+    && processingConfig?.spectral?.humRemoval !== false
+    && (!Number.isFinite(humAmt) || humAmt > 0);
+  if (humEnabled && typeof self.removeMainsHum === 'function') {
     modelInput = [];
     // A buzzy source can carry 200+ detected harmonics, each a zero-phase
     // notch over the whole file: tens of seconds on a 3-minute stereo file,

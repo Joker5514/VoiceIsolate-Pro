@@ -420,7 +420,9 @@ function base(overrides) {
     dryWet: 100,
     ditherAmt: 0,
     outWidth: 100,
-    humRemoval: 0,
+    // Default enabled (85): historical detection-gated hum removal.
+    // Explicit 0 in a preset/user config is the opt-out.
+    humRemoval: 85,
     ...EXTREME_OFF,
     ...overrides,
   };

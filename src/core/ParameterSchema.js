@@ -128,6 +128,10 @@ export const PARAMETER_SCHEMA = Object.freeze([
   { id: 'breathControl', label: 'Breath Control', category: 'whisper', min: 0, max: 100, default: 0, step: 1, unit: '%', rt: false, path: 'offlineOnly', effect: 'Attenuates breath noise between phrases.' },
   { id: 'roomCorrection', label: 'Room Correction', category: 'whisper', min: 0, max: 100, default: 0, step: 1, unit: '%', rt: false, path: 'offlineOnly', effect: 'Adds to dereverb for room tails.' },
   { id: 'subHarmonic', label: 'Sub Harmonic', category: 'whisper', min: 0, max: 100, default: 0, step: 1, unit: '%', rt: false, path: 'offlineOnly', effect: 'Restores low-frequency body under thin whispers during Process.' },
+  // Preset-only opt-out for the pre-inference mains-hum notch. Default 85
+  // (enabled) preserves the historical detection-gated behavior for configs
+  // that never mention it; an explicit 0 disables the hum stage entirely.
+  { id: 'humRemoval', label: 'Hum Removal', category: 'nr', min: 0, max: 100, default: 85, step: 1, unit: '%', rt: false, path: 'offlineOnly', effect: 'Pre-inference 50/60 Hz mains-hum notch. 0 disables it; any positive value enables detection-gated removal. Preset-only; not a slider.' },
 ]);
 
 /** @type {ReadonlyMap<string, ParamSpec>} */
@@ -198,6 +202,8 @@ export const ML_SPECTRAL_PARAM_IDS = Object.freeze([
   // Session 1 (LOCAL 2026-11-25): preset-only mask exponent. Once here it
   // enters processingRevision automatically, so the stem cache keys on it.
   'maskStrength',
+  // Hum gating: preset-only, enters revision/cache key like maskStrength.
+  'humRemoval',
 ]);
 
 /** Spectral ids that are worker-only: no slider, set by presets only. A Set
@@ -213,6 +219,7 @@ export const WORKER_ONLY_SPECTRAL_IDS = Object.freeze(new Set([
   // worker-only list is the explicit carve-out. Keep this list in sync
   // with tests/engineer-spectral-control-sensitivity.test.js.
   'maskStrength',
+  'humRemoval',
 ]));
 
 /** Stereo-only controls applied after stem expansion without another STFT. */
