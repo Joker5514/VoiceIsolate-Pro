@@ -58,7 +58,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api(?:/|$)|health(?:/|$)|app/|blueprint/|docs/|download/|lib/|src/|icon\\.jpg|manifest\\.json|sw\\.js|landing\\.js|landing\\.css).*)",
+      "source": "/((?!api(?:/|$)|health(?:/|$)|app/|blueprint/|docs/|download/|lib/|src/|icon\\.jpg|manifest\\.json|sw\\.js|landing\\.js|landing\\.css|consensus-redesign\\.css|consensus-redesign\\.js).*)",
       "destination": "/index.html"
     }
   ],
