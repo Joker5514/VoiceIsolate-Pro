@@ -377,6 +377,30 @@ export async function probeMediaMetadata(blob, signal = null, timeoutMs = METADA
   return { duration, channels: null, sampleRate: null, bitDepth: null, source: 'media-metadata', complete: false };
 }
 
+/** Cap for the decoded-duration probe: compressed bytes, not PCM. */
+export const DECODED_DURATION_PROBE_MAX_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Measure duration by decoding a small file into a mono 8 kHz offline
+ * context. The low rate bounds the PCM (8 kHz x Float32 = 32 KB/s) even
+ * for a long low-bitrate recording, and the size cap bounds the input;
+ * the measured duration then goes through the normal budget plan, and
+ * the real decode is budget-checked again. Null when unavailable.
+ */
+export async function probeDecodedDuration(blob, signal = null, timeoutMs = METADATA_PROBE_TIMEOUT_MS) {
+  const Ctx = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
+  if (!Ctx || !blob || !(blob.size > 0) || blob.size > DECODED_DURATION_PROBE_MAX_BYTES) return null;
+  try {
+    const bytes = await runBounded(() => blob.arrayBuffer(), { timeoutMs, signal, timeoutCode: 'MEDIA_METADATA_TIMEOUT', timeoutMessage: '[VIP][FileIngestion] decoded duration probe timeout' });
+    const ctx = new Ctx(1, 1, 8000);
+    const buffer = await runBounded(() => ctx.decodeAudioData(bytes), { timeoutMs, signal, timeoutCode: 'MEDIA_METADATA_TIMEOUT', timeoutMessage: '[VIP][FileIngestion] decoded duration probe timeout' });
+    return Number.isFinite(buffer?.duration) && buffer.duration > 0 ? buffer.duration : null;
+  } catch (error) {
+    if (error?.name === 'AbortError' || error?.code === 'ABORT_ERR') throw error;
+    return null;
+  }
+}
+
 /** Container duration in seconds from a metadata-only media element. */
 async function _probeMediaDuration(blob, signal) {
   return probeContainerDuration(blob, signal, METADATA_PROBE_TIMEOUT_MS);

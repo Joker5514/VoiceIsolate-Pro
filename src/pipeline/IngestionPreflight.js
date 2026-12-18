@@ -5,7 +5,7 @@ import {
 } from '../core/IngestionBudget.js';
 import { parseMp4Duration, readCompressedLayout } from './CompressedAudioReader.js';
 import { wavMetadataFor } from './ChunkedExtraction.js';
-import { probeMediaMetadata, runBounded } from './media-decode.js';
+import { probeDecodedDuration, probeMediaMetadata, runBounded } from './media-decode.js';
 import { emitIngestionDebug, traceIngest } from '../core/ingestion-debug.js';
 import { buildChunkedDecodedAudio } from '../core/DecodedAudio.js';
 
@@ -24,9 +24,14 @@ export async function preflightIngestion(file, {
   }));
   const signature = head.length >= 4 ? String.fromCharCode(head[0], head[1], head[2], head[3]) : '';
   const mp4Brand = head.length >= 8 ? String.fromCharCode(head[4], head[5], head[6], head[7]) : '';
+  // .m4a/.aac are MP4-family too: name/MIME must route them to the container
+  // probes even when the first box is not ftyp (free/skip/wide first, ADTS
+  // payload) -- relying on the ftyp sniff alone left BlackBox .m4a files
+  // (audio/x-m4a) with only the media-element probe, which can report no
+  // duration, and preflight refused them as INGESTION_METADATA_REQUIRED.
   const isMp4 = mp4Brand === 'ftyp'
-    || /\.(mp4|m4v|mov)$/i.test(file.name || '')
-    || /(?:mp4|quicktime)/i.test(file.type || '');
+    || /\.(mp4|m4v|mov|m4a|m4b|m4r|aac)$/i.test(file.name || '')
+    || /(?:mp4|m4a|aac|quicktime)/i.test(file.type || '');
   const isWave = ['RIFF', 'RF64'].includes(signature)
     && head.length >= 12
     && String.fromCharCode(head[8], head[9], head[10], head[11]) === 'WAVE';
@@ -141,6 +146,20 @@ export async function preflightIngestion(file, {
       metadata = null;
     }
     emitIngestionDebug(metadata?.duration > 0 ? 'metadata:browser-probe:success' : 'metadata:browser-probe:unavailable', { duration: metadata?.duration ?? null, source: metadata?.source || null });
+  }
+  if (!(metadata?.duration > 0)) {
+    // Last resort for small files whose container/browser probes gave no
+    // duration: a bounded low-rate decode measures it (see media-decode).
+    // Still a measurement, never a guessed buffer size.
+    try {
+      const decoded = await probeDecodedDuration(file, signal, timeoutMs);
+      if (decoded > 0) {
+        metadata = { duration: decoded, channels: null, sampleRate: null, bitDepth: null, source: 'bounded-decode-probe', complete: false };
+        emitIngestionDebug('metadata:decoded-probe:success', { duration: decoded });
+      }
+    } catch (error) {
+      if (error.name === 'AbortError' || error.code === 'ABORT_ERR') throw error;
+    }
   }
   if (!(metadata?.duration > 0) && ['RIFF', 'RF64'].includes(signature) && !isWave && !claimsWav) {
     // A RIFF file that is not WAVE (AVI, ...) and that this browser cannot
