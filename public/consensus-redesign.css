@@ -1,7 +1,7 @@
 /* Consensus redesign (Gemini+ChatGPT, Dec 18 2026): matte obsidian,
    champagne hairline/active accent only, serif display, sans UI, mono nums.
    Additive layer loaded last; no IDs/contracts changed. */
-:root{--vip-obsidian:#0B0C0E;--vip-surface:#121418;--vip-elevated:#191C22;--vip-hairline:#252A33;--vip-champagne:#C9B081;--vip-text:#F3F4F6;--vip-dim:#9CA3AF;--vip-ok:#3FB970;--vip-warn:#E0A526;--vip-bad:#E5484D;--vip-rail:296px;--vip-header:48px;--vip-transport:64px}
+:root{--vip-obsidian:#0B0C0E;--vip-surface:#121418;--vip-elevated:#191C22;--vip-hairline:#252A33;--vip-champagne:#C9B081;--vip-text:#F3F4F6;--vip-dim:#9CA3AF;--vip-ok:#3FB970;--vip-warn:#E0A526;--vip-bad:#E5484D;--vip-rail:296px;--vip-header:48px;--vip-transport:64px;--vip-dock-peek:60px;--vip-actionbar:0px;--vip-z-transport:40;--vip-z-dock:220;--vip-z-popover:230;--vip-z-drawer:240}
 body{background:var(--vip-obsidian)!important;color:var(--vip-text);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
 .hdr,header{border-bottom:1px solid var(--vip-hairline)!important;background:var(--vip-surface)!important}
 .hdr{min-height:var(--vip-header)}
@@ -22,7 +22,7 @@ input[type=range]{accent-color:var(--vip-champagne)}
 #unifiedSignalCanvas{border:1px solid var(--vip-hairline)!important;background:var(--vip-surface)!important}
 #engineerSpecCanvas{height:78%!important}#engineerWaveCanvas{height:22%!important}
 /* Pinned transport */
-#landingTransport,.vip-workstation__transport{position:sticky;bottom:0;z-index:40;min-height:var(--vip-transport);background:var(--vip-surface)!important;border-top:1px solid var(--vip-champagne)!important}
+#landingTransport,.vip-workstation__transport{position:sticky;bottom:0;z-index:var(--vip-z-transport);min-height:var(--vip-transport);background:var(--vip-surface)!important;border-top:1px solid var(--vip-champagne)!important}
 /* Consensus rail: 296px right on desktop, bottom sheet on mobile */
 .vip-consensus-rail{position:fixed;top:calc(var(--vip-header) + 8px);right:8px;width:var(--vip-rail);z-index:45;background:var(--vip-surface);border:1px solid var(--vip-hairline);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:14px}
 .vip-consensus-rail h2{font-family:"Instrument Serif",Georgia,serif;font-weight:400;font-size:20px;margin:0}
@@ -31,21 +31,37 @@ input[type=range]{accent-color:var(--vip-champagne)}
 .vip-consensus-rail button{min-height:44px;border:1px solid var(--vip-hairline);background:var(--vip-elevated);color:var(--vip-text);border-radius:8px;cursor:pointer}
 .vip-consensus-rail button[aria-pressed=true]{border-color:var(--vip-champagne)}
 .vip-help-btn{width:28px;height:28px;min-height:28px!important;border-radius:50%!important;color:var(--vip-champagne)!important}
-.vip-popover{position:absolute;z-index:60;max-width:280px;background:var(--vip-elevated);border:1px solid var(--vip-champagne);border-radius:10px;padding:12px;font-size:13px;line-height:1.5}
-.vip-guide-drawer{position:fixed;top:0;right:0;height:100dvh;width:min(420px,92vw);z-index:70;background:var(--vip-surface);border-left:1px solid var(--vip-champagne);padding:20px;overflow:auto}
+.vip-popover{position:fixed;z-index:var(--vip-z-popover);max-width:280px;background:var(--vip-elevated);border:1px solid var(--vip-champagne);border-radius:10px;padding:12px;font-size:13px;line-height:1.5}
+.vip-guide-drawer{position:fixed;top:0;right:0;height:100dvh;width:min(420px,92vw);z-index:var(--vip-z-drawer);background:var(--vip-surface);border-left:1px solid var(--vip-champagne);padding:20px;overflow:auto}
 .vip-guide-drawer[hidden]{display:none}
 .vip-guide-drawer h3{font-family:"Instrument Serif",Georgia,serif;font-weight:400}
 .vip-guide-drawer article{border-top:1px solid var(--vip-hairline);padding:10px 0;font-size:13px;line-height:1.55;color:var(--vip-dim)}
 .vip-guide-drawer article b{color:var(--vip-text)}
+/* One preset control: sheet shows a read-only chip, main select stays sole control */
+.vip-mode-chip{display:inline-flex;align-items:center;min-height:28px;padding:2px 10px;border:1px solid var(--vip-champagne);border-radius:999px;color:var(--vip-text);font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vip-consensus-rail{box-sizing:border-box}
+.vip-dock-body{display:flex;flex-direction:column;gap:14px}
+.vip-dock-head{display:flex;align-items:center;gap:10px}
+.vip-dock-head h2{flex:none}
+.vip-dock-head .vip-mode-row{flex:1;min-width:0;display:flex;align-items:center;gap:6px}
+#vipConsensusSheet{flex:none;padding:0 14px}
+#presetSel,#modelSelect,#presetSelect{position:relative;z-index:var(--vip-z-popover)}
 /* Stems lanes + engineer rack grouping cues */
 .v3-mixer .stem-row,#enhancePanel .stem-lane{border-top:1px solid var(--vip-hairline)}
 .slider-group>summary{border-bottom:1px solid var(--vip-hairline)}
 @media (min-width:1100px){body{padding-right:calc(var(--vip-rail) + 16px)}}
 @media (max-width:1099px){
- .vip-consensus-rail{top:auto;bottom:var(--vip-transport);right:0;left:0;width:auto;max-height:45dvh;overflow:auto;border-radius:16px 16px 0 0}
- .vip-consensus-rail[data-sheet=peek]{max-height:72px;overflow:hidden}
- .vip-consensus-rail[data-sheet=full]{max-height:80dvh}
- body{padding-bottom:calc(var(--vip-transport) + 72px)}
+ /* One dock: collapsed peek only; expanded overlays intentionally w/ close.
+    Reserved space = peek + action bar + safe-area, so nothing hides under it. */
+ .vip-consensus-rail{top:auto;bottom:calc(var(--vip-actionbar) + env(safe-area-inset-bottom,0px));right:0;left:0;width:auto;z-index:var(--vip-z-dock);border-radius:16px 16px 0 0;padding:8px 14px}
+ .vip-consensus-rail[data-sheet=peek]{height:var(--vip-dock-peek);overflow:hidden}
+ .vip-consensus-rail[data-sheet=peek] .vip-dock-body{display:none}
+ .vip-consensus-rail[data-sheet=full]{max-height:45dvh;overflow-y:auto;overscroll-behavior:contain}
+ body{padding-bottom:calc(var(--vip-dock-peek) + var(--vip-actionbar) + env(safe-area-inset-bottom,0px) + 8px)}
+ :root{scroll-padding-bottom:calc(var(--vip-dock-peek) + var(--vip-actionbar) + env(safe-area-inset-bottom,0px) + 8px)}
+ #landingTransport,.vip-workstation__transport{bottom:calc(var(--vip-dock-peek) + var(--vip-actionbar) + env(safe-area-inset-bottom,0px))}
  button,select,input[type=range]{min-height:44px}
 }
+@media (max-width:768px){:root{--vip-actionbar:61px}}
+@media (min-width:1100px){#vipConsensusSheet{display:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
