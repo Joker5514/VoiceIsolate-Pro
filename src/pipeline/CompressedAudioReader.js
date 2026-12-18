@@ -262,7 +262,11 @@ export async function parseMp4Duration(file, options = {}) {
     } else if (size === 0) {
       size = file.size - at;
     }
-    if (!Number.isSafeInteger(size) || size < headerBytes || at + size > file.size) return null;
+    if (!Number.isSafeInteger(size) || size < headerBytes) return null;
+    // Unfinalized phone recordings (BlackBox .m4a) can declare an mdat size
+    // past EOF; clamping lets the walk still reach a moov that follows, and
+    // a truncated moov is read with whatever bytes are present.
+    if (at + size > file.size) size = file.size - at;
     if (type === 'moov') {
       if (size > maxMoovBytes) return null;
       const bytes = new Uint8Array(await file.slice(at, at + size).arrayBuffer());
@@ -326,7 +330,80 @@ export async function parseMp4Duration(file, options = {}) {
     }
     at += size;
   }
+  return scanMoovTail(file, maxMoovBytes, signal);
+}
+
+/** Last resort: moov header scan in the file tail when the box walk fails. */
+async function scanMoovTail(file, maxMoovBytes, signal) {
+  const tailBytes = Math.min(file.size, 8 * 1024 * 1024);
+  const start = file.size - tailBytes;
+  const buf = new Uint8Array(await file.slice(start, file.size).arrayBuffer());
+  for (let i = buf.length - 8; i >= 0; i--) {
+    if (buf[i+4]!==0x6d||buf[i+5]!==0x6f||buf[i+6]!==0x6f||buf[i+7]!==0x76) continue;
+    const view = new DataView(buf.buffer, buf.byteOffset + i, 8);
+    const size = view.getUint32(0);
+    if (size < 8 || size > maxMoovBytes || i + size > buf.length) continue;
+    const bytes = buf.slice(i, i + size);
+    const moov = findChild(bytes, 0, bytes.length, 'moov');
+    if (!moov) continue;
+    const mvhd = findChild(bytes, moov.start, moov.end, 'mvhd');
+    if (!mvhd) continue;
+    const version = bytes[mvhd.start];
+    if (version !== 0 && version !== 1) continue;
+    const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const tsOff = mvhd.start + (version === 1 ? 20 : 12);
+    const durOff = mvhd.start + (version === 1 ? 24 : 16);
+    const durBytes = version === 1 ? 8 : 4;
+    if (tsOff + 4 > mvhd.end || durOff + durBytes > mvhd.end) continue;
+    const timescale = data.getUint32(tsOff);
+    const ticks = version === 1 ? data.getBigUint64(durOff) : BigInt(data.getUint32(durOff));
+    if (timescale > 0 && ticks > 0n && ticks <= BigInt(Number.MAX_SAFE_INTEGER)) {
+      const seconds = Number(ticks) / timescale;
+      if (Number.isFinite(seconds) && seconds > 0) return seconds;
+    }
+  }
   return null;
+}
+
+/**
+ * Measured duration of a raw ADTS AAC stream (some recorders name it .m4a):
+ * sum 1024 samples per validated frame header. Null if not ADTS.
+ */
+export async function parseAdtsDuration(file, options = {}) {
+  const signal = options.signal || null;
+  const rates = [96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350];
+  const windowBytes = 256 * 1024;
+  let at = 0, frames = 0, sampleRate = 0;
+  let buf = new Uint8Array(0), bufStart = 0;
+  const byteAt = async (pos) => {
+    if (pos < bufStart || pos >= bufStart + buf.length) {
+      bufStart = pos;
+      buf = new Uint8Array(await file.slice(pos, Math.min(file.size, pos + windowBytes)).arrayBuffer());
+    }
+    return buf[pos - bufStart];
+  };
+  // Find first sync within 64KB (ID3/tags may precede).
+  let synced = false;
+  for (let i = 0; i + 7 <= Math.min(file.size, 65536); i++) {
+    const b0 = await byteAt(i), b1 = await byteAt(i + 1);
+    if (b0 === 0xff && (b1 & 0xf6) === 0xf0) { at = i; synced = true; break; }
+  }
+  if (!synced) return null;
+  while (at + 7 <= file.size && frames < 4000000) {
+    if (signal?.aborted) throw fail('ABORT_ERR', 'ADTS metadata read cancelled');
+    const h = [];
+    for (let k = 0; k < 7; k++) h.push(await byteAt(at + k));
+    if (h[0] !== 0xff || (h[1] & 0xf6) !== 0xf0) break;
+    const rateIndex = (h[2] >> 2) & 0x0f;
+    const frameLength = ((h[3] & 0x03) << 11) | (h[4] << 3) | ((h[5] >> 5) & 0x07);
+    if (rateIndex >= rates.length || frameLength < 7 || at + frameLength > file.size) break;
+    if (!sampleRate) sampleRate = rates[rateIndex];
+    if (rates[rateIndex] !== sampleRate) break;
+    frames += 1;
+    at += frameLength;
+  }
+  if (frames < 2 || !sampleRate) return null;
+  return (frames * 1024) / sampleRate;
 }
 
 function parseSampleTable(buf, stbl) {

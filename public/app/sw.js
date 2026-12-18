@@ -96,7 +96,7 @@ self.addEventListener('fetch', (event) => {
 
 async function networkFirst(request, url, event) {
   try {
-    const response = await fetch(request);
+    const response = await fetch(request, { cache: 'no-cache' });
     if (response.ok && response.type === 'basic') {
       const copy = response.clone();
       // Keep the worker alive until the runtime copy is stored.

@@ -3,7 +3,7 @@ import { readDeviceSignals, selectPerformanceTier } from '../core/PerformanceTie
 import {
   budgetError, chainChunkContract, estimateIngestionMemory, ingestionBudget, resolveIngestionPlan,
 } from '../core/IngestionBudget.js';
-import { parseMp4Duration, readCompressedLayout } from './CompressedAudioReader.js';
+import { parseAdtsDuration, parseMp4Duration, readCompressedLayout } from './CompressedAudioReader.js';
 import { wavMetadataFor } from './ChunkedExtraction.js';
 import { probeDecodedDuration, probeMediaMetadata, runBounded } from './media-decode.js';
 import { emitIngestionDebug, traceIngest } from '../core/ingestion-debug.js';
@@ -147,12 +147,24 @@ export async function preflightIngestion(file, {
     }
     emitIngestionDebug(metadata?.duration > 0 ? 'metadata:browser-probe:success' : 'metadata:browser-probe:unavailable', { duration: metadata?.duration ?? null, source: metadata?.source || null });
   }
+  if (!(metadata?.duration > 0) && isMp4) {
+    // Raw ADTS AAC named .m4a has no moov; measure frames directly.
+    try {
+      const adts = await runBounded(() => parseAdtsDuration(file), { timeoutMs, signal, timeoutCode: 'INGESTION_HEADER_TIMEOUT', timeoutMessage: 'Audio header read timed out.' });
+      traceIngest('ingest.probe', { probe: 'adts', ok: adts > 0, duration: adts ?? null }, adts > 0 ? 'info' : 'warn');
+      if (adts > 0) metadata = { duration: adts, channels: null, sampleRate: null, bitDepth: null, source: 'adts-frames', complete: false };
+    } catch (error) {
+      if (error?.name === 'AbortError' || error?.code === 'ABORT_ERR') throw error;
+      traceIngest('ingest.probe', { probe: 'adts', ok: false, code: error?.code || error?.name || 'ERROR' }, 'warn');
+    }
+  }
   if (!(metadata?.duration > 0)) {
     // Last resort for small files whose container/browser probes gave no
     // duration: a bounded low-rate decode measures it (see media-decode).
     // Still a measurement, never a guessed buffer size.
     try {
       const decoded = await probeDecodedDuration(file, signal, timeoutMs);
+      traceIngest('ingest.probe', { probe: 'decoded-duration', ok: decoded > 0, duration: decoded ?? null, bytes: file.size }, decoded > 0 ? 'info' : 'warn');
       if (decoded > 0) {
         metadata = { duration: decoded, channels: null, sampleRate: null, bitDepth: null, source: 'bounded-decode-probe', complete: false };
         emitIngestionDebug('metadata:decoded-probe:success', { duration: decoded });
