@@ -133,20 +133,20 @@
     "ci:check-patches": "node scripts/apply-ci-patches.mjs --check"
   },
   "devDependencies": {
-    "@capacitor/android": "^8.5.3",
-    "@capacitor/cli": "^8.5.3",
-    "@capacitor/ios": "^8.5.3",
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/cli": "^8.7.1",
+    "@capacitor/ios": "^8.7.1",
     "@electron/notarize": "^2.5.0",
-    "@eslint/js": "^9.0.0",
+    "@eslint/js": "^10.0.1",
     "@types/express": "5.0.6",
     "@vercel/blob": "^0.27.0",
     "cross-env": "^7.0.3",
     "electron": "^42.11.16",
-    "electron-builder": "^26.15.3",
-    "eslint": "^9.0.0",
+    "electron-builder": "^26.18.1",
+    "eslint": "^10.17.0",
     "globals": "^16.0.0",
-    "jest": "^30.3.0",
-    "jest-environment-jsdom": "^30.3.0",
+    "jest": "^30.5.2",
+    "jest-environment-jsdom": "^30.5.2",
     "jsdom": "^26.1.0",
     "playwright": "^1.58.2",
     "supertest": "^7.2.2"
@@ -187,7 +187,7 @@
     "pnpm": ">=11.0.0"
   },
   "dependencies": {
-    "@capacitor/core": "^8.5.3",
+    "@capacitor/core": "^8.7.1",
     "@grpc/grpc-js": "^1.14.5",
     "@grpc/proto-loader": "^0.8.0",
     "@vercel/analytics": "^2.0.1",

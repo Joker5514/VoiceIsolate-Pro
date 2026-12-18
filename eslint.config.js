@@ -8,6 +8,17 @@ import globals from 'globals';
 export default [
   js.configs.recommended,
 
+  // ESLint 10 added these two rules to `recommended` as errors; the codebase
+  // predates them (55 pre-existing hits). Keep them visible as warnings so
+  // the security-driven ESLint bump doesn't break lint; promote back to
+  // error once the hits are cleaned up.
+  {
+    rules: {
+      'no-useless-assignment': 'warn',
+      'preserve-caught-error': 'warn',
+    },
+  },
+
   // ── Broad catch-all: ALL public/app browser scripts ───────────────────────────
   // IMPORTANT: this must come BEFORE the worker-specific overrides below.
   // In flat config the last matching rule wins for scalar options (sourceType).
