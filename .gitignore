@@ -132,3 +132,9 @@ scripts/quality/speaker-corpus/audio/
 scripts/quality/.raw-cache/
 
 
+
+# Signing secrets — never commit
+*.jks
+*.keystore
+key.properties
+android/key.properties
