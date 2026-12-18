@@ -49,6 +49,7 @@ import { PARAMETER_BY_ID } from '../core/ParameterSchema.js';
 
 import { SAMPLE_RATE, PARAM_SMOOTHING, verifyContextSampleRate } from '../core/audio-config.js';
 import { copyChannelsToAudioBuffer } from './ui-yield.js';
+import { runBounded } from './media-decode.js';
 import { limitTruePeak, measureTruePeak, truePeakLimiterLatencyFrames } from '../core/TruePeakLimiter.js';
 
 /** Crossfade duration (seconds) for speaker solo/mute/segment boundaries. */
@@ -165,13 +166,37 @@ export function workletUrlCandidates(path) {
   return out;
 }
 
+/** Bounded waits so a hung resume()/addModule() can never stall playback setup. */
+export const WORKLET_RESUME_TIMEOUT_MS = 10_000;
+export const WORKLET_ADD_MODULE_TIMEOUT_MS = 10_000;
+
+/**
+ * Best-effort bounded resume. iOS Safari parks contexts in 'interrupted'
+ * (calls, Siri, route changes) as well as 'suspended'; resume() on either
+ * can hang forever without a fresh gesture, so it gets the same bounded
+ * treatment as media-decode's resumeAudioContext (PR #1007 pattern).
+ */
+async function tryBoundedResume(ctx, timeoutMs) {
+  if (ctx.state !== 'suspended' && ctx.state !== 'interrupted') return;
+  try {
+    await runBounded(() => ctx.resume(), {
+      timeoutMs,
+      timeoutMessage: '[VIP][PlaybackMixer] AudioContext resume timeout',
+      timeoutCode: 'AUDIO_CONTEXT_RESUME_TIMEOUT',
+    });
+  } catch { /* best-effort: addModule may still succeed */ }
+}
+
 /**
  * Load an AudioWorklet module once per context with resume + retry.
  * @param {AudioContext} ctx
  * @param {string} path  e.g. /src/workers/GateProcessor.js
+ * @param {{resumeTimeoutMs?: number, addModuleTimeoutMs?: number}} [options]
  * @returns {Promise<void>}
  */
-export async function ensureWorkletModule(ctx, path) {
+export async function ensureWorkletModule(ctx, path, options = {}) {
+  const resumeTimeoutMs = options.resumeTimeoutMs ?? WORKLET_RESUME_TIMEOUT_MS;
+  const addModuleTimeoutMs = options.addModuleTimeoutMs ?? WORKLET_ADD_MODULE_TIMEOUT_MS;
   if (!ctx?.audioWorklet || typeof ctx.audioWorklet.addModule !== 'function') {
     throw new Error('[VIP][PlaybackMixer] AudioWorklet not available on this context.');
   }
@@ -183,9 +208,7 @@ export async function ensureWorkletModule(ctx, path) {
 
   const job = (async () => {
     // Many engines refuse or flake addModule while suspended (Safari / Android).
-    if (ctx.state === 'suspended') {
-      try { await ctx.resume(); } catch { /* best-effort */ }
-    }
+    await tryBoundedResume(ctx, resumeTimeoutMs);
     const candidates = workletUrlCandidates(path);
     let lastErr = null;
     for (let i = 0; i < candidates.length; i++) {
@@ -196,14 +219,18 @@ export async function ensureWorkletModule(ctx, path) {
             ? base
             : `${base}${base.includes('?') ? '&' : '?'}vipwk=${Date.now()}`;
           // Literal-ish call kept for allowlists; path is a constant from callers.
-          await ctx.audioWorklet.addModule(src);
+          // Bounded: a hung addModule must fail over to the next candidate,
+          // not stall playback setup forever (97%-stall class).
+          await runBounded(() => ctx.audioWorklet.addModule(src), {
+            timeoutMs: addModuleTimeoutMs,
+            timeoutMessage: `[VIP][PlaybackMixer] addModule timeout for ${path}`,
+            timeoutCode: 'WORKLET_ADD_MODULE_TIMEOUT',
+          });
           loaded.add(path);
           return;
         } catch (err) {
           lastErr = err;
-          if (ctx.state === 'suspended') {
-            try { await ctx.resume(); } catch { /* ignore */ }
-          }
+          await tryBoundedResume(ctx, resumeTimeoutMs);
         }
       }
     }
@@ -671,10 +698,12 @@ export class PlaybackMixer {
       try {
         await ensureWorkletModule(this.ctx, '/src/workers/GateProcessor.js');
       } catch (primary) {
-        if (this.ctx.state === 'suspended') {
-          try { await this.ctx.resume(); } catch { /* ignore */ }
-        }
-        await this.ctx.audioWorklet.addModule('/src/workers/GateProcessor.js');
+        await tryBoundedResume(this.ctx, WORKLET_RESUME_TIMEOUT_MS);
+        await runBounded(() => this.ctx.audioWorklet.addModule('/src/workers/GateProcessor.js'), {
+          timeoutMs: WORKLET_ADD_MODULE_TIMEOUT_MS,
+          timeoutMessage: '[VIP][PlaybackMixer] addModule timeout for /src/workers/GateProcessor.js',
+          timeoutCode: 'WORKLET_ADD_MODULE_TIMEOUT',
+        });
         getLoadedWorkletModules(this.ctx).add('/src/workers/GateProcessor.js');
         if (!primary) { /* keep eslint quiet */ }
       }
@@ -723,11 +752,13 @@ export class PlaybackMixer {
       try {
         await ensureWorkletModule(this.ctx, '/src/workers/DeEsserProcessor.js');
       } catch {
-        if (this.ctx.state === 'suspended') {
-          try { await this.ctx.resume(); } catch { /* ignore */ }
-        }
+        await tryBoundedResume(this.ctx, WORKLET_RESUME_TIMEOUT_MS);
         // Literal call for validate.js allowlist.
-        await this.ctx.audioWorklet.addModule('/src/workers/DeEsserProcessor.js');
+        await runBounded(() => this.ctx.audioWorklet.addModule('/src/workers/DeEsserProcessor.js'), {
+          timeoutMs: WORKLET_ADD_MODULE_TIMEOUT_MS,
+          timeoutMessage: '[VIP][PlaybackMixer] addModule timeout for /src/workers/DeEsserProcessor.js',
+          timeoutCode: 'WORKLET_ADD_MODULE_TIMEOUT',
+        });
         getLoadedWorkletModules(this.ctx).add('/src/workers/DeEsserProcessor.js');
       }
       if (this._disposed) return;
@@ -771,11 +802,13 @@ export class PlaybackMixer {
       try {
         await ensureWorkletModule(this.ctx, '/src/workers/TruePeakLimiterProcessor.js');
       } catch {
-        if (this.ctx.state === 'suspended') {
-          try { await this.ctx.resume(); } catch { /* ignore */ }
-        }
+        await tryBoundedResume(this.ctx, WORKLET_RESUME_TIMEOUT_MS);
         // Literal call for validate.js allowlist.
-        await this.ctx.audioWorklet.addModule('/src/workers/TruePeakLimiterProcessor.js');
+        await runBounded(() => this.ctx.audioWorklet.addModule('/src/workers/TruePeakLimiterProcessor.js'), {
+          timeoutMs: WORKLET_ADD_MODULE_TIMEOUT_MS,
+          timeoutMessage: '[VIP][PlaybackMixer] addModule timeout for /src/workers/TruePeakLimiterProcessor.js',
+          timeoutCode: 'WORKLET_ADD_MODULE_TIMEOUT',
+        });
         getLoadedWorkletModules(this.ctx).add('/src/workers/TruePeakLimiterProcessor.js');
       }
       if (this._disposed) return;
@@ -1106,7 +1139,7 @@ export class PlaybackMixer {
       throw new Error('[VIP][PlaybackMixer] No stems loaded.');
     }
     if (this._isPlaying) return;
-    if (this.ctx.state === 'suspended') await this.ctx.resume();
+    await tryBoundedResume(this.ctx, WORKLET_RESUME_TIMEOUT_MS);
 
     const regionStart = this._regionStart();
     const regionEnd = this._regionEnd();

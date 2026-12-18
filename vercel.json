@@ -11,6 +11,11 @@
   },
   "redirects": [
     {
+      "source": "/app",
+      "destination": "/app/",
+      "permanent": false
+    },
+    {
       "source": "/download/VoiceIsolate-Pro-android-debug.apk",
       "destination": "https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest/download/VoiceIsolate-Pro-android-debug.apk",
       "permanent": false

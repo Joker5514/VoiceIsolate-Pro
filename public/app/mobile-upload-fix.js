@@ -102,6 +102,22 @@
     return ((file.name || '').split('.').pop() || '').toLowerCase();
   }
 
+
+  /* Bounded resume: resume() on a suspended/interrupted context can hang
+   * forever without a fresh gesture (97%-stall class, PR #1007). Never
+   * await it unbounded — race it against a timeout and proceed either way. */
+  var RESUME_TIMEOUT_MS = 10000;
+  function boundedResume(ctx) {
+    if (!ctx || (ctx.state !== 'suspended' && ctx.state !== 'interrupted')) {
+      return Promise.resolve();
+    }
+    return Promise.race([
+      Promise.resolve().then(function () { return ctx.resume(); }),
+      new Promise(function (resolve) { setTimeout(resolve, RESUME_TIMEOUT_MS); }),
+    ]).catch(function () {});
+  }
+  window._vipBoundedResume = boundedResume;
+
   /* ─── 1. Safe decodeAudioData shim ────────────────────────────────────────
    * iOS Safari webkitAudioContext.decodeAudioData does NOT return a Promise.
    * Android Chrome suspends AudioContext → decodeAudioData throws EncodingError.
@@ -119,9 +135,7 @@
    */
   window.safeDecodeAudioData = async function (ctx, arrayBuffer) {
     // Android v4 fix E: resume inside the gesture tick before anything async.
-    if (ctx.state === 'suspended' || ctx.state === 'interrupted') {
-      try { await ctx.resume(); } catch (_) {}
-    }
+    await boundedResume(ctx);
 
     // Android v4 fix C: capture buf2 BEFORE decodeAudioData is ever called.
     // Chromium Android neuters arrayBuffer AND the slice argument (buf1)
@@ -148,7 +162,7 @@
         try {
           var Ctor = window.AudioContext || window.webkitAudioContext;
           freshCtx = new Ctor();
-          await freshCtx.resume();
+          await boundedResume(freshCtx);
 
           // Android v4 fix C: use the pre-captured buf2 clone (buf1 and
           // arrayBuffer are already neutered at this point on Android Chrome).
@@ -202,9 +216,7 @@
       window._vipAudioCtx = new Ctor();
     }
 
-    if (window._vipAudioCtx.state === 'suspended' || window._vipAudioCtx.state === 'interrupted') {
-      await window._vipAudioCtx.resume();
-    }
+    await boundedResume(window._vipAudioCtx);
 
     return window._vipAudioCtx;
   };
