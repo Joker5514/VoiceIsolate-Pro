@@ -34,3 +34,18 @@ test('decoded duration probe is size-capped and null without OfflineAudioContext
   const small = new Blob([new Uint8Array(16)], { type: 'audio/x-m4a' });
   await expect(mediaDecode.probeDecodedDuration(small)).resolves.toBeNull();
 });
+
+test('raw ADTS AAC named .m4a gets measured frame duration', async () => {
+  const car = await import('../src/pipeline/CompressedAudioReader.js');
+  // 100 ADTS frames, AAC LC 44.1kHz stereo, frameLength 100.
+  const frame = Buffer.alloc(100);
+  frame[0]=0xff; frame[1]=0xf1; frame[2]=(1<<6)|(4<<2)|(2>>2); frame[3]=((2&3)<<6)|(100>>11);
+  frame[4]=(100>>3)&0xff; frame[5]=((100&7)<<5)|0x1f; frame[6]=0xfc;
+  const file = new Blob([Buffer.concat(Array(100).fill(frame))], { type: 'audio/x-m4a' });
+  Object.defineProperty(file, 'name', { value: 'blackbox-2026-12-14-20-00.m4a' });
+  const dur = await car.parseAdtsDuration(file);
+  expect(dur).toBeCloseTo(100*1024/44100, 3);
+  const plan = await preflight.preflightIngestion(file);
+  expect(plan.duration).toBeGreaterThan(0);
+  expect(plan.strategy).not.toBe('refuse');
+});
