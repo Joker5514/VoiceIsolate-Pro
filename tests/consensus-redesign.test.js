@@ -1,0 +1,54 @@
+'use strict';
+const fs = require('fs'); const path = require('path');
+const root = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const css = read('public/consensus-redesign.css');
+const js = read('public/consensus-redesign.js');
+const landing = read('public/index.html');
+const engineer = read('public/app/index.html');
+
+describe('consensus redesign layer', () => {
+  test('both shells load css last-ish and js deferred', () => {
+    for (const html of [landing, engineer]) {
+      expect(html).toContain('consensus-redesign.css');
+      expect(html).toContain('consensus-redesign.js');
+      expect(html.indexOf('consensus-redesign.css')).toBeGreaterThan(html.indexOf('ui-polish.css'));
+    }
+  });
+  test('matte obsidian + champagne hairline, no gold gradients/fills', () => {
+    expect(css).toContain('#0B0C0E'); expect(css).toContain('#121418');
+    expect(css).toContain('#C9B081'); expect(css).not.toMatch(/linear-gradient|radial-gradient/);
+    expect(css).toMatch(/--vip-rail:296px/); expect(css).toMatch(/--vip-header:48px/);
+    expect(css).toMatch(/--vip-transport:64px/);
+  });
+  test('spectrogram + waveform both visible 78/22', () => {
+    expect(css).toMatch(/#tab-spectrogram[^{]*\{[^}]*78%/);
+    expect(css).toMatch(/#tab-waveform[^{]*\{[^}]*22%/);
+  });
+  test('logo lockup 28px, empty centerpiece 160px, mobile sheet 44px', () => {
+    expect(css).toMatch(/\.vip-consensus-logo\{width:28px;height:28px/);
+    expect(css).toContain('max-width:160px');
+    expect(css).toContain('45dvh'); expect(css).toContain('80dvh'); expect(css).toContain('44px');
+  });
+  test('rail proxies existing controls, never triggers ML/process', () => {
+    for (const id of ['presetSel','gateThresh','voiceIso','modelSelect','noiseReductionSlider','voiceLevelSlider'])
+      expect(js).toContain(id);
+    expect(js).not.toMatch(/processBtn|MLWorker|runInference|Worker\(/);
+    expect(js).toContain("dispatchEvent(new Event('input'");
+  });
+  test('11 explanations: 3 popovers + 8 guide articles', () => {
+    expect((js.match(/data-help=/g) || []).length).toBe(3);
+    const guide = js.match(/var GUIDE = \[([\s\S]*?)\];/)[1];
+    expect((guide.match(/\['/g) || []).length).toBe(8);
+  });
+  test('hold-to-compare uses existing A/B buttons', () => {
+    for (const id of ['tpAB','compareOriginalBtn','compareCleanedBtn']) expect(js).toContain(id);
+    expect(js).toContain('pointerdown'); expect(js).toContain('pointerup');
+  });
+  test('no duplicate ids introduced in shells', () => {
+    for (const html of [landing, engineer]) {
+      const ids = [...html.matchAll(/id="([^"]+)"/g)].map(m => m[1]);
+      expect(ids.filter((v,i)=>ids.indexOf(v)!==i)).toEqual([]);
+    }
+  });
+});
