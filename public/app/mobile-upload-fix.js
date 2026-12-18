@@ -150,9 +150,20 @@
       ? arrayBuffer.slice(0)
       : arrayBuffer;
 
-    return new Promise(function (resolve, reject) {
+    // Stall watchdog: decodeAudioData's callback can simply never fire on
+    // some Android WebViews (97%-stall class). Bound it — scaled by size so
+    // legit large files get room — and log timing so a stall is diagnosable
+    // from the console instead of a silent hang.
+    var decodeStartedAt = Date.now();
+    var decodeBytes = (arrayBuffer && arrayBuffer.byteLength) || 0;
+    var decodeTimeoutMs = Math.min(300000, 60000 + Math.ceil(decodeBytes / 10485760) * 10000);
+    try { console.info('[VIP][decode] start', { bytes: decodeBytes, timeoutMs: decodeTimeoutMs }); } catch (_) {}
+    var decodePromise = new Promise(function (resolve, reject) {
       // Callback form works on all browsers including old iOS WebKit.
-      ctx.decodeAudioData(buf1, resolve, async function (err) {
+      ctx.decodeAudioData(buf1, function (decoded) {
+        try { console.info('[VIP][decode] ok', { bytes: decodeBytes, ms: Date.now() - decodeStartedAt }); } catch (_) {}
+        resolve(decoded);
+      }, async function (err) {
         console.warn('[VIP] decodeAudioData attempt 1 failed:', err);
 
         // ── Retry: create a fresh context for decode only ────────────────
@@ -201,6 +212,15 @@
         }
       });
     });
+    return Promise.race([
+      decodePromise,
+      new Promise(function (_, reject) {
+        setTimeout(function () {
+          try { console.error('[VIP][decode] TIMEOUT', { bytes: decodeBytes, ms: Date.now() - decodeStartedAt }); } catch (_) {}
+          reject(new Error('Decoding timed out on this device. Try a shorter file, or convert it to WAV/MP3 and retry.'));
+        }, decodeTimeoutMs);
+      }),
+    ]);
   };
 
   /* ─── 2. AudioContext factory — lazy, gesture-safe ────────────────────────

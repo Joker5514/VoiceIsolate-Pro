@@ -1,0 +1,7 @@
+# Copy to android/key.properties (gitignored) or set env vars. NEVER commit real values.
+# Generate your upload keystore once and back it up offline — losing it blocks Play updates.
+# keytool -genkeypair -v -keystore voiceisolate-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000
+ANDROID_KEYSTORE_PATH=/absolute/path/to/voiceisolate-upload.jks
+ANDROID_KEYSTORE_PASSWORD=CHANGE_ME
+ANDROID_KEY_ALIAS=upload
+ANDROID_KEY_PASSWORD=CHANGE_ME
