@@ -45,29 +45,30 @@
   rail.id = 'vipConsensusRail'; rail.className = 'vip-consensus-rail';
   rail.setAttribute('aria-label', 'Isolation controls'); rail.dataset.sheet = 'peek';
   rail.innerHTML =
-    '<h2>Isolate</h2>' +
-    '<div><label>Mode <button type="button" class="vip-help-btn" data-help="mode" aria-label="About Mode">?</button></label>' +
-    '<select id="vipConsensusMode" aria-label="Mode"></select></div>' +
+    '<div class="vip-dock-head"><h2>Isolate</h2>' +
+    '<span class="vip-mode-row"><span class="vip-mode-chip" id="vipConsensusModeChip" aria-label="Current preset"></span>' +
+    '<button type="button" class="vip-help-btn" data-help="mode" aria-label="About Mode">?</button></span>' +
+    '<button type="button" id="vipConsensusSheet" aria-expanded="false" aria-controls="vipConsensusDockBody">Expand</button></div>' +
+    '<div class="vip-dock-body" id="vipConsensusDockBody">' +
     '<div><label>Hum Gate <button type="button" class="vip-help-btn" data-help="hum" aria-label="About Hum Gate">?</button></label>' +
     '<input type="range" id="vipConsensusHum" aria-label="Hum Gate"></div>' +
     '<div><label>Isolation <button type="button" class="vip-help-btn" data-help="isolation" aria-label="About Isolation">?</button></label>' +
     '<input type="range" id="vipConsensusIso" aria-label="Isolation"></div>' +
     '<button type="button" id="vipConsensusHold" aria-pressed="false">Hold to compare Original</button>' +
-    '<button type="button" id="vipConsensusGuideBtn" aria-expanded="false">Diagnostics &amp; Guide</button>' +
-    '<button type="button" id="vipConsensusSheet" aria-label="Expand or collapse control sheet">Expand sheet</button>';
+    '<button type="button" id="vipConsensusGuideBtn" aria-expanded="false">Diagnostics &amp; Guide</button></div>';
   document.body.appendChild(rail);
 
-  var modeSel = rail.querySelector('#vipConsensusMode');
+  /* Read-only chip mirrors the ONE main preset/outcome control */
+  var modeChip = rail.querySelector('#vipConsensusModeChip');
   var modeTarget = document.getElementById(isEngineer ? 'presetSel' : 'modelSelect') ||
                    document.getElementById('presetSelect');
-  if (modeTarget) {
-    modeSel.innerHTML = modeTarget.innerHTML; modeSel.value = modeTarget.value;
-    modeSel.addEventListener('change', function () {
-      modeTarget.value = modeSel.value;
-      modeTarget.dispatchEvent(new Event('change', { bubbles: true }));
-      modeTarget.dispatchEvent(new Event('input', { bubbles: true }));
-    });
-  } else modeSel.disabled = true;
+  function syncChip() {
+    if (!modeTarget) { modeChip.textContent = 'Preset'; return; }
+    var opt = modeTarget.options && modeTarget.options[modeTarget.selectedIndex];
+    modeChip.textContent = opt ? opt.textContent.trim() : modeTarget.value;
+  }
+  if (modeTarget) modeTarget.addEventListener('change', syncChip);
+  syncChip(); setInterval(syncChip, 1500);
 
   proxy(rail.querySelector('#vipConsensusHum'), isEngineer ? 'gateThresh' : 'noiseReductionSlider');
   proxy(rail.querySelector('#vipConsensusIso'), isEngineer ? 'voiceIso' : 'voiceLevelSlider');
@@ -103,9 +104,13 @@
     drawer.hidden = true; guideBtn.setAttribute('aria-expanded', 'false'); guideBtn.focus();
   });
 
-  rail.querySelector('#vipConsensusSheet').addEventListener('click', function () {
-    rail.dataset.sheet = rail.dataset.sheet === 'peek' ? 'full' : 'peek';
-  });
+  var sheetBtn = rail.querySelector('#vipConsensusSheet');
+  function setSheet(open) {
+    rail.dataset.sheet = open ? 'full' : 'peek';
+    sheetBtn.setAttribute('aria-expanded', String(open));
+    sheetBtn.textContent = open ? 'Collapse' : 'Expand';
+  }
+  sheetBtn.addEventListener('click', function () { setSheet(rail.dataset.sheet !== 'full'); });
 
   var pop = null;
   rail.addEventListener('click', function (e) {
@@ -115,10 +120,10 @@
     pop.textContent = HELP[btn.dataset.help];
     document.body.appendChild(pop);
     var r = btn.getBoundingClientRect();
-    pop.style.top = (r.bottom + 6) + 'px'; pop.style.left = Math.max(8, r.left - 240) + 'px';
+    pop.style.top = Math.max(8, Math.min(r.bottom + 6, window.innerHeight - 140)) + 'px'; pop.style.left = Math.max(8, Math.min(r.left - 240, window.innerWidth - 288)) + 'px';
   });
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') { if (pop) { pop.remove(); pop = null; } drawer.hidden = true; }
+    if (e.key === 'Escape') { if (pop) { pop.remove(); pop = null; } drawer.hidden = true; setSheet(false); }
   });
 
   /* 28px logo lockup in header (existing brand asset, engineer shell) */

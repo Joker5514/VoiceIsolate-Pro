@@ -28,7 +28,7 @@ describe('consensus redesign layer', () => {
   test('logo lockup 28px, empty centerpiece 160px, mobile sheet 44px', () => {
     expect(css).toMatch(/\.vip-consensus-logo\{width:28px;height:28px/);
     expect(css).toContain('max-width:160px');
-    expect(css).toContain('45dvh'); expect(css).toContain('80dvh'); expect(css).toContain('44px');
+    expect(css).toContain('45dvh'); expect(css).not.toContain('80dvh'); expect(css).toContain('44px');
   });
   test('rail proxies existing controls, never triggers ML/process', () => {
     for (const id of ['presetSel','gateThresh','voiceIso','modelSelect','noiseReductionSlider','voiceLevelSlider'])
@@ -44,6 +44,17 @@ describe('consensus redesign layer', () => {
   test('hold-to-compare uses existing A/B buttons', () => {
     for (const id of ['tpAB','compareOriginalBtn','compareCleanedBtn']) expect(js).toContain(id);
     expect(js).toContain('pointerdown'); expect(js).toContain('pointerup');
+  });
+  test('one dock: peek reserves space, no duplicate preset select', () => {
+    expect(js).not.toContain('id="vipConsensusMode"');
+    expect(js).toContain('vipConsensusModeChip');
+    expect(js).toContain('aria-expanded'); expect(js).toContain('aria-controls="vipConsensusDockBody"');
+    expect(css).toMatch(/--vip-dock-peek:60px/);
+    expect(css).toMatch(/data-sheet=peek\] \.vip-dock-body\{display:none\}/);
+    expect(css).toMatch(/body\{padding-bottom:calc\(var\(--vip-dock-peek\) \+ var\(--vip-actionbar\) \+ env\(safe-area-inset-bottom/);
+    expect(css).toMatch(/--vip-z-dock:220/); expect(css).toMatch(/--vip-z-popover:230/);
+    expect(css).toMatch(/@media \(max-width:768px\)\{:root\{--vip-actionbar:61px\}\}/);
+    expect(css).not.toMatch(/bottom:var\(--vip-transport\)/);
   });
   test('no duplicate ids introduced in shells', () => {
     for (const html of [landing, engineer]) {
