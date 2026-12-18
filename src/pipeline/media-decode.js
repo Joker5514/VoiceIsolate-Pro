@@ -388,17 +388,34 @@ export const DECODED_DURATION_PROBE_MAX_BYTES = 8 * 1024 * 1024;
  * the real decode is budget-checked again. Null when unavailable.
  */
 export async function probeDecodedDuration(blob, signal = null, timeoutMs = METADATA_PROBE_TIMEOUT_MS) {
-  const Ctx = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
-  if (!Ctx || !blob || !(blob.size > 0) || blob.size > DECODED_DURATION_PROBE_MAX_BYTES) return null;
+  if (!blob || !(blob.size > 0) || blob.size > DECODED_DURATION_PROBE_MAX_BYTES) return null;
+  let bytes;
   try {
-    const bytes = await runBounded(() => blob.arrayBuffer(), { timeoutMs, signal, timeoutCode: 'MEDIA_METADATA_TIMEOUT', timeoutMessage: '[VIP][FileIngestion] decoded duration probe timeout' });
-    const ctx = new Ctx(1, 1, 8000);
-    const buffer = await runBounded(() => ctx.decodeAudioData(bytes), { timeoutMs, signal, timeoutCode: 'MEDIA_METADATA_TIMEOUT', timeoutMessage: '[VIP][FileIngestion] decoded duration probe timeout' });
-    return Number.isFinite(buffer?.duration) && buffer.duration > 0 ? buffer.duration : null;
+    bytes = await runBounded(() => blob.arrayBuffer(), { timeoutMs, signal, timeoutCode: 'MEDIA_METADATA_TIMEOUT', timeoutMessage: '[VIP][FileIngestion] decoded duration probe timeout' });
   } catch (error) {
     if (error?.name === 'AbortError' || error?.code === 'ABORT_ERR') throw error;
     return null;
   }
+  // OfflineAudioContext(1,1,8000) decodeAudioData fails on some Android
+  // Chrome builds for AAC; retry at 16kHz, then a realtime AudioContext.
+  const attempts = [];
+  const Offline = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
+  if (Offline) attempts.push(() => new Offline(1, 1, 16000), () => new Offline(1, 1, 8000));
+  const Realtime = globalThis.AudioContext || globalThis.webkitAudioContext;
+  if (Realtime) attempts.push(() => new Realtime());
+  for (const make of attempts) {
+    let ctx = null;
+    try {
+      ctx = make();
+      const buffer = await runBounded(() => ctx.decodeAudioData(bytes.slice(0)), { timeoutMs, signal, timeoutCode: 'MEDIA_METADATA_TIMEOUT', timeoutMessage: '[VIP][FileIngestion] decoded duration probe timeout' });
+      if (Number.isFinite(buffer?.duration) && buffer.duration > 0) return buffer.duration;
+    } catch (error) {
+      if (error?.name === 'AbortError' || error?.code === 'ABORT_ERR') throw error;
+    } finally {
+      try { await ctx?.close?.(); } catch { /* ignore */ }
+    }
+  }
+  return null;
 }
 
 /** Container duration in seconds from a metadata-only media element. */
