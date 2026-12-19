@@ -5,7 +5,7 @@
 
 import { diarizeChannel, speakerLabel, summarizeSpeakers } from '../core/diarization.js';
 import { copyFloat32Channel, createAbortableYield } from './ui-yield.js';
-import { __resetOrtSessionsForTests, createOrtSession, loadOrtRuntime } from './OrtRuntime.js';
+import { __resetOrtSessionsForTests, createOrtSession, forgetOrtSession, loadOrtRuntime } from './OrtRuntime.js';
 import {
   DIARIZATION_MODEL_MANIFEST,
   verifyDiarizationModelBytes,
@@ -22,6 +22,9 @@ export const DIARIZATION_MODEL_URLS = MODEL_URLS;
 const DIAR_MAX_FRAMES = 480;
 const DIAR_BUDGET_MS = 8000;
 const PARENT_TIMEOUT_MS = 20000;
+/** Cooperative ONNX budget: checked between chunks, never a race abandonment. */
+const ONNX_BUDGET_MS = 90000;
+const DIAR_CACHE_KEYS = Object.freeze(['diar-seg', 'diar-emb', 'diar-vad']);
 /** Smaller than any of the three models: a Git LFS pointer or an error page. */
 const MIN_MODEL_BYTES = 100000;
 
@@ -97,6 +100,14 @@ export async function probeDiarizationModels() {
  * 35 MB of models; it probes them and says exactly why k-means ran.
  * Opt in with localStorage 'vip-onnx-diarization' = '1' or
  * globalThis.VIP_ONNX_DIARIZATION = true.
+ *
+ * Hardening since: passes are serialised, abort/budget are cooperative
+ * (checked between VAD chunks, segmentation windows and embeddings, so a
+ * superseded or over-budget pass throws only after its in-flight run()
+ * settles and never leaves a session running for the next pass), the VAD
+ * loop yields to the page, and an ORT error invalidates the cached sessions
+ * instead of reusing a poisoned one. Still opt-in: no end-to-end WebGPU
+ * device pass has validated default-on yet.
  */
 export function onnxDiarizationEnabled() {
   if (globalThis.VIP_ONNX_DIARIZATION === true) return true;
@@ -189,6 +200,9 @@ async function loadOnnxSessions() {
     ]);
     const failed = results.filter((r) => r.status === 'rejected').map((r) => r.reason);
     if (failed.length) {
+      // Forget the cache entries before releasing: OrtRuntime memoises by
+      // cacheKey, so a released session would otherwise be handed back out.
+      for (const key of DIAR_CACHE_KEYS) forgetOrtSession(key);
       for (const r of results) {
         if (r.status === 'fulfilled') Promise.resolve(r.value?.release?.()).catch(() => {});
       }
@@ -208,6 +222,19 @@ async function loadOnnxSessions() {
   } catch (err) {
     if (_sessionPromise === pending) _sessionPromise = null;
     throw err;
+  }
+}
+
+/** Drop cached diarizer sessions after an ORT error; next pass recreates. */
+function invalidateOnnxSessions() {
+  const sessions = _sessions;
+  _sessions = null;
+  _sessionPromise = null;
+  for (const key of DIAR_CACHE_KEYS) forgetOrtSession(key);
+  if (sessions) {
+    for (const s of Object.values(sessions)) {
+      Promise.resolve(s?.release?.()).catch(() => {});
+    }
   }
 }
 
@@ -363,7 +390,18 @@ export async function detectSpeakers(clean, sampleRate, { signal = null } = {}) 
       const ctx = new OfflineAudioContext(1, mono.length, sampleRate);
       const buf = ctx.createBuffer(1, mono.length, sampleRate);
       buf.copyToChannel(mono, 0);
-      return diarizer.diarize(buf);
+      try {
+        return await diarizer.diarize(buf, { signal, budgetMs: ONNX_BUDGET_MS });
+      } catch (err) {
+        // Abort/budget throws happen between run() calls with the sessions
+        // idle, so they stay reusable. Any other error may have poisoned a
+        // session (the original "Session already started" then ORT internal
+        // null read); never hand that session to the next pass.
+        if (err?.name !== 'AbortError' && err?.code !== 'onnx-diarization-timeout') {
+          invalidateOnnxSessions();
+        }
+        throw err;
+      }
     });
     throwIfAborted();
     const mapped = timelineToPlaybackSegments(timeline);
