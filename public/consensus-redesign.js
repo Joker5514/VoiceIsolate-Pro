@@ -48,6 +48,7 @@
     '<div class="vip-dock-head"><h2>Isolate</h2>' +
     '<span class="vip-mode-row"><span class="vip-mode-chip" id="vipConsensusModeChip" aria-label="Current preset"></span>' +
     '<button type="button" class="vip-help-btn" data-help="mode" aria-label="About Mode">?</button></span>' +
+    '<button type="button" class="vip-dock-process-btn" id="vipConsensusProcess" disabled>Process</button>' +
     '<button type="button" id="vipConsensusSheet" aria-expanded="false" aria-controls="vipConsensusDockBody">Expand</button></div>' +
     '<div class="vip-dock-body" id="vipConsensusDockBody">' +
     '<div><label>Hum Gate <button type="button" class="vip-help-btn" data-help="hum" aria-label="About Hum Gate">?</button></label>' +
@@ -126,6 +127,18 @@
     if (e.key === 'Escape') { if (pop) { pop.remove(); pop = null; } drawer.hidden = true; setSheet(false); }
   });
 
+
+  function paintFill(r){var min=+r.min||0,max=+r.max||100,v=+r.value||0;r.style.setProperty('--vip-fill',((v-min)/(max-min||1)*100)+'%');}
+  rail.querySelectorAll('input[type=range]').forEach(function(r){paintFill(r);r.addEventListener('input',function(){paintFill(r);});setInterval(function(){paintFill(r);},1500);});
+  var procBtn=rail.querySelector('#vipConsensusProcess');
+  function realProcess(){return document.getElementById('processBtn')||document.getElementById('heroCtaProcess');}
+  function syncProcess(){var t=realProcess();if(t){procBtn.disabled=!!t.disabled;}
+    var dur=document.getElementById('hDur');var loaded=(t&&!t.disabled)||(dur&&dur.textContent.trim()&&dur.textContent.trim()!=='--');
+    if(loaded){['stat-status','hStatus'].forEach(function(id){var el=document.getElementById(id);if(el&&/^(idle|IDLE)$/.test(el.textContent.trim()))el.textContent=id==='hStatus'?'READY':'Ready — file loaded';});}}
+  procBtn.addEventListener('click',function(){var t=realProcess();if(t&&!t.disabled)t.click();});
+  syncProcess();setInterval(syncProcess,1000);
+  document.addEventListener('pointerdown',function(e){if(pop&&!e.target.closest('.vip-popover')&&!e.target.closest('[data-help]')){pop.remove();pop=null;}},true);
+  setInterval(function(){if(pop&&rail.dataset.sheet==='full'){pop.remove();pop=null;}},500);
   /* 28px logo lockup in header (existing brand asset, engineer shell) */
   var hdr = document.querySelector('.hdr-left');
   if (hdr && !hdr.querySelector('.vip-consensus-logo')) {
