@@ -257,6 +257,11 @@ export async function createOrtSession(source, options = {}) {
   }
 }
 
+/** Forget one memoised session so the next create builds a fresh one. */
+export function forgetOrtSession(cacheKey) {
+  if (cacheKey) _sessions.delete(cacheKey);
+}
+
 /** Test hook: drop memoised page sessions. */
 export function __resetOrtSessionsForTests() {
   _sessions.clear();
@@ -269,6 +274,7 @@ export function getOrtRuntimeStatus() {
 export default {
   loadOrtRuntime,
   createOrtSession,
+  forgetOrtSession,
   probeWebGpuCandidate,
   getOrtRuntimeStatus,
 };
