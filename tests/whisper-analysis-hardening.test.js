@@ -368,7 +368,7 @@ describe('chunkedMaskInference per-chunk timeout', () => {
   });
 
   test('timer is set on each chunk', () => {
-    expect(src).toMatch(/const timer\s*=\s*setTimeout\s*\(\s*\(\)\s*=>\s*finish\s*\(mag\)/);
+    expect(src).toMatch(/timer = setTimeout\(\(\) => finish\(fallbackMask\(\)\), timeoutMs\)/);
   });
 
   test('settled flag prevents double-resolution', () => {

@@ -8,9 +8,28 @@ function sigmoid(x) {
   return 1 / (1 + Math.exp(-x));
 }
 
+// Hardening helpers: a single NaN/Infinity from a slider, worker, or corrupt
+// sample must never poison the noise PSD or turn a whole stem into NaNs.
+function _finite(v, fallback) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : fallback;
+}
+function _clamp01(v, fallback = 0) {
+  return Math.max(0, Math.min(1, _finite(v, fallback)));
+}
+function _pow2Fft(v, fallback = 4096) {
+  const n = _finite(v, fallback);
+  const clamped = Math.max(256, Math.min(16384, n));
+  return 2 ** Math.round(Math.log2(clamped));
+}
+function _sample(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
 /** Map UI 0–100 to sigmoid DSP param centered at 50 */
 export function mapWhisperUi(uiValue) {
-  const ui = Math.max(0, Math.min(100, Number(uiValue) || 0));
+  const ui = Math.max(0, Math.min(100, Number.isNaN(Number(uiValue)) ? 0 : Number(uiValue)));
   return sigmoid((ui - 50) / 15);
 }
 
@@ -76,8 +95,8 @@ export function getWhisperPlatformProfile(platform = detectWhisperPlatform()) {
 
 /** Create or resync the global WhisperHunter instance for the active sample rate */
 export function ensureWhisperHunterInstance(fftSize = 4096, sampleRate = 48000) {
-  const sr = Math.max(8000, Math.min(192000, Number(sampleRate) || 48000));
-  const bins = Math.max(64, Number(fftSize) || 4096);
+  const sr = Math.max(8000, Math.min(192000, _finite(sampleRate, 48000)));
+  const bins = _pow2Fft(fftSize);
   if (typeof window === 'undefined') {
     return new WhisperHunterAI(bins, sr);
   }
@@ -92,9 +111,10 @@ export function ensureWhisperHunterInstance(fftSize = 4096, sampleRate = 48000) 
 
 /** Heuristic voice mask when ML worker is unavailable (offline-safe fallback) */
 export function buildHeuristicMask(envProfile, halfBins = 2049) {
+  halfBins = Math.max(1, Math.min(65537, Math.floor(_finite(halfBins, 2049))));
   const env = envProfile || {};
-  const speech = Math.max(0, Math.min(1, env.speechPresence ?? env.voiceRatio ?? 0.3));
-  const music = Math.max(0, Math.min(1, env.musicRatio ?? 0.2));
+  const speech = _clamp01(env.speechPresence ?? env.voiceRatio, 0.3);
+  const music = _clamp01(env.musicRatio, 0.2);
   // Stronger mid-band (formants) when speech dominates; suppress bass when music-heavy.
   const base = 0.32 + speech * 0.42;
   const voiceStart = Math.floor(halfBins * 0.06);
@@ -124,7 +144,7 @@ function _goertzelPower(data, offset, len, sampleRate, targetHz) {
   let q1 = 0;
   let q2 = 0;
   for (let i = 0; i < len; i++) {
-    const s = data[offset + i] || 0;
+    const s = _sample(data[offset + i]);
     q0 = coeff * q1 - q2 + s;
     q2 = q1;
     q1 = q0;
@@ -140,7 +160,7 @@ function _frameMagnitude(data, offset, fftSize, halfN, _sampleRate = 48000) {
   const im = new Float32Array(fftSize);
   for (let i = 0; i < fftSize; i++) {
     const w = 0.5 * (1 - Math.cos((2 * Math.PI * i) / fftSize));
-    re[i] = (data[offset + i] || 0) * w;
+    re[i] = _sample(data[offset + i]) * w;
   }
 
   let j = 0;
@@ -194,8 +214,12 @@ export function analyzeAcousticEnvironment(buffer) {
   if (!buffer || !buffer.getChannelData) {
     return { rt60: 400, dominantNoise: 'crowd', noiseFloor: -40, speechPresence: 0.5, voiceRatio: 0.3, musicRatio: 0.2 };
   }
-  const sr = buffer.sampleRate;
-  const data = buffer.getChannelData(0);
+  const sr = Math.max(8000, Math.min(192000, _finite(buffer.sampleRate, 48000)));
+  let data;
+  try { data = buffer.getChannelData(0); } catch (_) { data = null; }
+  if (!data || !data.length) {
+    return { rt60: 400, dominantNoise: 'crowd', noiseFloor: -40, speechPresence: 0.5, voiceRatio: 0.3, musicRatio: 0.2 };
+  }
   const analyzeLen = Math.min(data.length, Math.floor(sr * 1.5));
   const FFT = 2048;
   const hop = FFT / 2;
@@ -226,7 +250,7 @@ export function analyzeAcousticEnvironment(buffer) {
   const total = bass + mid + high + voice + 1e-12;
 
   let rms = 0;
-  for (let i = 0; i < analyzeLen; i++) rms += data[i] * data[i];
+  for (let i = 0; i < analyzeLen; i++) { const v = _sample(data[i]); rms += v * v; }
   rms = Math.sqrt(rms / Math.max(1, analyzeLen));
   const noiseFloor = 20 * Math.log10(rms + 1e-12);
 
@@ -234,12 +258,12 @@ export function analyzeAcousticEnvironment(buffer) {
   let peak = 0;
   let peakIdx = 0;
   for (let i = 0; i < analyzeLen; i++) {
-    const a = Math.abs(data[i]);
+    const a = Math.abs(_sample(data[i]));
     if (a > peak) { peak = a; peakIdx = i; }
   }
   const thresh = peak * 0.01;
   for (let i = peakIdx; i < analyzeLen; i++) {
-    if (Math.abs(data[i]) < thresh) {
+    if (Math.abs(_sample(data[i])) < thresh) {
       rt60 = ((i - peakIdx) / sr) * 1000;
       break;
     }
@@ -295,13 +319,16 @@ export async function chunkedMaskInference(audioBuffer, worker, options = {}) {
   const data = audioBuffer.getChannelData(0);
   if (!data || !data.length) return masks;
 
-  const sr = Math.max(8000, audioBuffer.sampleRate || 48000);
-  const FFT = options.fftSize || 4096;
+  if (typeof worker.addEventListener !== 'function'
+    || typeof worker.removeEventListener !== 'function'
+    || typeof worker.postMessage !== 'function') return masks;
+  const sr = Math.max(8000, Math.min(192000, _finite(audioBuffer.sampleRate, 48000)));
+  const FFT = _pow2Fft(options.fftSize);
   const halfN = FFT / 2 + 1;
-  const hop = options.hop || Math.floor(FFT / 2);
-  const maxChunks = Math.max(1, options.maxChunks || 12);
-  const timeoutMs = Math.max(500, options.timeoutMs || 6000);
-  const chunkYieldMs = Math.max(0, options.chunkYieldMs || 0);
+  const hop = Math.max(1, Math.floor(_finite(options.hop, Math.floor(FFT / 2))));
+  const maxChunks = Math.max(1, Math.min(64, Math.floor(_finite(options.maxChunks, 12))));
+  const timeoutMs = Math.max(500, Math.min(30000, _finite(options.timeoutMs, 6000)));
+  const chunkYieldMs = Math.max(0, Math.min(1000, _finite(options.chunkYieldMs, 0)));
   const callIdBase = options.callIdBase || 0;
 
   const positions = [];
@@ -318,13 +345,15 @@ export async function chunkedMaskInference(audioBuffer, worker, options = {}) {
     const mag = _frameMagnitude(data, off, FFT, halfN, sr);
     const id = callIdBase + ci + 1;
     try {
+      const fallbackMask = () => buildHeuristicMask(options.envProfile, halfN);
       const result = await new Promise((resolve) => {
         let settled = false;
+        let timer = null;
         const finish = (value) => {
           if (settled) return;
           settled = true;
           worker.removeEventListener('message', handler);
-          clearTimeout(timer);
+          if (timer) clearTimeout(timer);
           resolve(value);
         };
         const handler = (ev) => {
@@ -334,10 +363,10 @@ export async function chunkedMaskInference(audioBuffer, worker, options = {}) {
           // and fell back to the raw magnitude as a fake mask.
           if (!ev.data) return;
           if (ev.data.type === 'error' && (ev.data.id === undefined || ev.data.id === id)) {
-            finish(mag);
+            finish(fallbackMask());
           } else if ((ev.data.type === 'mask' || ev.data.type === 'maskResult')
             && (ev.data.id === undefined || ev.data.id === id)) {
-            finish(ev.data.mask || mag);
+            finish(ev.data.mask || fallbackMask());
           }
         };
         worker.addEventListener('message', handler);
@@ -348,13 +377,15 @@ export async function chunkedMaskInference(audioBuffer, worker, options = {}) {
             [magClone.buffer]
           );
         } catch (_postErr) {
-          finish(mag);
+          finish(fallbackMask());
           return;
         }
-        const timer = setTimeout(() => finish(mag), timeoutMs);
+        if (!settled) timer = setTimeout(() => finish(fallbackMask()), timeoutMs);
       });
-      if (result instanceof Float32Array) masks.push(...result);
-      else if (Array.isArray(result)) masks.push(...result);
+      // Sanitize worker output: clamp to [0,1], pad/truncate to halfN so a
+      // malformed mask can never shift bin alignment or inject NaN gains.
+      const raw = (result instanceof Float32Array || Array.isArray(result)) ? result : fallbackMask();
+      for (let i = 0; i < halfN; i++) masks.push(_clamp01(raw[i], 0.3));
     } catch (_) {
       let peak = 0;
       for (let i = 0; i < halfN; i++) if (mag[i] > peak) peak = mag[i];
@@ -366,9 +397,9 @@ export async function chunkedMaskInference(audioBuffer, worker, options = {}) {
 
 export class WhisperHunterAI {
   constructor(fftSize = 4096, sampleRate = 48000) {
-    this.fftSize = fftSize;
-    this.sampleRate = sampleRate;
-    this.halfBins = fftSize / 2 + 1;
+    this.fftSize = _pow2Fft(fftSize);
+    this.sampleRate = Math.max(8000, Math.min(192000, _finite(sampleRate, 48000)));
+    this.halfBins = this.fftSize / 2 + 1;
     this.noiseFloor = 0;
     this.noisePsd = new Float32Array(this.halfBins);
     this._alpha = 0.90;
@@ -376,10 +407,10 @@ export class WhisperHunterAI {
     this._f0Est = 180;
     this._binHz = sampleRate / fftSize;
     // Broader band catches whispered fricatives (~200–5.5 kHz).
-    this._voiceLo = Math.round(200 / this._binHz);
-    this._voiceHi = Math.round(5500 / this._binHz);
-    this._formantLo = Math.round(400 / this._binHz);
-    this._formantHi = Math.round(3200 / this._binHz);
+    this._voiceLo = Math.min(this.halfBins - 1, Math.round(200 / this._binHz));
+    this._voiceHi = Math.min(this.halfBins - 1, Math.round(5500 / this._binHz));
+    this._formantLo = Math.min(this.halfBins - 1, Math.round(400 / this._binHz));
+    this._formantHi = Math.min(this.halfBins - 1, Math.round(3200 / this._binHz));
     this._epsilon = 1e-10;
     this._prevVad = 0;
     this._hangover = 0;
@@ -396,7 +427,7 @@ export class WhisperHunterAI {
   /** Seed noise PSD from quiet frames at the start of a buffer (between forensic passes) */
   seedNoiseFromAudio(data, sampleRate = this.sampleRate) {
     if (!data || !data.length) return 0;
-    const sr = Math.max(8000, Number(sampleRate) || this.sampleRate);
+    const sr = Math.max(8000, Math.min(192000, _finite(sampleRate, this.sampleRate)));
     if (sr !== this.sampleRate) {
       this.sampleRate = sr;
       this._binHz = sr / this.fftSize;
@@ -415,6 +446,7 @@ export class WhisperHunterAI {
       let energy = 0;
       for (let k = 0; k < halfN; k++) energy += mags[k] * mags[k];
       energy /= halfN;
+      if (!Number.isFinite(energy)) continue;
       if (energy < this.noiseFloor * 2.5 || this.noiseFloor === 0) {
         this.noiseFloor = this._alpha * this.noiseFloor + (1 - this._alpha) * energy;
         for (let k = 0; k < halfN; k++) {
@@ -446,11 +478,14 @@ export class WhisperHunterAI {
    * @returns {number} vad flag 0|1
    */
   processFrame(re, im, params = {}) {
+    if (!re || !im || re.length < this.halfBins || im.length < this.halfBins) return 0;
+    if (!Number.isFinite(this.noiseFloor)) this.reset();
     const halfN = this.halfBins;
-    const pClarity = params.clarity ?? 0.5;
-    const pSensitive = params.sensitivity ?? 0.5;
-    const pThreshold = params.threshold ?? 0.5;
-    const pHarmonic = params.harmonic ?? 0;
+    const p = params || {};
+    const pClarity = _clamp01(p.clarity, 0.5);
+    const pSensitive = _clamp01(p.sensitivity, 0.5);
+    const pThreshold = _clamp01(p.threshold, 0.5);
+    const pHarmonic = _clamp01(p.harmonic, 0);
 
     let energy = 0;
     let voiceEnergy = 0;
@@ -460,7 +495,7 @@ export class WhisperHunterAI {
     const mags = new Float32Array(halfN);
 
     for (let k = 0; k < halfN; k++) {
-      const mag = Math.sqrt(re[k] * re[k] + im[k] * im[k]);
+      const mag = Math.hypot(_sample(re[k]), _sample(im[k]));
       mags[k] = mag;
       const pow = mag * mag;
       energy += pow;
@@ -541,8 +576,9 @@ export class WhisperHunterAI {
         gain = Math.max(gain, minGain * 0.55);
       }
 
-      re[k] *= gain;
-      im[k] *= gain;
+      gain = Math.max(0, Math.min(2.5, _finite(gain, minGain)));
+      re[k] = _sample(re[k]) * gain;
+      im[k] = _sample(im[k]) * gain;
     }
 
     if (pHarmonic > 0.06) {
@@ -564,12 +600,15 @@ export class WhisperHunterAI {
   }
 
   processMagnitudes(mag, pha, params) {
-    const halfN = mag.length;
-    const re = new Float32Array(halfN);
-    const im = new Float32Array(halfN);
+    if (!mag || !pha) return 0;
+    const halfN = Math.min(mag.length, pha.length, this.halfBins);
+    const re = new Float32Array(this.halfBins);
+    const im = new Float32Array(this.halfBins);
     for (let k = 0; k < halfN; k++) {
-      re[k] = mag[k] * Math.cos(pha[k]);
-      im[k] = mag[k] * Math.sin(pha[k]);
+      const m = Math.max(0, _finite(mag[k], 0));
+      const ph = _finite(pha[k], 0);
+      re[k] = m * Math.cos(ph);
+      im[k] = m * Math.sin(ph);
     }
     const vad = this.processFrame(re, im, params);
     for (let k = 0; k < halfN; k++) {

@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/design/logo-concepts/claude/cyberpunk/icon-files/voiceisolate-icon-1024.png" alt="VoiceIsolate Pro logo" width="160" />
+  <img src="public/icon.jpg" alt="VoiceIsolate Pro logo" width="160" />
 </p>
 
 <h1 align="center">VoiceIsolate Pro</h1>

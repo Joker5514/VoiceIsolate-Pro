@@ -55,6 +55,7 @@ extraMetadata:
 # On first launch, main process seeds {userData}/models for the desktop cache bridge.
 
 win:
+  icon: electron/resources/icon.ico
   target:
     - nsis
   # Unsigned by default (local/dev). CI can pass CSC_LINK + set VIP_WIN_SIGN=1
@@ -64,6 +65,7 @@ win:
   artifactName: VoiceIsolate-Pro-${version}-win-${arch}.${ext}
 
 mac:
+  icon: electron/resources/icon.png
   target:
     - dmg
   category: public.app-category.music
@@ -76,6 +78,7 @@ mac:
 afterSign: electron/notarize.cjs
 
 linux:
+  icon: electron/resources/icon.png
   target:
     - AppImage
   category: AudioVideo

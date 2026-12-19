@@ -9,6 +9,11 @@
 
 import { framesToSegments, majoritySmooth, labelFrames } from './SegmentMerger.js';
 
+// Hardening: null frames / NaN features must score 0, never NaN confidence
+// (a NaN confidence silently disables gating comparisons downstream).
+const _num = (v, fallback = 0) => (Number.isFinite(Number(v)) ? Number(v) : fallback);
+const _clamp01 = (v) => Math.max(0, Math.min(1, _num(v, 0)));
+
 /**
  * Unvoiced-whisper confidence in [0, 1] (the excitation-based branch).
  *
@@ -31,6 +36,8 @@ import { framesToSegments, majoritySmooth, labelFrames } from './SegmentMerger.j
  * @param {object} [ctx] { noiseFloor }
  */
 export function unvoicedWhisperConfidence(frame, ctx = {}) {
+  if (!frame || typeof frame !== 'object') return 0;
+  ctx = ctx || {};
   const p = frame.periodicity;
   if (typeof p !== 'number' || !Number.isFinite(p)) return 0;
   // A digitally silent background has p10 rms = 0; treat it as -100 dBFS
@@ -42,7 +49,7 @@ export function unvoicedWhisperConfidence(frame, ctx = {}) {
   const snrFrameDb = 20 * Math.log10(rms / noiseFloor);
   const detect = clamp((snrFrameDb - 6) / 6);
   const unvoiced = clamp((0.55 - p) / 0.2);
-  const shaped = clamp((0.845 - (frame.flatness ?? 1)) / 0.3);
+  const shaped = clamp((0.845 - _num(frame.flatness, 1)) / 0.3);
   return clamp(detect * unvoiced * shaped);
 }
 
@@ -55,20 +62,22 @@ export function unvoicedWhisperConfidence(frame, ctx = {}) {
  * @param {object} [ctx] { noiseFloor, snrDb }
  */
 export function faintSpeechConfidence(frame, ctx = {}) {
-  const noiseFloor = ctx.noiseFloor ?? 0.001;
-  const rms = frame.rms ?? 0;
-  const rmsDb = frame.rmsDb ?? (20 * Math.log10(rms + 1e-12));
+  if (!frame || typeof frame !== 'object') return 0;
+  ctx = ctx || {};
+  const noiseFloor = Math.max(0, _num(ctx.noiseFloor, 0.001));
+  const rms = Math.max(0, _num(frame.rms, 0));
+  const rmsDb = _num(frame.rmsDb, 20 * Math.log10(rms + 1e-12));
 
   // Too quiet → silence, not whisper
   if (rms < noiseFloor * 1.2 && rmsDb < -55) return 0;
   // Loud speech is not faint speech
   if (rmsDb > -28) return 0;
 
-  const speech = frame.speechRatio ?? 0;
-  const harm = frame.harmonicity ?? 0;
-  const flat = frame.flatness ?? 1;
-  const voiced = frame.voiced ?? 0;
-  const zcr = frame.zcr ?? 0;
+  const speech = _clamp01(frame.speechRatio);
+  const harm = _clamp01(frame.harmonicity);
+  const flat = _clamp01(frame.flatness ?? 1);
+  const voiced = _clamp01(frame.voiced);
+  const zcr = Math.max(0, _num(frame.zcr, 0));
 
   // Quiet but structured speech band
   const levelScore = rmsDb > -52 && rmsDb < -30
@@ -106,10 +115,12 @@ export function whisperFrameConfidence(frame, ctx = {}) {
  * @param {object} [ctx]
  */
 export function difficultSpeechConfidence(frame, ctx = {}) {
-  const snrDb = ctx.snrDb ?? 10;
-  const speech = frame.speechRatio ?? 0;
-  const rmsDb = frame.rmsDb ?? -60;
-  const harm = frame.harmonicity ?? 0;
+  if (!frame || typeof frame !== 'object') return 0;
+  ctx = ctx || {};
+  const snrDb = _num(ctx.snrDb, 10);
+  const speech = _clamp01(frame.speechRatio);
+  const rmsDb = _num(frame.rmsDb, -60);
+  const harm = _clamp01(frame.harmonicity);
   if (speech < 0.12 && harm < 0.08) return 0;
   if (rmsDb < -58) return 0;
   const buried = snrDb < 8 ? 1 : snrDb < 14 ? 0.6 : 0.2;
@@ -123,10 +134,12 @@ export function difficultSpeechConfidence(frame, ctx = {}) {
  * @returns {{ whisperRegions: Array, difficultSpeechRegions: Array, frameScores: Array }}
  */
 export function detectWhisperRegions(extraction, opts = {}) {
-  const frames = extraction.frames || [];
-  const hopSec = extraction.hopSec ?? 0.01;
-  const minWhisperConf = opts.minWhisperConf ?? 0.42;
-  const minDifficultConf = opts.minDifficultConf ?? 0.4;
+  extraction = extraction || {};
+  opts = opts || {};
+  const frames = Array.isArray(extraction.frames) ? extraction.frames : [];
+  const hopSec = Math.max(0.001, Math.min(1, _num(extraction.hopSec, 0.01)));
+  const minWhisperConf = _clamp01(opts.minWhisperConf ?? 0.42);
+  const minDifficultConf = _clamp01(opts.minDifficultConf ?? 0.4);
   const ctx = {
     noiseFloor: extraction.noiseFloor,
     snrDb: extraction.snrDb,
@@ -186,10 +199,12 @@ export function detectWhisperRegions(extraction, opts = {}) {
  * @param {object} [globalCtx]
  */
 export function whisperProcessingPolicy(regions, globalCtx = {}) {
-  const w = regions.whisperRegions || [];
-  const d = regions.difficultSpeechRegions || [];
-  const maxW = w.reduce((m, s) => Math.max(m, s.confidence || 0), 0);
-  const maxD = d.reduce((m, s) => Math.max(m, s.confidence || 0), 0);
+  regions = regions || {};
+  globalCtx = globalCtx || {};
+  const w = Array.isArray(regions.whisperRegions) ? regions.whisperRegions : [];
+  const d = Array.isArray(regions.difficultSpeechRegions) ? regions.difficultSpeechRegions : [];
+  const maxW = _clamp01(w.reduce((m, s) => Math.max(m, _num(s?.confidence, 0)), 0));
+  const maxD = _clamp01(d.reduce((m, s) => Math.max(m, _num(s?.confidence, 0)), 0));
   const hasWhisper = w.length > 0 && maxW >= 0.45;
   const hasDifficult = d.length > 0 && maxD >= 0.4;
 
