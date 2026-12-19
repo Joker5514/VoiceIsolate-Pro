@@ -1,0 +1,30 @@
+workflows:
+  android-debug-apk:
+    name: Android Debug APK
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      node: 24
+      java: 21
+      vars:
+        ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    scripts:
+      - name: Set up local.properties
+        script: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > "$CM_BUILD_DIR/android/local.properties"
+      - name: Install pnpm dependencies
+        script: |
+          corepack enable
+          corepack prepare pnpm@11.3.0 --activate
+          pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+      - name: Build web app
+        script: pnpm build
+      - name: Sync Capacitor Android
+        script: pnpm exec cap sync android
+      - name: Build debug APK
+        script: |
+          cd android
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+    artifacts:
+      - android/app/build/outputs/apk/debug/*.apk
