@@ -24,19 +24,5 @@
     "preferredContentMode": "mobile",
     "webContentsDebuggingEnabled": false,
     "limitsNavigationsToAppBoundDomains": true
-  },
-  "plugins": {
-    "SplashScreen": {
-      "backgroundColor": "#0a0a0f",
-      "launchShowDuration": 2000,
-      "launchAutoHide": true,
-      "androidSplashResourceName": "splash",
-      "androidScaleType": "CENTER_CROP"
-    },
-    "StatusBar": {
-      "backgroundColor": "#0a0a0f",
-      "style": "DARK",
-      "overlaysWebView": false
-    }
   }
 }

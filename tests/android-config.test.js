@@ -115,10 +115,11 @@ describe('capacitor.config.json — structure and values', () => {
     expect(cfg.server.hostname).toBe('voiceisolatepro.app');
   });
 
-  test('plugins section is configured with SplashScreen', () => {
-    expect(cfg.plugins).toBeDefined();
-    expect(cfg.plugins.SplashScreen).toBeDefined();
-    expect(cfg.plugins.SplashScreen.backgroundColor).toBe('#0a0a0f');
+  test('no inert SplashScreen/StatusBar plugin config (plugins not installed)', () => {
+    // Native splash = Theme.SplashScreen + drawable/splash; status bar color
+    // is set natively in MainActivity. Config for uninstalled plugins is inert.
+    expect(cfg.plugins?.SplashScreen).toBeUndefined();
+    expect(cfg.plugins?.StatusBar).toBeUndefined();
   });
 
   test('appId format is valid reverse-domain notation', () => {

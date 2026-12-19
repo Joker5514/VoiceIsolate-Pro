@@ -1,17 +1,24 @@
 apply plugin: 'com.android.application'
 
-def releaseSecret = { envValue, propertyValue ->
-    for (def value : [envValue, propertyValue]) {
+// android/key.properties (gitignored, see key.properties.example) is a
+// supported signing source alongside env vars and -P project properties.
+def keyProperties = new Properties()
+def keyPropertiesFile = rootProject.file('key.properties')
+if (keyPropertiesFile.isFile()) {
+    keyPropertiesFile.withInputStream { keyProperties.load(it) }
+}
+def releaseSecret = { envValue, propertyValue, fileValue = null ->
+    for (def value : [envValue, propertyValue, fileValue]) {
         if (value == null) continue
         def text = value.toString().trim()
         if (!text.isEmpty()) return text
     }
     return null
 }
-def releaseStoreFile = releaseSecret(System.getenv('ANDROID_KEYSTORE_PATH'), project.findProperty('ANDROID_KEYSTORE_PATH'))
-def releaseStorePassword = releaseSecret(System.getenv('ANDROID_KEYSTORE_PASSWORD'), project.findProperty('ANDROID_KEYSTORE_PASSWORD'))
-def releaseKeyAlias = releaseSecret(System.getenv('ANDROID_KEY_ALIAS'), project.findProperty('ANDROID_KEY_ALIAS'))
-def releaseKeyPassword = releaseSecret(System.getenv('ANDROID_KEY_PASSWORD'), project.findProperty('ANDROID_KEY_PASSWORD'))
+def releaseStoreFile = releaseSecret(System.getenv('ANDROID_KEYSTORE_PATH'), project.findProperty('ANDROID_KEYSTORE_PATH'), keyProperties.getProperty('ANDROID_KEYSTORE_PATH'))
+def releaseStorePassword = releaseSecret(System.getenv('ANDROID_KEYSTORE_PASSWORD'), project.findProperty('ANDROID_KEYSTORE_PASSWORD'), keyProperties.getProperty('ANDROID_KEYSTORE_PASSWORD'))
+def releaseKeyAlias = releaseSecret(System.getenv('ANDROID_KEY_ALIAS'), project.findProperty('ANDROID_KEY_ALIAS'), keyProperties.getProperty('ANDROID_KEY_ALIAS'))
+def releaseKeyPassword = releaseSecret(System.getenv('ANDROID_KEY_PASSWORD'), project.findProperty('ANDROID_KEY_PASSWORD'), keyProperties.getProperty('ANDROID_KEY_PASSWORD'))
 def hasReleaseSigningConfig = releaseStoreFile != null &&
     releaseStorePassword != null &&
     releaseKeyAlias != null &&
