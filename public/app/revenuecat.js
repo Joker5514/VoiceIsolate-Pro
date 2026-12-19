@@ -112,7 +112,11 @@ const RevenueCatManager = (() => {
       }
 
       try {
-        const { Purchases } = await import('@revenuecat/purchases-capacitor');
+        // No bare-specifier import: @revenuecat/purchases-capacitor is not a
+        // bundled dependency, so a WebView cannot resolve it. When the native
+        // plugin is installed it registers on Capacitor.Plugins.Purchases.
+        const Purchases = window.Capacitor?.Plugins?.Purchases;
+        if (!Purchases) throw new Error('RevenueCat native plugin not installed');
         _purchases = Purchases;
 
         await Purchases.configure({ apiKey });
