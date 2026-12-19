@@ -49,7 +49,11 @@ input[type=range]{accent-color:var(--vip-champagne)}
 /* Stems lanes + engineer rack grouping cues */
 .v3-mixer .stem-row,#enhancePanel .stem-lane{border-top:1px solid var(--vip-hairline)}
 .slider-group>summary{border-bottom:1px solid var(--vip-hairline)}
-@media (min-width:1100px){body{padding-right:calc(var(--vip-rail) + 16px)}}
+@media (min-width:1100px){body{padding-right:calc(var(--vip-rail) + 16px)}
+ /* Workstation shell sets padding:0!important (engineer-console.css), which
+    wiped the rail reservation and let the fixed dock occlude MASTER OUTPUT.
+    Re-assert the reserved column so the grid ends before the dock starts. */
+ body.eng-console.ws{padding-right:calc(var(--vip-rail) + 16px)!important}}
 @media (max-width:1099px){
  /* One dock: collapsed peek only; expanded overlays intentionally w/ close.
     Reserved space = peek + action bar + safe-area, so nothing hides under it. */
