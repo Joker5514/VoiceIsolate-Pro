@@ -155,7 +155,7 @@
     });
   </script>
 </head>
-<body>
+<body class="eng-console ec-skin">
   <div id="vip-boot-error"></div>
 
   <div id="status-message" class="status-bar" style="position:fixed;top:-9999px;left:-9999px;width:1px;height:1px;overflow:hidden;opacity:0;" aria-live="polite" aria-atomic="true"></div>
@@ -338,7 +338,7 @@
       </div>
       <div class="proc-stage-cluster">
         <div class="proc-stage-chip" id="procStageChip">◉ Decode</div>
-        <div class="proc-stage-name" id="processingStage">Preparing pipeline…</div>
+        <div class="proc-stage-name" id="processingStage">Ready</div>
         <div class="proc-stage-meta">
           <span class="proc-stage-index" id="procStageIndex">Stage 1 / 32</span>
           <span class="proc-pct" id="processingPercent">0%</span>
@@ -351,7 +351,7 @@
       </div>
       <div class="proc-message-wrap">
         <div class="proc-message-label">Current operation</div>
-        <div class="proc-message" id="procMessage">Loading models…</div>
+        <div class="proc-message" id="procMessage">Idle — import a file, then Process.</div>
       </div>
       <div class="proc-actions">
         <button type="button" id="procCancelBtn" class="proc-cancel-btn" aria-label="Cancel processing">

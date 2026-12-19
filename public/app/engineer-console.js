@@ -48,6 +48,16 @@
       installExplainBullets();
       trackHeaderHeight();
       bindCollapsibleSections();
+      // Deep links: #stems and #section-* must land on the section after the
+      // shell reparents nodes (native anchor scroll happens before layout,
+      // landing mid-page/black and then resetting). Reveal + scroll here.
+      const revealHash = () => {
+        const map = { '#stems': '#section-separation', '#engineer': '#section-processing' };
+        const sel = map[location.hash] || (/^#section-[a-z-]+$/.test(location.hash) ? location.hash : null);
+        if (sel) revealTarget(sel);
+      };
+      revealHash();
+      window.addEventListener('hashchange', revealHash);
       // Defer ticker + summary so reparent paints before any interval work.
       const schedule = globalThis.requestIdleCallback
         ? (cb) => requestIdleCallback(cb, { timeout: 2500 })
