@@ -48,6 +48,16 @@
       installExplainBullets();
       trackHeaderHeight();
       bindCollapsibleSections();
+      // Deep links: #stems and #section-* must land on the section after the
+      // shell reparents nodes (native anchor scroll happens before layout,
+      // landing mid-page/black and then resetting). Reveal + scroll here.
+      const revealHash = () => {
+        const map = { '#stems': '#section-separation', '#engineer': '#section-processing' };
+        const sel = map[location.hash] || (/^#section-[a-z-]+$/.test(location.hash) ? location.hash : null);
+        if (sel) revealTarget(sel);
+      };
+      revealHash();
+      window.addEventListener('hashchange', revealHash);
       // Defer ticker + summary so reparent paints before any interval work.
       const schedule = globalThis.requestIdleCallback
         ? (cb) => requestIdleCallback(cb, { timeout: 2500 })
@@ -482,13 +492,12 @@
     const slot = document.getElementById('pacProcessSlot');
     const btn = document.getElementById('processBtn');
     const again = document.getElementById('reprocessBtn');
-    // The dock starts collapsed (app.js restores section-transport closed), so
-    // Process must live on the always-visible bar while it is closed and move
-    // into the Processing group only while it is open, as on Stems (155f72c).
+    // Process lives on the always-visible bar, open or closed: inside the
+    // expanded panel it sat below the panel scroll fold on phones.
     // append() reparents the one node; never clone.
     const barSlot = document.getElementById('pacProcessBar');
     const placeProcess = () => {
-      const target = card && card.open ? slot : (barSlot || slot);
+      const target = barSlot || slot;
       if (target && btn && !target.contains(btn)) target.append(btn);
     };
     placeProcess();

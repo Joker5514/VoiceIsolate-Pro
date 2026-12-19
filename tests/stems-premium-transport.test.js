@@ -189,7 +189,7 @@ describe('premium transport helpers', () => {
     expect(again.open).toBe(true);
   });
 
-  test('process stays on the bar while the dock is closed and moves when it opens', () => {
+  test('process stays on the always-visible bar open or closed', () => {
     const button = { id: 'processBtn' };
     const make = () => {
       const el = {
@@ -206,8 +206,8 @@ describe('premium transport helpers', () => {
     expect(slot.children).toEqual([]);
     expect(api.placeProcessButton({ open: false, bar, slot, button })).toBe(bar);
     expect(bar.children).toEqual([button]);
-    expect(api.placeProcessButton({ open: true, bar, slot, button })).toBe(slot);
-    expect(slot.children).toEqual([button]);
+    expect(api.placeProcessButton({ open: true, bar, slot, button })).toBe(bar);
+    expect(slot.children).toEqual([]);
     expect(api.placeProcessButton({ open: true, bar: null, slot, button })).toBe(slot);
     expect(api.placeProcessButton({ open: false, bar: null, slot, button })).toBe(slot);
   });
