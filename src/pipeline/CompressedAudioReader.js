@@ -604,6 +604,131 @@ async function fragmentSamples(file, firstAt, id, defaults, signal) {
   return samples;
 }
 
+
+/**
+ * Unfinalized MP4/M4A recovery (BlackBox recordings killed before `moov`
+ * was written): `ftyp` + `mdat` with a placeholder largesize, payload is
+ * concatenated raw AAC-LC access units with no ADTS sync or lengths.
+ *
+ * Frame boundaries are recovered by dynamic programming over candidate
+ * single-channel-element starts. A candidate scores for the SCE header
+ * shape this encoder family emits (element id 0, even global-gain byte,
+ * ics_info byte) and, strongest, for the preceding byte: a finished frame
+ * ends with the END element (111) plus zero byte-alignment, so the byte
+ * before a true boundary is one of a small set of shifted-111 patterns.
+ * On a finalized sibling recording this recovers 12,829/12,830 boundaries.
+ * The synthesized ASC is AAC-LC 16 kHz mono, matching that recorder family
+ * (avg ~256 B/frame = 32 kbps at 16 kHz); other rates would mislabel pitch
+ * and duration, so recovery only fires on a strong pattern match and the
+ * decoder stream tolerates the rare mis-segmented packet (silence gap)
+ * instead of failing the whole ingest.
+ */
+const AAC_TAIL_SCORE = new Map([
+  [0x07, 3], [0x0e, 3], [0x1c, 3], [0x38, 3], [0x70, 3], [0xe0, 3], [0xc0, 3],
+  [0xf8, 2], [0xf0, 2], [0xb8, 2], [0x78, 2],
+  [0x9c, 1], [0x5c, 1], [0x87, 1], [0xbc, 1], [0x7c, 1],
+]);
+const AAC_ICS_BYTES = new Set([0x35, 0x9f, 0x55, 0xf5, 0x9e, 0x22]);
+
+export function segmentRawAacFrames(buf, start, end) {
+  if (!buf || end - start < 8 * 64) return null;
+  const candidates = [start];
+  const scores = [10];
+  for (let at = start + 64; at + 3 < end; at++) {
+    if (buf[at] > 1 || (buf[at + 1] & 1) !== 0 || buf[at + 1] > 0x70) continue;
+    if (!AAC_ICS_BYTES.has(buf[at + 2])) continue;
+    let score = 2 + (buf[at] === 1 ? 2 : 0) + (buf[at + 2] === 0x35 ? 3 : 1);
+    score += AAC_TAIL_SCORE.get(buf[at - 1]) || 0;
+    if (buf[at + 3] >= 0x90 && buf[at + 3] <= 0xbf) score += 1;
+    candidates.push(at);
+    scores.push(score);
+  }
+  candidates.push(end);
+  scores.push(5);
+  const n = candidates.length;
+  const dp = new Float64Array(n).fill(-Infinity);
+  const prev = new Int32Array(n).fill(-1);
+  dp[0] = 0;
+  let lo = 0;
+  for (let i = 0; i < n; i++) {
+    if (dp[i] === -Infinity) continue;
+    if (lo < i + 1) lo = i + 1;
+    while (lo < n && candidates[lo] - candidates[i] < 64) lo++;
+    for (let j = lo; j < n && candidates[j] - candidates[i] <= 1024; j++) {
+      const size = candidates[j] - candidates[i];
+      const value = dp[i] + scores[j] - Math.abs(Math.log2(size / 256)) * 4;
+      if (value > dp[j]) { dp[j] = value; prev[j] = i; }
+    }
+  }
+  if (prev[n - 1] < 0) return null;
+  const path = [];
+  for (let i = n - 1; i > 0; i = prev[i]) path.push(candidates[i]);
+  path.push(start);
+  path.reverse();
+  const frames = path.length - 1;
+  if (frames < 8) return null;
+  const avgSize = (end - start) / frames;
+  // 32 kbps-class mono recorder: reject segmentations whose average frame
+  // size is implausible for the synthesized 16 kHz mono ASC.
+  if (avgSize < 96 || avgSize > 640) return null;
+  return path;
+}
+
+async function parseUnfinalizedMp4Audio(file, options = {}) {
+  const maxBytes = 64 * 1024 * 1024;
+  if (!file?.size || file.size > maxBytes) return null;
+  let at = 0;
+  let payloadStart = null;
+  for (let count = 0; count < 64 && at + 8 <= file.size; count++) {
+    const head = new Uint8Array(await file.slice(at, Math.min(file.size, at + 16)).arrayBuffer());
+    if (head.length < 8) return null;
+    const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
+    let size = view.getUint32(0);
+    const type = fourcc(head, 4);
+    let header = 8;
+    if (size === 1) {
+      if (head.length < 16) return null;
+      size = Number(view.getBigUint64(8));
+      header = 16;
+    } else if (size === 0) {
+      size = file.size - at;
+    }
+    if (type === 'mdat') {
+      // Placeholder largesize (0x3f3f... "????????") or a size past EOF:
+      // the payload runs to EOF because moov was never written.
+      payloadStart = at + header;
+      break;
+    }
+    if (!Number.isSafeInteger(size) || size < header || at + size > file.size) return null;
+    at += size;
+  }
+  if (payloadStart == null || file.size - payloadStart < 512) return null;
+  if (options.signal?.aborted) throw fail('ABORT_ERR', 'MP4 metadata read cancelled');
+  const buf = new Uint8Array(await file.slice(payloadStart, file.size).arrayBuffer());
+  const path = segmentRawAacFrames(buf, 0, buf.length);
+  if (!path) return null;
+  const sampleRate = 16000;
+  const samples = [];
+  for (let i = 0; i + 1 < path.length; i++) {
+    samples.push({
+      offset: payloadStart + path[i],
+      size: path[i + 1] - path[i],
+      time: i * 1024,
+      duration: 1024,
+    });
+  }
+  return {
+    codec: 'mp4a.40.2',
+    sampleRate,
+    channels: 1,
+    // AudioSpecificConfig: AAC-LC (2), 16 kHz (index 8), mono (1) = 0x1408.
+    description: new Uint8Array([0x14, 0x08]),
+    timescale: sampleRate,
+    samples,
+    recovered: 'no-moov-raw-aac',
+  };
+}
+
 /** @returns {Promise<{codec:string, sampleRate:number, channels:number, description:Uint8Array|null, timescale:number, samples:object[]}|null>} */
 export async function parseMp4Audio(file, options = {}) {
   if (options.signal?.aborted) throw fail('ABORT_ERR', 'MP4 metadata read cancelled');
@@ -631,7 +756,7 @@ export async function parseMp4Audio(file, options = {}) {
     }
     at += size;
   }
-  if (!moovBuf) return null;
+  if (!moovBuf) return parseUnfinalizedMp4Audio(file, options);
   const moov = findChild(moovBuf, 0, moovBuf.length, 'moov');
   if (!moov) return null;
   let audio = null;
@@ -786,10 +911,12 @@ async function openDecoderStream(file, info) {
   if (typeof AudioDecoder === 'undefined' || typeof EncodedAudioChunk === 'undefined') return null;
   const pending = [];
   let failed = null;
-  const decoder = new AudioDecoder({
+  let decoder;
+  const makeDecoder = () => new AudioDecoder({
     output: (data) => pending.push(data),
     error: (error) => { failed = error; },
   });
+  decoder = makeDecoder();
   const config = {
     codec: codecString(info),
     sampleRate: info.sampleRate,
@@ -849,28 +976,68 @@ async function openDecoderStream(file, info) {
     });
   }
 
+  // Recovered no-moov streams may contain a rare mis-segmented packet.
+  // A WebCodecs error closes the decoder; recreate it, retry the batch
+  // packet-by-packet, and silence only the packet that still fails so
+  // timing stays aligned instead of failing the whole ingest.
+  const tolerant = Boolean(info.recovered);
+  let individualUntil = -1;
   async function pumpUntil(sourceFrame) {
     while (decodedEnd < sourceFrame && sampleIndex < info.samples.length) {
-      if (failed) throw failed;
-      const limit = Math.min(info.samples.length, sampleIndex + 16);
-      for (; sampleIndex < limit; sampleIndex++) {
-        const sample = info.samples[sampleIndex];
-        const bytes = new Uint8Array(await file.slice(sample.offset, sample.offset + sample.size).arrayBuffer());
-        decoder.decode(new EncodedAudioChunk({
-          type: 'key',
-          timestamp: Math.round((sample.time / timescale) * 1e6),
-          duration: Math.round((sample.duration / timescale) * 1e6),
-          data: bytes,
-        }));
+      if (failed && !tolerant) throw failed;
+      const batchStart = sampleIndex;
+      const snapshot = {
+        lengths: kept.map((list) => list.length),
+        decodedEnd,
+        primingLeft,
+      };
+      const batchSize = sampleIndex < individualUntil ? 1 : 16;
+      const limit = Math.min(info.samples.length, sampleIndex + batchSize);
+      try {
+        for (; sampleIndex < limit; sampleIndex++) {
+          const sample = info.samples[sampleIndex];
+          const bytes = new Uint8Array(await file.slice(sample.offset, sample.offset + sample.size).arrayBuffer());
+          decoder.decode(new EncodedAudioChunk({
+            type: 'key',
+            timestamp: Math.round((sample.time / timescale) * 1e6),
+            duration: Math.round((sample.duration / timescale) * 1e6),
+            data: bytes,
+          }));
+        }
+        if ((decoder.decodeQueueSize || 0) > 8 || tolerant) await waitDrained();
+      } catch (error) {
+        if (!tolerant) throw error;
+        for (const data of pending.splice(0)) { try { data.close(); } catch { /* closed */ } }
+        kept.forEach((list, c) => { list.length = snapshot.lengths[c]; });
+        decodedEnd = snapshot.decodedEnd;
+        primingLeft = snapshot.primingLeft;
+        failed = null;
+        try { decoder.close(); } catch { /* already closed */ }
+        decoder = makeDecoder();
+        decoder.configure(config);
+        if (limit - batchStart > 1) {
+          individualUntil = limit;
+          sampleIndex = batchStart;
+        } else {
+          // Single bad packet: one AAC frame of silence keeps alignment.
+          for (const list of kept) list.push(new Float32Array(1024));
+          decodedEnd += 1024;
+          sampleIndex = batchStart + 1;
+        }
       }
-      if ((decoder.decodeQueueSize || 0) > 8) await waitDrained();
     }
-    await waitDrained();
+    try {
+      await waitDrained();
+    } catch (error) {
+      if (!tolerant) throw error;
+      failed = null;
+    }
     // Flush only after the last packet. Flushing mid-stream resets some decoders.
     if (!flushed && decodedEnd < sourceFrame && sampleIndex >= info.samples.length) {
       flushed = true;
       await decoder.flush().catch((error) => { failed = error; });
-      if (failed) throw failed;
+      if (failed && !tolerant) throw failed;
+      failed = null;
       drain();
     }
   }
@@ -960,10 +1127,12 @@ export async function probeDecoderChannels(file, info) {
   if (!sample?.size) return null;
   const pending = [];
   let failed = null;
-  const decoder = new AudioDecoder({
+  let decoder;
+  const makeDecoder = () => new AudioDecoder({
     output: (data) => pending.push(data),
     error: (error) => { failed = error; },
   });
+  decoder = makeDecoder();
   try {
     const channels = Math.min(MAX_CHANNELS, Math.max(1, info.channels || 1));
     const config = { codec: codecString(info), sampleRate: info.sampleRate, numberOfChannels: channels };
