@@ -328,8 +328,11 @@ export async function runChunkedExtraction(file, plan, options = {}) {
       try { await readState._reader.close(); } catch { /* already closed */ }
     }
   };
+  const _t0 = Date.now(); let _inferMs = 0; let _readMs = 0;
   traceIngest('ingest.decode.start', {
     strategy: 'chunked', channels: channelCount, frames: total, sampleRate: SAMPLE_RATE, chunkCount: plannedChunkCount(plan),
+    coreFrames: chunk.coreFrames, contextFrames: chunk.contextFrames, fadeFrames: fade,
+    overlapRatio: chunk.coreFrames ? +((2 * chunk.contextFrames + fade) / chunk.coreFrames).toFixed(4) : null,
   });
   try {
     for (let emitStart = 0; emitStart < total;) {
@@ -345,7 +348,7 @@ export async function runChunkedExtraction(file, plan, options = {}) {
       const segment = { index, state: 'reading', startFrame: emitStart, frames: emitLen };
       segments.push(segment);
       options.onSegment?.(segment);
-      const input = await readCanonicalWindow(file, plan, readStart, readCount, readState);
+      const _rt = Date.now(); const input = await readCanonicalWindow(file, plan, readStart, readCount, readState); _readMs += Date.now() - _rt;
       if (!input?.length || input.length !== channelCount || input.some((channel) => channel?.length !== readCount)) {
         segment.state = 'failed';
         throw fail('CHUNK_FAILED', `[VIP][ChunkedExtraction] Segment ${index} decoded ${input?.length ?? 0} channels and ${input?.[0]?.length ?? 0} frames; expected ${channelCount} channels and ${readCount} frames. Output discarded.`, segment);
@@ -365,7 +368,7 @@ export async function runChunkedExtraction(file, plan, options = {}) {
       const coreSnapshot = input.map((ch) => ch.slice(coreOffset, coreOffset + emitLen));
       let processed;
       try {
-        processed = await options.processWindow(input, SAMPLE_RATE, { index, emitStart, emitLen, signal: options.signal });
+        const _it = Date.now(); processed = await options.processWindow(input, SAMPLE_RATE, { index, emitStart, emitLen, signal: options.signal }); const _ims = Date.now() - _it; _inferMs += _ims; traceIngest('ingest.decode.chunk', { index, inferenceMs: _ims, windowFrames: readCount, coreFrames: emitLen });
       } catch (error) {
         segment.state = 'failed';
         error.segment = segment;
@@ -440,7 +443,7 @@ export async function runChunkedExtraction(file, plan, options = {}) {
       sampleRate: SAMPLE_RATE,
       duration: emitted / SAMPLE_RATE,
       chunkCount: segments.length,
-      decodedPcmBytes: emitted * channelCount * 4,
+      decodedPcmBytes: emitted * channelCount * 4, inferenceMs: _inferMs, readMs: _readMs, totalMs: Date.now() - _t0,
     });
     return {
       kind: clean.kind,

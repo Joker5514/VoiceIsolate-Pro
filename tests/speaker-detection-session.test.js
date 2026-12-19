@@ -162,3 +162,14 @@ describe('Engineer wiring', () => {
     expect(ec).toMatch(/Speaker detection failed/);
   });
 });
+
+describe('speaker cache', () => {
+  test('reprocess same audio skips detection', async () => {
+    let calls = 0;
+    const { SpeakerDetectionSession } = await import('../src/pipeline/SpeakerDetectionSession.js');
+    const s = new SpeakerDetectionSession({ detect: async () => { calls++; return { segments: [{start:0,end:1}], speakers: [{speakerId:1}], method: 'kmeans' }; } });
+    const ch = new Float32Array(48000).map((_, i) => Math.sin(i / 10));
+    await s.run(ch, 48000); await s.run(ch.slice(), 48000);
+    expect(calls).toBe(1); expect(s.state).toBe('done');
+  });
+});
