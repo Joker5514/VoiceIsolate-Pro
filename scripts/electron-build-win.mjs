@@ -77,9 +77,15 @@ if (dirOnly) {
   console.log('[electron] Run offline (no network): double-click the .exe');
 } else {
   const files = fs.existsSync(dist)
-    ? fs.readdirSync(dist).filter((n) => n.endsWith('.exe') || n.endsWith('.msi'))
+    ? fs.readdirSync(dist).filter((n) => /\.(exe|msi|blockmap)$/.test(n) || n === 'latest.yml')
     : [];
   console.log('[electron] Installer output →', dist);
   for (const f of files) console.log(`  - ${f}`);
-  console.log('[electron] Ship the NSIS .exe for downloadable offline install.');
+  // electron-updater (GitHub provider) needs latest.yml + the .blockmap
+  // uploaded to the SAME GitHub release as the .exe, or update checks 404.
+  if (!files.includes('latest.yml')) {
+    console.error('[electron] latest.yml missing — auto-update would break. Check publish config in electron/electron-builder.yml.');
+    process.exit(1);
+  }
+  console.log('[electron] Ship the NSIS .exe AND latest.yml (+ .blockmap) to the GitHub release.');
 }
