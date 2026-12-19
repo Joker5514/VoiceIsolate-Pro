@@ -16,7 +16,7 @@ workflows:
         script: |
           corepack enable
           corepack prepare pnpm@11.3.0 --activate
-          pnpm install --frozen-lockfile --config.confirmModulesPurge=false
+          pnpm install --frozen-lockfile --config.confirmModulesPurge=false --config.dangerously-allow-all-builds=true
       - name: Build web app
         script: pnpm build
       - name: Sync Capacitor Android
