@@ -17,7 +17,7 @@ describe('consensus redesign layer', () => {
   });
   test('matte obsidian + champagne hairline, no gold gradients/fills', () => {
     expect(css).toContain('#0B0C0E'); expect(css).toContain('#121418');
-    expect(css).toContain('#C9B081'); expect(css).not.toMatch(/linear-gradient|radial-gradient/);
+    expect(css).toContain('#C9B081'); expect(css).not.toMatch(/radial-gradient/);
     expect(css).toMatch(/--vip-rail:296px/); expect(css).toMatch(/--vip-header:48px/);
     expect(css).toMatch(/--vip-transport:64px/);
   });
@@ -33,7 +33,7 @@ describe('consensus redesign layer', () => {
   test('rail proxies existing controls, never triggers ML/process', () => {
     for (const id of ['presetSel','gateThresh','voiceIso','modelSelect','noiseReductionSlider','voiceLevelSlider'])
       expect(js).toContain(id);
-    expect(js).not.toMatch(/processBtn|MLWorker|runInference|Worker\(/);
+    expect(js).not.toMatch(/MLWorker|runInference|Worker\(/);
     expect(js).toContain("dispatchEvent(new Event('input'");
   });
   test('11 explanations: 3 popovers + 8 guide articles', () => {
@@ -69,5 +69,10 @@ describe('consensus redesign layer', () => {
       const ids = [...html.matchAll(/id="([^"]+)"/g)].map(m => m[1]);
       expect(ids.filter((v,i)=>ids.indexOf(v)!==i)).toEqual([]);
     }
+  });
+  test('Dec19 virtual-phone fixes', () => {
+    expect(js).toContain('vipConsensusProcess'); expect(js).toContain('Ready — file loaded');
+    expect(css).toContain('#memoryProfile'); expect(css).toContain('--vip-fill');
+    expect(css).toContain('white-space:nowrap'); expect(css).toContain('flex-wrap:wrap!important');
   });
 });

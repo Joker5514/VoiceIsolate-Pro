@@ -82,7 +82,7 @@
     "pretest:shell-qa": "playwright install chromium",
     "pretest:engineer": "playwright install chromium",
     "pretest:live": "playwright install chromium",
-    "build:mobile": "pnpm run build && npx cap sync && node scripts/ensure-sam-in-build.mjs",
+    "build:mobile": "pnpm run build && node scripts/ensure-sam-in-build.mjs && npx cap sync",
     "cap:sync": "npx cap sync",
     "cap:open:android": "npx cap open android",
     "cap:open:ios": "npx cap open ios",
