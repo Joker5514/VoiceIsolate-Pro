@@ -264,6 +264,41 @@ function agglomerativeCluster(embeddings, threshold) {
   });
 }
 
+/**
+ * Cooperative guard for one diarize() pass. ORT sessions reject concurrent
+ * run() ("Session already started"), so a pass must never be abandoned by a
+ * Promise.race timeout while its run() is still in flight — the next queued
+ * pass would share the session. Instead the loops check this guard between
+ * chunks/windows/embeddings and throw, so the queue only releases after the
+ * in-flight run() has settled.
+ */
+export function createDiarizeGuard({ signal = null, budgetMs = null } = {}) {
+  const started = Date.now();
+  let lastYield = started;
+  return {
+    check() {
+      if (signal?.aborted) {
+        const err = new Error('Speaker detection superseded');
+        err.name = 'AbortError';
+        throw err;
+      }
+      if (budgetMs != null && Date.now() - started > budgetMs) {
+        const err = new Error(`ONNX diarization exceeded its ${budgetMs}ms budget`);
+        err.code = 'onnx-diarization-timeout';
+        throw err;
+      }
+    },
+    /** Yield a macrotask at most every ~50 ms so the page stays responsive. */
+    async maybeYield() {
+      const now = Date.now();
+      if (now - lastYield < 50) return;
+      lastYield = now;
+      await new Promise((resolve) => { setTimeout(resolve, 0); });
+      this.check();
+    },
+  };
+}
+
 function getOrt() {
   const ort = globalThis.ort;
   if (!ort?.Tensor) {
@@ -374,7 +409,7 @@ export class SpeakerDiarizer {
    * @param {Float32Array} pcm  @ 16 kHz
    * @returns {Promise<Float32Array>} one speech probability per 512-sample chunk
    */
-  async _runVAD(pcm) {
+  async _runVAD(pcm, guard = null) {
     const ort = getOrt();
     let state = new Float32Array(2 * 1 * 128);
     const context = new Float32Array(SILERO_CONTEXT);
@@ -382,6 +417,7 @@ export class SpeakerDiarizer {
     const probs = new Float32Array(nChunks);
     const srTensor = new ort.Tensor('int64', BigInt64Array.from([BigInt(ANALYSIS_SR)]), []);
     for (let c = 0; c < nChunks; c++) {
+      if (guard && (c & 63) === 0) { guard.check(); await guard.maybeYield(); }
       const start = c * SILERO_CHUNK;
       const input = new Float32Array(SILERO_CONTEXT + SILERO_CHUNK);
       input.set(context, 0);
@@ -494,9 +530,10 @@ export class SpeakerDiarizer {
    * Non-speech and overlap frames inherit the current local speaker so they do
    * not fragment a turn (VAD already decided this is speech).
    */
-  async _segmentRegion(pcm, start, end) {
+  async _segmentRegion(pcm, start, end, guard = null) {
     const out = [];
     for (let w0 = start; w0 < end; w0 += SEG_WINDOW_SAMPLES) {
+      if (guard) { guard.check(); await guard.maybeYield(); }
       const w1 = Math.min(end, w0 + SEG_WINDOW_SAMPLES);
       if (w1 - w0 < SEG_MIN_WINDOW_SAMPLES && out.length) {
         out[out.length - 1].endSample = w1;
@@ -566,7 +603,9 @@ export class SpeakerDiarizer {
    * @param {AudioBuffer} audioBuffer
    * @returns {Promise<SpeakerTimeline>}
    */
-  async diarize(audioBuffer) {
+  async diarize(audioBuffer, { signal = null, budgetMs = null } = {}) {
+    const guard = createDiarizeGuard({ signal, budgetMs });
+    guard.check();
     if (!audioBuffer || typeof audioBuffer.getChannelData !== 'function') {
       throw new TypeError('[SpeakerDiarizer] diarize() requires an AudioBuffer.');
     }
@@ -580,12 +619,12 @@ export class SpeakerDiarizer {
     });
 
     const pcm = await this._resampleTo16k(audioBuffer);
-    const vadProbs = await this._runVAD(pcm);
+    const vadProbs = await this._runVAD(pcm, guard);
     const speechRegions = this._vadSpeechRegions(pcm, vadProbs);
 
     let rawSegments = [];
     for (const region of speechRegions) {
-      rawSegments = rawSegments.concat(await this._segmentRegion(pcm, region.startSample, region.endSample));
+      rawSegments = rawSegments.concat(await this._segmentRegion(pcm, region.startSample, region.endSample, guard));
     }
     rawSegments.sort((a, b) => a.startSample - b.startSample);
     rawSegments = this._mergeShortSegments(rawSegments);
@@ -600,6 +639,8 @@ export class SpeakerDiarizer {
     }
     const embeddings = [];
     for (const i of embedIdx) {
+      guard.check();
+      await guard.maybeYield();
       embeddings.push(await this._runEmbedding(pcm, rawSegments[i].startSample, rawSegments[i].endSample));
     }
     const labels = agglomerativeCluster(embeddings, CLUSTER_THRESHOLD);
