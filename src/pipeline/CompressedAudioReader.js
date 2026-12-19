@@ -983,7 +983,16 @@ async function openDecoderStream(file, info) {
   const tolerant = Boolean(info.recovered);
   let individualUntil = -1;
   async function pumpUntil(sourceFrame) {
+    // Yield to rendering/input regularly: awaiting file.slice() only yields
+    // microtasks, so a long chunked decode starved paint and taps on phones
+    // (stems appeared frozen) even though decode itself was progressing.
+    let lastYield = Date.now();
     while (decodedEnd < sourceFrame && sampleIndex < info.samples.length) {
+      if (Date.now() - lastYield >= 12) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        lastYield = Date.now();
+        drain();
+      }
       if (failed && !tolerant) throw failed;
       const batchStart = sampleIndex;
       const snapshot = {

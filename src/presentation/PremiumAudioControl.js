@@ -118,11 +118,12 @@ export function watchTransportStatus({ ready, status, sources = [], read } = {})
 }
 
 /**
- * Keep Isolate on the collapsed bar. The expanded Processing group receives
- * the same button only while the dock is open. append() reparents; never clone.
+ * Keep Process/Isolate on the always-visible bar, open or closed. Moving it
+ * into the expanded panel hid it below that panel's scroll fold on phones
+ * ("where's process button on engineer"). append() reparents; never clone.
  */
-export function placeProcessButton({ open, bar, slot, button } = {}) {
-  const target = open && slot ? slot : (bar || slot || null);
+export function placeProcessButton({ bar, slot, button } = {}) {
+  const target = bar || slot || null;
   if (!target || !button || (typeof target.contains === 'function' && target.contains(button))) return target;
   target.append(button);
   return target;

@@ -482,13 +482,12 @@
     const slot = document.getElementById('pacProcessSlot');
     const btn = document.getElementById('processBtn');
     const again = document.getElementById('reprocessBtn');
-    // The dock starts collapsed (app.js restores section-transport closed), so
-    // Process must live on the always-visible bar while it is closed and move
-    // into the Processing group only while it is open, as on Stems (155f72c).
+    // Process lives on the always-visible bar, open or closed: inside the
+    // expanded panel it sat below the panel scroll fold on phones.
     // append() reparents the one node; never clone.
     const barSlot = document.getElementById('pacProcessBar');
     const placeProcess = () => {
-      const target = card && card.open ? slot : (barSlot || slot);
+      const target = barSlot || slot;
       if (target && btn && !target.contains(btn)) target.append(btn);
     };
     placeProcess();
