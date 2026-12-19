@@ -8,7 +8,9 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
+import android.graphics.Color;
 import android.os.Bundle;
+import android.view.Window;
 import android.util.Log;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -80,6 +82,15 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Native status bar (no @capacitor/status-bar plugin installed):
+        // match the app background instead of inert capacitor.config plugin keys.
+        try {
+            Window window = getWindow();
+            window.setStatusBarColor(Color.parseColor("#0a0a0f"));
+            window.setNavigationBarColor(Color.parseColor("#0a0a0f"));
+        } catch (Throwable t) {
+            Log.w(TAG, "Status bar color skipped", t);
+        }
         // Upload-only product: the manifest does not request RECORD_AUDIO.
         // Media-read is deferred until after first content paint (see scheduleDeferredMediaPermission).
         // Bridge WebView is ready after super.onCreate — wire isolation + MIME.
