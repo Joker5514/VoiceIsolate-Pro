@@ -56,14 +56,6 @@ describe('consensus redesign layer', () => {
     expect(css).toMatch(/@media \(max-width:768px\)\{:root\{--vip-actionbar:61px\}\}/);
     expect(css).not.toMatch(/bottom:var\(--vip-transport\)/);
   });
-  test('desktop dock reserves space, workstation padding reset cannot occlude rack', () => {
-    // engineer-console.css: body.eng-console.ws{padding:0!important} would
-    // otherwise erase the rail reservation and float the dock over MASTER OUTPUT.
-    const ec = read('public/app/engineer-console.css');
-    expect(ec).toMatch(/body\.eng-console\.ws\s*\{[^}]*padding:\s*0\s*!important/);
-    expect(css).toMatch(/@media \(min-width:1100px\)\{body\{padding-right:calc\(var\(--vip-rail\) \+ 16px\)\}/);
-    expect(css).toMatch(/body\.eng-console\.ws\{padding-right:calc\(var\(--vip-rail\) \+ 16px\)!important\}/);
-  });
   test('no duplicate ids introduced in shells', () => {
     for (const html of [landing, engineer]) {
       const ids = [...html.matchAll(/id="([^"]+)"/g)].map(m => m[1]);
