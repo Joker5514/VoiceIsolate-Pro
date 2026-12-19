@@ -13,6 +13,14 @@ const defaultDetect = async (clean, sampleRate, opts) => {
   return detectSpeakers(clean, sampleRate, opts);
 };
 
+function fingerprint(channel, sampleRate) {
+  if (!channel?.length) return null;
+  let h = channel.length ^ sampleRate;
+  const step = Math.max(1, Math.floor(channel.length / 1024));
+  for (let i = 0; i < channel.length; i += step) h = ((h * 31) ^ (channel[i] * 1e6 | 0)) >>> 0;
+  return `${channel.length}:${sampleRate}:${h}`;
+}
+
 export class SpeakerDetectionSession {
   /**
    * @param {{ detect?: Function, onChange?: (session: SpeakerDetectionSession) => void }} [opts]
@@ -21,6 +29,7 @@ export class SpeakerDetectionSession {
     this._detect = detect;
     this._onChange = onChange;
     this._seq = 0;
+    this._cache = null;
     this._clear(null);
   }
 
@@ -60,6 +69,15 @@ export class SpeakerDetectionSession {
    * @returns {Promise<boolean>} true when this run's result was applied
    */
   async run(channel, sampleRate) {
+    const key = fingerprint(channel, sampleRate);
+    if (key && this._cache?.key === key) {
+      this._seq++;
+      this._abortInFlight();
+      this.segments = this._cache.segments; this.speakers = this._cache.speakers;
+      this.method = this._cache.method; this.state = 'done'; this.error = null;
+      this._emit();
+      return true;
+    }
     const seq = ++this._seq;
     this._abortInFlight();
     const abort = typeof AbortController === 'function' ? new AbortController() : null;
@@ -74,6 +92,7 @@ export class SpeakerDetectionSession {
       this.speakers = speakers || [];
       this.method = method || null;
       this.state = 'done';
+      if (key) this._cache = { key, segments: this.segments, speakers: this.speakers, method: this.method };
     } catch (err) {
       if (seq !== this._seq) return false;
       this.state = 'error';
