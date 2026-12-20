@@ -84,3 +84,30 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;heigh
  .vip-tier-pill{flex:none;white-space:nowrap}
  body{padding-bottom:calc(var(--vip-dock-peek) + var(--vip-actionbar) + env(safe-area-inset-bottom,0px) + 24px)}
 }
+
+/* ui/cleanup-audit -------------------------------------------------------- */
+/* Landing desktop: landing-v3.css `body.v3{padding:0}` defeated the plain
+   `body` rail reservation above, so the fixed Isolate rail covered the Signal
+   workspace (view switch, zoom, Collapse/Maximize). Reserve the rail column on
+   the landing shell, but keep the sticky header full-bleed: the rail starts
+   below the header, and narrowing the header clipped its links at 1280/1440
+   (tests/landing-header-geometry.test.js). */
+@media (min-width:1100px){
+ body.v3{padding-right:calc(var(--vip-rail) + 16px)!important}
+ body.v3>header.titlebar{margin-right:calc(-1 * (var(--vip-rail) + 16px))}
+ /* Signal Canvas view switch (inline-styled nowrap flex row) overflowed its card
+    once the rail gutter narrowed the stage column. Let the header/switch wrap. */
+ #unifiedSignalCanvas [data-header]{flex-wrap:wrap!important;row-gap:6px}
+ #unifiedSignalCanvas [data-header]>div{flex-wrap:wrap;row-gap:6px}
+}
+/* Engineer mobile/tablet: #section-transport (.transport-card) is the pinned
+   playback bar, but only #landingTransport/.vip-workstation__transport were
+   lifted above the bottom dock, so the dock (z 220) covered Play/seek/Process.
+   Lift it only where the bar is pinned to the viewport bottom under the dock:
+   <=640px (bar sits on the 64px field nav) and 769-1099px (bar at bottom:0).
+   641-768px the bar already sits below the dock. */
+@media (max-width:640px),(min-width:769px) and (max-width:1099px){
+ body.eng-console #section-transport.transport-card{bottom:calc(var(--vip-dock-peek) + var(--vip-actionbar) + env(safe-area-inset-bottom,0px))}
+}
+/* Landing inference hint: nowrap pushed "(LOCAL)" past the 390px viewport edge */
+@media (max-width:600px){.ort-provider-hint{white-space:normal;overflow-wrap:anywhere;text-align:right;line-height:1.35}}

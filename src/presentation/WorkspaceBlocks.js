@@ -652,6 +652,17 @@ export function initWorkspaceBlocks(options = {}) {
       if (Number.isFinite(block.record.h)) applyHeight(block, block.record.h, { persistSize: false });
       if (Number.isFinite(block.record.w)) applyWidth(block, block.record.w, { persistSize: false });
       if (block.record.maximized) block.el.classList.add('vip-block--maximized');
+      // role=slider needs aria-valuenow from the start; blocks without a stored
+      // size never went through apply/clear, so seed it from the rendered size.
+      if (block.heightHandle && !block.heightHandle.hasAttribute('aria-valuenow')) {
+        clearHeight(block, { persistSize: false });
+      }
+      if (block.widthHandle && !block.widthHandle.hasAttribute('aria-valuenow')) {
+        clearWidth(block, { persistSize: false });
+      }
+      if (block.cornerHandle && !block.cornerHandle.hasAttribute('aria-valuenow') && block.heightHandle) {
+        syncHandle(block.cornerHandle, block.el.offsetHeight || block.spec.minH || 88, block.spec.minH || 88, maxHeight(block.spec, block.el));
+      }
       syncChrome(block);
     }
     syncColumnTracks();

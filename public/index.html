@@ -217,7 +217,7 @@
         <h2 class="v3-h2">Simple on the surface.<br><em>Strict underneath.</em></h2>
         <p class="v3-sub">One forward STFT. In-place spectral work. One inverse STFT. Audio is decoded locally; batch ML never runs from a slider.</p>
       </summary>
-      <ol class="v3-pipeline" aria-label="Processing pipeline">
+      <ol class="v3-pipeline" aria-label="Processing pipeline" tabindex="0">
         <li><span>01</span><h3>Input</h3><p>Upload-only file pick. No microphone.</p></li>
         <li><span>02</span><h3>Decode / resample</h3><p>Local decode to 48 kHz buffers.</p></li>
         <li class="v3-pipeline__key"><span>03</span><h3>Stem separation</h3><p>Batch ONNX in a worker (BS-RNN default).</p></li>
@@ -273,12 +273,12 @@
         <details class="panel vip-card v3-card v3-upload" id="uploadPanel" open aria-labelledby="uploadLabel" data-state="empty">
           <summary id="uploadLabel" class="v3-label">Import</summary>
           <input type="file" id="fileInput" class="visually-hidden-file" accept="audio/*,video/*" aria-label="Choose audio or video file">
-          <div id="uploadZone" class="upload-zone v3-drop" role="button" tabindex="0" aria-label="Drop audio or video here, or press Enter to browse">
+          <div id="uploadZone" class="upload-zone v3-drop" role="button" tabindex="0" aria-label="Drop audio or video here. WAV, MP3, M4A, FLAC, OGG, MP4, MOV and more. Browse files. Press Enter to browse">
             <svg class="upload-svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
             <p class="upload-title">Drop audio or video here</p>
             <p class="upload-sub">WAV · MP3 · M4A · FLAC · OGG · MP4 · MOV and more</p>
             <span class="v3-drop__actions">
-              <label for="fileInput" id="browseBtn" class="btn btn-primary vip-tap" role="button">Browse files</label>
+              <label for="fileInput" id="browseBtn" class="btn btn-primary vip-tap">Browse files</label>
               <button id="openDriveBtn" class="btn btn-outline vip-tap" type="button" hidden title="Open audio/video from Google Drive (local processing)">Open from Drive</button>
             </span>
           </div>
@@ -646,7 +646,7 @@
         <p class="hint">Models run in a Web Worker on your device (WebGPU when available, WASM fallback). No microphone access, no audio upload to our servers, no telemetry.</p>
         <p class="hint" id="backendStatusLine" role="status" aria-live="polite">Backend: detecting…</p>
         <div class="privacy-actions">
-          <button type="button" id="clearLocalDataBtn" class="btn btn-outline vip-tap" aria-label="Clear all local data: library, stems, embeddings, model cache">Clear Local Data</button>
+          <button type="button" id="clearLocalDataBtn" class="btn btn-outline vip-tap" aria-label="Clear Local Data: library, stems, embeddings, model cache">Clear Local Data</button>
           <span id="clearLocalDataStatus" class="hint" role="status" aria-live="polite"></span>
         </div>
         <div class="vip-cta-band">
