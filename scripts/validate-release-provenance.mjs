@@ -97,10 +97,10 @@ function push(errors, pathRef, message) {
   errors.push({ path: pathRef, message });
 }
 
-function filenameForPlatform(platform, version) {
-  if (platform === 'android') return 'VoiceIsolate-Pro-android-debug.apk';
-  if (platform === 'windows') return `VoiceIsolate-Pro-${version}-win-x64.exe`;
-  return null;
+function filenamesForPlatform(platform, version) {
+  if (platform === 'android') return ['VoiceIsolate-Pro-android-debug.apk', 'app-debug.apk'];
+  if (platform === 'windows') return [`VoiceIsolate-Pro-${version}-win-x64.exe`];
+  return [];
 }
 
 /**
@@ -323,9 +323,9 @@ function validatePlatformRecord(rec, p, doc, errors, notices, strictFailures) {
       push(errors, `${p}.artifact.url`, 'artifact.url must be an https URL with a hostname when present');
     }
     if (rec.platform === 'android' || rec.platform === 'windows') {
-      const expectedName = filenameForPlatform(rec.platform, doc.productVersion);
-      if (artifact.filename && artifact.filename !== expectedName) {
-        push(errors, `${p}.artifact.filename`, `expected filename ${expectedName}`);
+      const expectedNames = filenamesForPlatform(rec.platform, doc.productVersion);
+      if (artifact.filename && !expectedNames.includes(artifact.filename)) {
+        push(errors, `${p}.artifact.filename`, `expected filename ${expectedNames.join(' or ')}`);
       }
     }
   }
@@ -357,9 +357,9 @@ function validateCurrentRecord(rec, p, doc, errors) {
       );
     }
   } else {
-    const expectedName = filenameForPlatform(rec.platform, doc.productVersion);
-    if (artifact.filename !== expectedName) {
-      push(errors, `${p}.artifact.filename`, `current records require filename ${expectedName}`);
+    const expectedNames = filenamesForPlatform(rec.platform, doc.productVersion);
+    if (!expectedNames.includes(artifact.filename)) {
+      push(errors, `${p}.artifact.filename`, `current records require filename ${expectedNames.join(' or ')}`);
     }
     if (!isHttpsUrl(artifact.url || '')) {
       push(errors, `${p}.artifact.url`, 'current records require an https artifact.url with a hostname');

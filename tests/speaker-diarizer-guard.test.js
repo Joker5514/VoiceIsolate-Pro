@@ -97,3 +97,37 @@ describe('SpeakerDiarizer guard integration', () => {
     expect(vad.run).not.toHaveBeenCalled();
   });
 });
+
+describe('SpeakerDetection opt-in and #1029 guard invariants', () => {
+  const fs = require('fs');
+  const path = require('path');
+
+  test('ONNX diarizer remains opt-in (default OFF) until a real device pass succeeds', async () => {
+    const prevFlag = globalThis.VIP_ONNX_DIARIZATION;
+    const prevStorage = globalThis.localStorage;
+    try {
+      delete globalThis.VIP_ONNX_DIARIZATION;
+      delete globalThis.localStorage;
+      const { onnxDiarizationEnabled } = await import('../src/pipeline/SpeakerDetection.js');
+      expect(onnxDiarizationEnabled()).toBe(false);
+      globalThis.VIP_ONNX_DIARIZATION = true;
+      expect(onnxDiarizationEnabled()).toBe(true);
+    } finally {
+      if (prevFlag === undefined) delete globalThis.VIP_ONNX_DIARIZATION;
+      else globalThis.VIP_ONNX_DIARIZATION = prevFlag;
+      if (prevStorage === undefined) delete globalThis.localStorage;
+      else globalThis.localStorage = prevStorage;
+    }
+  });
+
+  test('SpeakerDetection keeps 90s cooperative budget and poisoned-session invalidation', () => {
+    const src = fs.readFileSync(
+      path.join(__dirname, '..', 'src', 'pipeline', 'SpeakerDetection.js'),
+      'utf8',
+    );
+    expect(src).toMatch(/const\s+ONNX_BUDGET_MS\s*=\s*90000\s*;/);
+    expect(src).toContain('diarizer.diarize(buf, { signal, budgetMs: ONNX_BUDGET_MS })');
+    expect(src).toContain("err?.name !== 'AbortError' && err?.code !== 'onnx-diarization-timeout'");
+    expect(src).toContain('invalidateOnnxSessions()');
+  });
+});

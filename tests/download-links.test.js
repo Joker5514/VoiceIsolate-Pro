@@ -14,12 +14,12 @@ const provenance = JSON.parse(read('docs/releases/release-provenance.json'));
 
 const VERSION = pkg.version;
 const TAG = provenance.tag;
-const APK_NAME = 'VoiceIsolate-Pro-android-debug.apk';
+const APK_TAG = 'v25.0.2-debug-20261219';
+const APK_NAME = 'app-debug.apk';
+const APK_LEGACY_ROUTE = '/download/VoiceIsolate-Pro-android-debug.apk';
+const APK_URL =
+  `https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/${APK_TAG}/${APK_NAME}`;
 const EXE_NAME = `VoiceIsolate-Pro-${VERSION}-win-x64.exe`;
-const APK_LATEST =
-  `https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest/download/${APK_NAME}`;
-const APK_PINNED =
-  `https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/${TAG}/${APK_NAME}`;
 const EXE_LATEST =
   `https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest/download/${EXE_NAME}`;
 const EXE_PINNED =
@@ -40,11 +40,12 @@ describe('current download references', () => {
     expect(read(rel)).not.toContain('/releases/download/v24.0.0/');
   });
 
-  test('public download page uses latest + pinned current Android assets', () => {
+  test('public download page uses current Dec 19 debug APK asset', () => {
     const html = read('public/download/index.html');
-    expect(html).toContain(APK_LATEST);
-    expect(html).toContain(APK_PINNED);
+    expect(html).toContain(APK_URL);
     expect(html).toContain(APK_NAME);
+    expect(html).toContain('147,592,950');
+    expect(html).not.toContain('/releases/latest/download/VoiceIsolate-Pro-android-debug.apk');
     expect(html).toContain(VERSION);
   });
 
@@ -55,10 +56,11 @@ describe('current download references', () => {
     expect(html).toContain(EXE_NAME);
   });
 
-  test('README and canonical download docs expose current latest URLs', () => {
-    for (const rel of ['README.md', 'download/README.md', 'docs/DOWNLOADS.md']) {
+  test('README and canonical download docs expose current APK and Windows URLs', () => {
+    expect(read('README.md')).toContain(APK_URL);
+    for (const rel of ['download/README.md', 'docs/DOWNLOADS.md']) {
       const text = read(rel);
-      expect(text).toContain(APK_LATEST);
+      expect(text).toContain(APK_URL);
       expect(text).toContain(EXE_LATEST);
     }
   });
@@ -79,8 +81,8 @@ describe('release provenance references', () => {
     const windows = provenance.platforms.find((entry) => entry.platform === 'windows');
 
     expect(android.artifact.filename).toBe(APK_NAME);
-    expect(android.artifact.url).toBe(APK_PINNED);
-    expect(android.artifact.sizeBytes).toBeGreaterThan(0);
+    expect(android.artifact.url).toBe(APK_URL);
+    expect(android.artifact.sizeBytes).toBe(147592950);
     expect(android.artifact.sha256).toMatch(/^[0-9a-f]{64}$/);
 
     expect(windows.artifact.filename).toBe(EXE_NAME);
@@ -102,15 +104,30 @@ describe('release provenance references', () => {
 });
 
 describe('Vercel download redirects', () => {
-  test('current APK and EXE redirect routes point at release latest URLs', () => {
+  test('APK redirect routes point to v25.0.2-debug-20261219/app-debug.apk (not stale v25.0.3)', () => {
     const vercel = JSON.parse(read('vercel.json'));
     const redirects = vercel.redirects || [];
-    const android = redirects.find((entry) => entry.source === `/download/${APK_NAME}`);
-    const windows = redirects.find((entry) => entry.source === `/download/${EXE_NAME}`);
+    const legacyApk = redirects.find((entry) => entry.source === APK_LEGACY_ROUTE);
+    const directApk = redirects.find((entry) => entry.source === `/download/${APK_NAME}`);
 
-    expect(android).toBeDefined();
-    expect(android.destination).toBe(APK_LATEST);
-    expect(windows).toBeDefined();
-    expect(windows.destination).toBe(EXE_LATEST);
+    expect(legacyApk).toBeDefined();
+    expect(legacyApk.destination).toBe(APK_URL);
+    expect(directApk).toBeDefined();
+    expect(directApk.destination).toBe(APK_URL);
+  });
+
+  test('Windows EXE redirect routes resolve filename mismatches to the actual release asset', () => {
+    const vercel = JSON.parse(read('vercel.json'));
+    const redirects = vercel.redirects || [];
+    const genericWin = redirects.find((entry) => entry.source === '/download/VoiceIsolate-Pro-win-x64.exe');
+    const v2502Win = redirects.find((entry) => entry.source === `/download/${EXE_NAME}`);
+    const v2503Win = redirects.find((entry) => entry.source === '/download/VoiceIsolate-Pro-25.0.3-win-x64.exe');
+
+    expect(genericWin).toBeDefined();
+    expect(genericWin.destination).toBe(EXE_LATEST);
+    expect(v2502Win).toBeDefined();
+    expect(v2502Win.destination).toBe(EXE_LATEST);
+    expect(v2503Win).toBeDefined();
+    expect(v2503Win.destination).toBe(EXE_PINNED);
   });
 });
