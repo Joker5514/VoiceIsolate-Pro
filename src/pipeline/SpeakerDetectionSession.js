@@ -56,6 +56,7 @@ export class SpeakerDetectionSession {
 
   /** Drop results and invalidate any in-flight run (file changed or cleared). */
   reset() {
+    this._cache = null;
     this._seq++;
     this._abortInFlight();
     this._clear(null);
@@ -69,7 +70,10 @@ export class SpeakerDetectionSession {
    * @returns {Promise<boolean>} true when this run's result was applied
    */
   async run(channel, sampleRate) {
-    const key = fingerprint(channel, sampleRate);
+    const onnxOptIn = globalThis.VIP_ONNX_DIARIZATION === true ||
+      (typeof localStorage !== 'undefined' && localStorage.getItem('vip-onnx-diarization') === '1');
+    const fp = fingerprint(channel, sampleRate);
+    const key = fp ? `${fp}:${onnxOptIn ? 'onnx' : 'kmeans'}` : null;
     if (key && this._cache?.key === key) {
       this._seq++;
       this._abortInFlight();
