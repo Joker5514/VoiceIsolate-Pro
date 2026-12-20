@@ -21,7 +21,7 @@ module.exports = async function notarizeApp(context) {
 
   const appName = context.packager.appInfo.productFilename;
   await notarize({
-    appBundleId: 'com.voiceisolate.pro',
+    appBundleId: 'com.voiceisolatepro.app',
     appPath: `${appOutDir}/${appName}.app`,
     appleId,
     appleIdPassword,
