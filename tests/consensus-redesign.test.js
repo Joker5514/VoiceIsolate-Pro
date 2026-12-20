@@ -76,3 +76,49 @@ describe('consensus redesign layer', () => {
     expect(css).toContain('white-space:nowrap'); expect(css).toContain('flex-wrap:wrap!important');
   });
 });
+
+describe('ui/cleanup-audit layout + a11y guards', () => {
+  test('landing reserves the desktop rail column but keeps the header full-bleed', () => {
+    // landing-v3.css body.v3{padding:0} defeats the plain body reservation.
+    expect(read('public/landing-v3.css')).toMatch(/body\.v3\s*\{[^}]*padding:\s*0/);
+    expect(css).toMatch(/body\.v3\{padding-right:calc\(var\(--vip-rail\) \+ 16px\)!important\}/);
+    // The rail starts below the header; narrowing the header clipped its links
+    // at 1280/1440 (landing-header-geometry.test.js).
+    expect(css).toMatch(/body\.v3>header\.titlebar\{margin-right:calc\(-1 \* \(var\(--vip-rail\) \+ 16px\)\)\}/);
+    expect(landing).toContain('<header class="titlebar ps-titlebar v3-header">');
+  });
+  test('Signal Canvas view switch wraps beside the desktop rail', () => {
+    expect(css).toContain('#unifiedSignalCanvas [data-header]{flex-wrap:wrap!important');
+  });
+  test('engineer pinned playback bar is lifted above the mobile bottom dock', () => {
+    expect(engineer).toContain('id="section-transport"');
+    expect(css).toMatch(/@media \(max-width:640px\),\(min-width:769px\) and \(max-width:1099px\)\{\s*body\.eng-console #section-transport\.transport-card\{bottom:calc\(var\(--vip-dock-peek\) \+ var\(--vip-actionbar\)/);
+  });
+  test('landing inference hint wraps on phones', () => {
+    expect(css).toMatch(/@media \(max-width:600px\)\{\.ort-provider-hint\{white-space:normal/);
+  });
+  test('browse labels do not carry a disallowed role=button', () => {
+    expect(landing).not.toMatch(/id="browseBtn"[^>]*role="button"/);
+    expect(engineer).not.toMatch(/id="fileBtn"[^>]*role="button"/);
+  });
+  test('accessible names of upload zone and Clear Local Data include their visible text', () => {
+    for (const html of [landing, engineer]) {
+      const zone = html.match(/<div id="uploadZone"[^>]*aria-label="([^"]+)"/);
+      expect(zone).not.toBeNull();
+      const title = html.match(/<p class="upload-title">([^<]+)<\/p>/)[1];
+      expect(zone[1].toLowerCase()).toContain(title.toLowerCase());
+      expect(zone[1].toLowerCase()).toContain('browse files');
+      const clear = html.match(/id="clearLocalDataBtn"[\s\S]*?aria-label="([^"]+)"/);
+      expect(clear).not.toBeNull();
+      expect(clear[1].toLowerCase()).toContain('clear local data');
+    }
+  });
+  test('scrollable landing pipeline is keyboard focusable', () => {
+    expect(landing).toMatch(/<ol class="v3-pipeline"[^>]*tabindex="0"/);
+  });
+  test('workspace block resize handles expose aria-valuenow before any resize', () => {
+    const wb = read('src/presentation/WorkspaceBlocks.js');
+    expect(wb).toContain("!block.heightHandle.hasAttribute('aria-valuenow')");
+    expect(wb).toContain("!block.widthHandle.hasAttribute('aria-valuenow')");
+  });
+});
