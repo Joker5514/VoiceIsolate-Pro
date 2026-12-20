@@ -81,10 +81,20 @@ if (dirOnly) {
     : [];
   console.log('[electron] Installer output →', dist);
   for (const f of files) console.log(`  - ${f}`);
-  // electron-updater (GitHub provider) needs latest.yml + the .blockmap
-  // uploaded to the SAME GitHub release as the .exe, or update checks 404.
+  // electron-updater (GitHub provider) needs the .exe, its matching .blockmap,
+  // and latest.yml uploaded to the SAME GitHub release, or update checks 404.
+  const exes = files.filter((n) => n.endsWith('.exe'));
+  if (!exes.length) {
+    console.error('[electron] NSIS .exe missing from dist/electron.');
+    process.exit(1);
+  }
   if (!files.includes('latest.yml')) {
     console.error('[electron] latest.yml missing — auto-update would break. Check publish config in electron/electron-builder.yml.');
+    process.exit(1);
+  }
+  const missingBlockmaps = exes.filter((exe) => !files.includes(`${exe}.blockmap`));
+  if (missingBlockmaps.length) {
+    console.error(`[electron] Missing .blockmap for: ${missingBlockmaps.join(', ')} — differential updates require EXE + latest.yml + .blockmap together.`);
     process.exit(1);
   }
   console.log('[electron] Ship the NSIS .exe AND latest.yml (+ .blockmap) to the GitHub release.');

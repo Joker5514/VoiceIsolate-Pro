@@ -30,14 +30,32 @@ if (bundle && !release) {
   process.exit(1);
 }
 
+function loadKeyProperties() {
+  const filePath = path.join(ANDROID, 'key.properties');
+  const props = {};
+  if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) return props;
+  const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#') || line.startsWith('!')) continue;
+    const sep = line.indexOf('=');
+    if (sep <= 0) continue;
+    props[line.slice(0, sep).trim()] = line.slice(sep + 1).trim();
+  }
+  return props;
+}
+
 function assertReleaseSigning() {
-  const missing = SIGNING_KEYS.filter((key) => !String(process.env[key] || '').trim());
+  const keyProps = loadKeyProperties();
+  const resolveKey = (key) => String(process.env[key] || keyProps[key] || '').trim();
+  const missing = SIGNING_KEYS.filter((key) => !resolveKey(key));
   if (missing.length) {
-    console.error(`[android] Release signing is incomplete. Missing ${missing.join(', ')}.`);
+    console.error(`[android] Release signing is incomplete. Missing ${missing.join(', ')} (set env vars or android/key.properties).`);
     console.error('[android] Debug sideload builds stay on pnpm android:build:win. Do not publish an unsigned APK.');
     process.exit(1);
   }
-  const store = process.env.ANDROID_KEYSTORE_PATH;
+  const rawStore = resolveKey('ANDROID_KEYSTORE_PATH');
+  const store = path.isAbsolute(rawStore) ? rawStore : path.resolve(ANDROID, rawStore);
   if (!fs.existsSync(store) || !fs.statSync(store).isFile()) {
     console.error(`[android] ANDROID_KEYSTORE_PATH is not a file: ${store}`);
     process.exit(1);

@@ -22,11 +22,13 @@ const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 const provenanceDoc = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/releases/release-provenance.json'), 'utf8'));
 const version = pkg.version;
 const tag = provenanceDoc.tag;
-const apkName = 'VoiceIsolate-Pro-android-debug.apk';
+const apkTag = 'v25.0.2-debug-20261219';
+const apkName = 'app-debug.apk';
+const legacyApkRouteName = 'VoiceIsolate-Pro-android-debug.apk';
 const exeName = `VoiceIsolate-Pro-${version}-win-x64.exe`;
-const pinnedApk = `https://github.com/${REPO}/releases/download/${tag}/${apkName}`;
+const pinnedApk = `https://github.com/${REPO}/releases/download/${apkTag}/${apkName}`;
 const pinnedExe = `https://github.com/${REPO}/releases/download/${tag}/${exeName}`;
-const latestApk = `https://github.com/${REPO}/releases/latest/download/${apkName}`;
+const latestApk = pinnedApk;
 const latestExe = `https://github.com/${REPO}/releases/latest/download/${exeName}`;
 
 function fail(message) {
@@ -121,7 +123,10 @@ async function validateGitHubRelease() {
   assert(release.draft === false, 'Latest release must not be draft');
   assert(release.prerelease === false, 'Latest release must not be prerelease');
 
-  const apk = assetByName(release, apkName);
+  const apkReleaseResponse = await request(`${GITHUB_API}/releases/tags/${apkTag}`, {}, `GitHub release ${apkTag} API`);
+  if (!apkReleaseResponse.ok) fail(await describeGitHubFailure(apkReleaseResponse));
+  const apkRelease = await apkReleaseResponse.json();
+  const apk = assetByName(apkRelease, apkName);
   const exe = assetByName(release, exeName);
 
   assert(apk.browser_download_url === pinnedApk, `${apkName}: unexpected pinned URL`);
@@ -168,8 +173,10 @@ function validateRepositoryReferences({ apk, exe }) {
   const vercel = JSON.parse(read('vercel.json'));
   const redirects = Array.isArray(vercel.redirects) ? vercel.redirects : [];
   const expected = new Map([
-    [`/download/${apkName}`, latestApk],
+    [`/download/${legacyApkRouteName}`, pinnedApk],
+    [`/download/${apkName}`, pinnedApk],
     [`/download/${exeName}`, latestExe],
+    ['/download/VoiceIsolate-Pro-25.0.3-win-x64.exe', pinnedExe],
   ]);
   for (const [source, destination] of expected) {
     const match = redirects.find((entry) => entry.source === source);

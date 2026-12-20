@@ -130,7 +130,9 @@
     "pretest:sw-offline": "playwright install chromium",
     "test:sam3": "node --experimental-vm-modules node_modules/jest/bin/jest.js --testEnvironment=node --forceExit tests/sam3-integration.test.js",
     "ci:apply-patches": "node scripts/apply-ci-patches.mjs",
-    "ci:check-patches": "node scripts/apply-ci-patches.mjs --check"
+    "ci:check-patches": "node scripts/apply-ci-patches.mjs --check",
+    "check:vercel-gate": "node scripts/vercel-deploy-guarded.mjs --check-gate",
+    "deploy:vercel:prod": "node scripts/vercel-deploy-guarded.mjs"
   },
   "devDependencies": {
     "@capacitor/android": "^8.7.1",

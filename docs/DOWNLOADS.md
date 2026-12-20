@@ -26,8 +26,8 @@ Desktop browsers, Android browsers, the Capacitor app, and Electron Windows use 
 | Web Landing (desktop and Android browsers) | https://voice-isolate-pro.vercel.app/ |
 | Engineer Console | https://voice-isolate-pro.vercel.app/app/ |
 | Download hub | https://voice-isolate-pro.vercel.app/download/ |
-| Android latest | https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest/download/VoiceIsolate-Pro-android-debug.apk |
-| Android pinned `v25.0.3` | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.3/VoiceIsolate-Pro-android-debug.apk |
+| Android latest | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk |
+| Android pinned `v25.0.3` | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk |
 | Windows latest | https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest/download/VoiceIsolate-Pro-25.0.2-win-x64.exe |
 | Windows pinned `v25.0.3` | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.3/VoiceIsolate-Pro-25.0.2-win-x64.exe |
 | All releases / historical builds | https://github.com/Joker5514/VoiceIsolate-Pro/releases |
@@ -38,7 +38,7 @@ Historical release links belong on the GitHub Releases page and in historical re
 
 | Platform | Asset | Size | SHA-256 | Last updated |
 |---|---|---:|---|---|
-| Android | `VoiceIsolate-Pro-android-debug.apk` | 101,650,376 bytes | `70317aaa84c3f2ca286115a878fd79978de80e8df0a2cc9538201bf9bf7dc626` | `2026-09-09T23:31:41Z` |
+| Android | `app-debug.apk` (`v25.0.2-debug-20261219`) | 147,592,950 bytes | `753d30f3508187bd243bf8c9678510651758931d04ecf699ee0201d03fa41c7e` | `2026-12-19T20:20:39Z` |
 | Windows x64 | `VoiceIsolate-Pro-25.0.2-win-x64.exe` | 144,667,075 bytes | `926cab42ff8453f812de52bd66368553f708c2747556ed191dabaca66f2ce4c8` | `2026-09-09T23:31:43Z` |
 
 The Android artifact is a **debug/sideload APK**, not a Play Store production artifact. `MainActivity` enables WebView debugging only when `BuildConfig.DEBUG` is true; release builds keep it disabled.

@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "productVersion": "25.0.2",
-  "generatedAt": "2026-10-25T18:00:00Z",
-  "reviewedMainSha": "f5b271892de7bb8aca85b351062dd81f9191f756",
+  "generatedAt": "2026-12-19T23:55:00Z",
+  "reviewedMainSha": "856b6c3a777d1891ede6ca406bd8344d1010d543",
   "tag": "v25.0.3",
   "platforms": [
     {
@@ -29,19 +29,19 @@
       "status": "stale",
       "version": "25.0.2",
       "sourceSha": "038b3104e659be4c3914bd5ecd763e6141b98f16",
-      "builtAt": null,
+      "builtAt": "2026-12-19T20:20:39Z",
       "artifact": {
         "kind": "github-release",
-        "filename": "VoiceIsolate-Pro-android-debug.apk",
-        "url": "https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.3/VoiceIsolate-Pro-android-debug.apk",
-        "sha256": "70317aaa84c3f2ca286115a878fd79978de80e8df0a2cc9538201bf9bf7dc626",
-        "sizeBytes": 101650376
+        "filename": "app-debug.apk",
+        "url": "https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk",
+        "sha256": "753d30f3508187bd243bf8c9678510651758931d04ecf699ee0201d03fa41c7e",
+        "sizeBytes": 147592950
       },
       "verification": {
         "method": "github-release-asset",
-        "evidence": "GitHub release v25.0.3 reports the APK asset updated 2026-09-09T23:31:41Z, size 101650376 bytes, digest sha256:70317aaa84c3f2ca286115a878fd79978de80e8df0a2cc9538201bf9bf7dc626."
+        "evidence": "GitHub pre-release v25.0.2-debug-20261219 reports app-debug.apk updated 2026-12-19T20:20:39Z, size 147592950 bytes, digest sha256:753d30f3508187bd243bf8c9678510651758931d04ecf699ee0201d03fa41c7e."
       },
-      "notes": "Published sideload/debug APK is a valid v25.0.3 download. Release notes name source commit 038b3104e659be4c3914bd5ecd763e6141b98f16. That identifier is not an embedded binary manifest. The commit is an ancestor of reviewed main, and this APK was not rebuilt from reviewed main."
+      "notes": "Published Dec 19 Codemagic debug APK (v25.0.2-debug-20261219). Built before PR #1029 ONNX diarizer guard landed on main; rebuild via Codemagic required for parity with main."
     },
     {
       "platform": "windows",

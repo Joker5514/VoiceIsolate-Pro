@@ -106,3 +106,20 @@ both the PR gate and the release workflow's gate fail.
 pnpm provenance:validate:strict
 pnpm downloads:validate
 ```
+
+## Vercel production deploy gate
+
+`vercel.json` keeps `git.deploymentEnabled.main: false` so merges to `main` do
+not auto-deploy before verification. Do **not** manually toggle `main: true` in
+git and push a follow-up revert (that pattern caused accidental reverts such as
+PR #1020).
+
+Instead, deploy directly from a verified clean checkout with the guarded wrapper:
+
+```bash
+pnpm check:vercel-gate       # verify git.deploymentEnabled.main === false
+pnpm deploy:vercel:prod      # runs build + `vercel --prod` without editing vercel.json
+```
+
+If an emergency Git-triggered deploy is ever used, run `pnpm check:vercel-gate`
+immediately afterward to verify `git.deploymentEnabled.main` is restored to `false`.

@@ -17,12 +17,22 @@
     },
     {
       "source": "/download/VoiceIsolate-Pro-android-debug.apk",
-      "destination": "https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest/download/VoiceIsolate-Pro-android-debug.apk",
+      "destination": "https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk",
+      "permanent": false
+    },
+    {
+      "source": "/download/app-debug.apk",
+      "destination": "https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk",
       "permanent": false
     },
     {
       "source": "/download/VoiceIsolate-Pro-win-x64.exe",
       "destination": "https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest/download/VoiceIsolate-Pro-25.0.2-win-x64.exe",
+      "permanent": false
+    },
+    {
+      "source": "/download/VoiceIsolate-Pro-25.0.3-win-x64.exe",
+      "destination": "https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.3/VoiceIsolate-Pro-25.0.2-win-x64.exe",
       "permanent": false
     },
     {

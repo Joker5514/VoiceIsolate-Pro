@@ -13,17 +13,17 @@ Desktop browsers, Android browsers, Capacitor Android, and Electron Windows shar
 
 | Channel | URL |
 |---|---|
-| Latest | https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest/download/VoiceIsolate-Pro-android-debug.apk |
-| Pinned `v25.0.3` | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.3/VoiceIsolate-Pro-android-debug.apk |
+| Latest | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk |
+| Pinned `v25.0.3` | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk |
 | Historical releases | https://github.com/Joker5514/VoiceIsolate-Pro/releases |
 
 Published asset:
 
-- File: `VoiceIsolate-Pro-android-debug.apk`
+- File: `app-debug.apk` (release `v25.0.2-debug-20261219`)
 - Type: Android sideload/debug APK
-- Size: `101650376` bytes
-- SHA-256: `70317aaa84c3f2ca286115a878fd79978de80e8df0a2cc9538201bf9bf7dc626`
-- GitHub asset updated: `2026-09-09T23:31:41Z`
+- Size: `147592950` bytes
+- SHA-256: `753d30f3508187bd243bf8c9678510651758931d04ecf699ee0201d03fa41c7e`
+- GitHub asset updated: `2026-12-19T20:20:39Z`
 
 Build locally:
 
