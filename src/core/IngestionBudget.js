@@ -348,7 +348,8 @@ export function chainChunkContract(modelIds) {
  * Largest core that keeps one window's resident set inside the budget.
  * Core is hop-aligned. The window is core plus context on both sides.
  */
-export function planChunkWindow(estimate, budget, contract, profile = 'AUTO') {
+export function planChunkWindow(estimate, budget, contract, profile = 'AUTO', windowCapFrames = MAX_INFERENCE_WINDOW_FRAMES) {
+  const cap = Math.min(MAX_INFERENCE_WINDOW_FRAMES, Math.max(0, Math.floor(windowCapFrames) || MAX_INFERENCE_WINDOW_FRAMES));
   const rate = SAMPLE_RATE;
   const channels = Math.max(1, estimate?.outputChannels || 1);
   const hop = Math.max(1, contract?.hopSize || 1024);
@@ -364,7 +365,7 @@ export function planChunkWindow(estimate, budget, contract, profile = 'AUTO') {
       : profile === 'HIGH' ? CORE_SECONDS.HIGH
         : (CORE_SECONDS[tier] || CORE_SECONDS.CONSTRAINED);
   const preferred = Math.round(seconds * rate);
-  let core = Math.min(preferred, maxFrames - 2 * context, MAX_INFERENCE_WINDOW_FRAMES - 2 * context);
+  let core = Math.min(preferred, maxFrames - 2 * context, cap - 2 * context);
   core = Math.floor(core / hop) * hop;
   const viable = Boolean(contract?.chunkable) && core >= hop * 2 && Number.isFinite(estimate?.duration);
   // A shorter first core cuts time-to-first-audio; later windows keep `core`.
@@ -441,7 +442,7 @@ export function resolveIngestionPlan(metadata, fileBytes, budget, options = {}) 
       },
     };
   }
-  const chunk = planChunkWindow(estimate, budget, contract, profile);
+  const chunk = planChunkWindow(estimate, budget, contract, profile, options.windowCapFrames);
   const strategy = estimate.decision === 'refuse'
     ? (chunk.viable ? 'chunked' : 'refuse')
     : 'full';

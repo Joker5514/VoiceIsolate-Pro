@@ -80,6 +80,22 @@ import {
 import { initOutputMaster } from '/src/presentation/OutputMaster.js';
 import { decodeBlobToAudioBuffer } from '/src/pipeline/media-decode.js';
 import { preflightIngestion, assertDecodedIngestionBudget } from '/src/pipeline/IngestionPreflight.js';
+import { autoTune } from '/src/core/DeviceAutoTuner.js';
+const paintDeviceTuning = () => {
+  const sel = document.getElementById('memoryProfile');
+  autoTune(globalThis, { override: !sel || sel.value === 'AUTO' ? null : sel.value })
+    .then(({ tuning }) => {
+      const el = document.getElementById('deviceTuningLabel');
+      if (el) el.textContent = tuning.label;
+    }).catch(() => {});
+};
+if (typeof document !== 'undefined') {
+  document.addEventListener('DOMContentLoaded', () => {
+    paintDeviceTuning();
+    document.getElementById('memoryProfile')?.addEventListener('change', paintDeviceTuning);
+  });
+}
+
 import { formatIngestionPlan, resolveIngestionPlan } from '/src/core/IngestionBudget.js';
 import { assertAudioBufferContract, buildChunkedDecodedAudio, ingestDecodedDetail } from '/src/core/DecodedAudio.js';
 import { traceIngest } from '/src/core/ingestion-debug.js';
