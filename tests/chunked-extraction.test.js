@@ -483,3 +483,27 @@ test('non-GPU window errors still fail the ingest', async () => {
     processWindow: async () => { throw new Error('model exploded'); },
   })).rejects.toThrow('model exploded');
 });
+
+test('next window decodes while current window infers (prefetch pipeline)', async () => {
+  const plan = planFor(9000);
+  const events = [];
+  let releaseFirst;
+  const firstGate = new Promise((resolve) => { releaseFirst = resolve; });
+  const resultPromise = chunked.runChunkedExtraction(null, plan, {
+    sink: 'memory',
+    readWindow: async (start, count) => { events.push(`read:${start}`); return tone(start, count); },
+    processWindow: async (input, _rate, info) => {
+      events.push(`infer:${info.index}`);
+      if (info.index === 0) await firstGate;
+      return input.map((ch) => new Float32Array(ch));
+    },
+  });
+  // Let chunk 0 reach inference; chunk 1's read must already have started
+  // even though chunk 0 inference has not finished.
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(events).toContain('infer:0');
+  expect(events.filter((e) => e.startsWith('read:')).length).toBeGreaterThanOrEqual(2);
+  releaseFirst();
+  const result = await resultPromise;
+  expect(result.frames).toBe(9000);
+});

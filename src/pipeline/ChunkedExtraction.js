@@ -357,7 +357,6 @@ export async function runChunkedExtraction(file, plan, options = {}) {
   let cleanTail = null;
   let noiseTail = null;
   let emitted = 0;
-  let index = 0;
   const segments = [];
   let readerClosed = false;
   const closeReader = async () => {
@@ -374,33 +373,57 @@ export async function runChunkedExtraction(file, plan, options = {}) {
     overlapRatio: chunk.coreFrames ? +((2 * chunk.contextFrames + fade) / chunk.coreFrames).toFixed(4) : null,
   });
   try {
-    for (let emitStart = 0; emitStart < total;) {
+  // Precompute window specs so the next window can decode (prefetch) while
+  // the current window infers. Serial decode->infer left the GPU idle for
+  // the whole decode (~6 s/chunk on Randy's S24 vs ~2.2 s inference).
+  // Reads stay strictly sequential (the compressed reader is stateful);
+  // only one prefetch is ever in flight, costing one extra window of PCM.
+  const specs = [];
+  for (let emitStart = 0, index = 0; emitStart < total; index += 1) {
+    const steadyCore = chunk.coreFrames;
+    const firstCore = chunk.firstCoreFrames > 0 ? chunk.firstCoreFrames : steadyCore;
+    const emitLen = Math.min(index === 0 ? firstCore : steadyCore, total - emitStart);
+    const isLast = emitStart + emitLen >= total;
+    const readStart = Math.max(0, emitStart - chunk.contextFrames);
+    const readEnd = Math.min(total, emitStart + emitLen + chunk.contextFrames);
+    specs.push({ index, emitStart, emitLen, isLast, readStart, readCount: readEnd - readStart, coreOffset: emitStart - readStart });
+    if (isLast) break;
+    const step = emitLen - fade;
+    if (step <= 0) throw fail('CHUNK_PLAN', `[VIP][ChunkedExtraction] Segment ${index} cannot advance. Output discarded.`);
+    emitStart += step;
+  }
+  const startRead = (spec) => {
+    const pending = (async () => {
+      const _rt = Date.now();
+      const input = await readCanonicalWindow(file, plan, spec.readStart, spec.readCount, readState);
+      _readMs += Date.now() - _rt;
+      traceIngest('ingest.decode.chunk', {
+        index: spec.index, frames: spec.emitLen, channels: input?.length ?? 0,
+        sampleRate: SAMPLE_RATE, strategy: 'chunked', startFrame: spec.emitStart,
+        decodedPcmBytes: (input?.length ?? 0) * spec.readCount * 4,
+      });
+      return input;
+    })();
+    // A prefetch nobody awaits (abort/failure upstream) must not surface as
+    // an unhandled rejection; awaiting it later still throws the same error.
+    pending.catch(() => {});
+    return pending;
+  };
+    let pendingRead = specs.length ? startRead(specs[0]) : null;
+    for (const spec of specs) {
       if (options.signal?.aborted) throw abortError();
-      const steadyCore = chunk.coreFrames;
-      const firstCore = chunk.firstCoreFrames > 0 ? chunk.firstCoreFrames : steadyCore;
-      const emitLen = Math.min(index === 0 ? firstCore : steadyCore, total - emitStart);
-      const isLast = emitStart + emitLen >= total;
-      const readStart = Math.max(0, emitStart - chunk.contextFrames);
-      const readEnd = Math.min(total, emitStart + emitLen + chunk.contextFrames);
-      const readCount = readEnd - readStart;
-      const coreOffset = emitStart - readStart;
+      const { index, emitStart, emitLen, isLast, readCount, coreOffset } = spec;
       const segment = { index, state: 'reading', startFrame: emitStart, frames: emitLen };
       segments.push(segment);
       options.onSegment?.(segment);
-      const _rt = Date.now(); const input = await readCanonicalWindow(file, plan, readStart, readCount, readState); _readMs += Date.now() - _rt;
+      const input = await pendingRead;
+      pendingRead = null;
       if (!input?.length || input.length !== channelCount || input.some((channel) => channel?.length !== readCount)) {
         segment.state = 'failed';
         throw fail('CHUNK_FAILED', `[VIP][ChunkedExtraction] Segment ${index} decoded ${input?.length ?? 0} channels and ${input?.[0]?.length ?? 0} frames; expected ${channelCount} channels and ${readCount} frames. Output discarded.`, segment);
       }
-      traceIngest('ingest.decode.chunk', {
-        index,
-        frames: emitLen,
-        channels: input.length,
-        sampleRate: SAMPLE_RATE,
-        strategy: 'chunked',
-        startFrame: emitStart,
-        decodedPcmBytes: input.length * readCount * 4,
-      });
+      // Kick off the next decode now; it overlaps this window's inference.
+      if (!isLast) pendingRead = startRead(specs[index + 1]);
       segment.state = 'processing';
       options.onSegment?.(segment);
       // Copy the core before the separator. transferOwned may detach `input`.
@@ -461,13 +484,6 @@ export async function runChunkedExtraction(file, plan, options = {}) {
       segment.emitted = cleanPiece.emitted;
       options.onProgress?.(Math.min(1, (emitStart + emitLen) / total), { index, emitted });
       if (isLast) break;
-      const step = emitLen - fade;
-      if (step <= 0) {
-        segment.state = 'failed';
-        throw fail('CHUNK_PLAN', `[VIP][ChunkedExtraction] Segment ${index} cannot advance. Output discarded.`, segment);
-      }
-      emitStart += step;
-      index += 1;
     }
     if (emitted !== total) {
       throw fail('CHUNK_DURATION', `[VIP][ChunkedExtraction] Reconstructed ${emitted} frames; the plan required ${total}. Output discarded.`);
