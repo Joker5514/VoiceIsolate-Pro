@@ -3,9 +3,8 @@
  * Guarded Vercel production deploy + deploy-gate verifier.
  *
  * Why this exists:
- *   vercel.json keeps git.deploymentEnabled.main = false so ordinary merges to
- *   main do not silently push to production. Manually toggling main=true,
- *   pushing, and committing a revert caused accidental reverts (e.g. #1020).
+ *   vercel.json keeps git.deploymentEnabled.main = true (Randy, Dec 20 2026) so
+ *   merges to main auto-deploy to production.
  *
  * Preferred deploy path:
  *   Use `pnpm deploy:vercel:prod` (wraps `vercel --prod`) WITHOUT editing
@@ -26,13 +25,13 @@ export function verifyVercelDeployGate(vercelConfigPath = VERCEL_JSON) {
   const raw = fs.readFileSync(vercelConfigPath, 'utf8');
   const cfg = JSON.parse(raw);
   const enabled = cfg?.git?.deploymentEnabled?.main;
-  if (enabled !== false) {
+  if (enabled !== true) {
     return {
       ok: false,
-      reason: `vercel.json git.deploymentEnabled.main must be false (got ${JSON.stringify(enabled)}). Deploy via \`pnpm deploy:vercel:prod\` instead of unlocking main in git.`,
+      reason: `vercel.json git.deploymentEnabled.main must be true (got ${JSON.stringify(enabled)}). Deploy via \`pnpm deploy:vercel:prod\` auto-deploy from GitHub is on.`,
     };
   }
-  return { ok: true, reason: 'git.deploymentEnabled.main is false' };
+  return { ok: true, reason: 'git.deploymentEnabled.main is true' };
 }
 
 function run(cmd, args) {
@@ -69,7 +68,7 @@ if (isMain) {
   }
 
   if (dryRun) {
-    console.log('[vercel-deploy] Dry run OK: vercel.json gate stays locked; would run build + `vercel --prod`.');
+    console.log('[vercel-deploy] Dry run OK: vercel.json gate stays on; would run build + `vercel --prod`.');
     process.exit(0);
   }
 

@@ -36,14 +36,14 @@ describe('finish-config guards', () => {
   test('electron build requires latest.yml', () => {
     expect(read('scripts/electron-build-win.mjs')).toContain("files.includes('latest.yml')");
   });
-  test('vercel.json keeps git.deploymentEnabled.main === false and guarded deploy verifier enforces it', async () => {
+  test('vercel.json keeps git.deploymentEnabled.main === true and guarded deploy verifier enforces it', async () => {
     const os = require('os');
     const { verifyVercelDeployGate } = await import('../scripts/vercel-deploy-guarded.mjs');
     expect(verifyVercelDeployGate().ok).toBe(true);
 
     const tmp = path.join(os.tmpdir(), `vip-vercel-gate-${Date.now()}.json`);
     try {
-      fs.writeFileSync(tmp, JSON.stringify({ git: { deploymentEnabled: { main: true } } }), 'utf8');
+      fs.writeFileSync(tmp, JSON.stringify({ git: { deploymentEnabled: { main: false } } }), 'utf8');
       expect(verifyVercelDeployGate(tmp).ok).toBe(false);
     } finally {
       fs.rmSync(tmp, { force: true });
