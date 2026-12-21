@@ -1202,7 +1202,7 @@
     const hdr = document.querySelector('.hdr');
     if (!hdr || document.getElementById('ncFileChip')) return;
     const icon = hdr.querySelector('.hdr-icon');
-    if (icon) {
+    if (icon && !icon.querySelector('img.vip-official-logo')) {
       icon.innerHTML = '<svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true"><rect x="2" y="11" width="2.2" height="4" rx="1" fill="#fff" opacity="0.55"/><rect x="5.5" y="8" width="2.2" height="10" rx="1" fill="#fff" opacity="0.75"/><rect x="9" y="5" width="2.2" height="16" rx="1" fill="#fff"/><rect x="12.5" y="3" width="2.2" height="20" rx="1" fill="#fff"/><rect x="16" y="6" width="2.2" height="14" rx="1" fill="#fff"/><rect x="19.5" y="9" width="2.2" height="8" rx="1" fill="#fff" opacity="0.75"/><rect x="22.5" y="11" width="2" height="4" rx="1" fill="#fff" opacity="0.5"/></svg>';
     }
     const title = hdr.querySelector('h1.hdr-title');

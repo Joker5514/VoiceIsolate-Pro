@@ -1,0 +1,1558 @@
+/* ==========================================================================
+   VoiceIsolate Pro — Luxury Red/Gold Dark Studio Workstation Overhaul
+   Loaded last in public/app/index.html. Scoped strictly to body.eng-console.
+   Preserves 100% of structural/layout/scrolling/mobile fixes from 2c8823f,
+   all DOM IDs, JS hooks, [hidden] semantics, and WCAG AA (>=4.5:1) contrast.
+   ========================================================================== */
+
+:root {
+  --ov-bg: #08090D;
+  --ov-bg-2: #101116;
+  --ov-surface: #171820;
+  --ov-surface-deep: #0C0D12;
+  --ov-surface-hover: #1F212C;
+  --ov-crimson: #E32645;
+  --ov-crimson-btn: #C81E3B;
+  --ov-neon-red: #FF294F;
+  --ov-deep-red: #780F27;
+  --ov-gold: #D6AE65;
+  --ov-champagne: #F1D69A;
+  --ov-text: #F5F1ED;
+  --ov-text-secondary: #B8B3B5;
+  --ov-border: rgba(214, 174, 101, 0.22);
+  --ov-border-strong: rgba(214, 174, 101, 0.42);
+  --ov-ok-bg: #0E241C;
+  --ov-ok-fg: #6EE7B7;
+  --ov-ok-bd: rgba(110, 231, 183, 0.35);
+  --ov-warn-bg: #291D0B;
+  --ov-warn-fg: #F1D69A;
+  --ov-warn-bd: rgba(214, 174, 101, 0.42);
+  --ov-bad-bg: #2B0D14;
+  --ov-bad-fg: #FDA4AF;
+  --ov-bad-bd: rgba(255, 41, 79, 0.42);
+  --ov-radius: 14px;
+  --ov-radius-sm: 10px;
+  --ov-radius-xs: 8px;
+  --ov-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.45);
+  --ov-shadow: 0 6px 24px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(241, 214, 154, 0.06);
+  --ov-crimson-glow: 0 4px 18px rgba(227, 38, 69, 0.32);
+  --ov-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --ov-rail-w: 284px;
+}
+
+html body.eng-console,
+html body.eng-console.ec-skin,
+html body.eng-console.neural-console,
+html body.eng-console.ec-skin.neural-console {
+  --bg: #08090D;
+  --surface: #171820;
+  --surface2: #101116;
+  --text: #F5F1ED;
+  --text2: #B8B3B5;
+  --text-dim: #B8B3B5;
+  --text-ghost: #B8B3B5;
+  --border: rgba(214, 174, 101, 0.22);
+  --accent: #E32645;
+  --ws-bg: #08090D;
+  --ws-panel: #171820;
+  --ws-panel-2: #101116;
+  --ws-line: rgba(214, 174, 101, 0.22);
+  --ws-line-2: rgba(214, 174, 101, 0.36);
+  --ws-line-3: rgba(214, 174, 101, 0.52);
+  --ws-text: #F5F1ED;
+  --ws-text-2: #B8B3B5;
+  --ws-text-3: #B8B3B5;
+  --ws-red: #E32645;
+  --ws-red-solid: #C81E3B;
+  --ws-cyan: #D6AE65;
+  --vip-obsidian: #08090D;
+  --vip-surface: #171820;
+  --vip-elevated: #101116;
+  --vip-hairline: rgba(214, 174, 101, 0.22);
+  --vip-champagne: #D6AE65;
+  --vip-text: #F5F1ED;
+  --vip-dim: #B8B3B5;
+  --nc-neon: #FF294F;
+  --nc-deep: #C81E3B;
+  --nc-pearl: #F1D69A;
+  --nc-shimmer: #E32645;
+  --nc-hairline: rgba(214, 174, 101, 0.22);
+  --nc-hairline-strong: rgba(214, 174, 101, 0.42);
+  --nc-text: #F5F1ED;
+  --nc-dim: #B8B3B5;
+  --nc-mute: #B8B3B5;
+  --nc-glow: 0 4px 18px rgba(227, 38, 69, 0.28);
+  background:
+    radial-gradient(ellipse 75% 42% at 50% -8%, rgba(227, 38, 69, 0.14), transparent 60%),
+    radial-gradient(ellipse 40% 30% at 88% 12%, rgba(214, 174, 101, 0.07), transparent 55%),
+    var(--ov-bg) !important;
+  background-color: var(--ov-bg) !important;
+  color: var(--ov-text) !important;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  height: auto !important;
+  min-height: 100dvh !important;
+  overflow-x: clip !important;
+  overflow-y: auto !important;
+  -webkit-font-smoothing: antialiased;
+}
+
+html:has(body.eng-console) {
+  background: var(--ov-bg) !important;
+  background-color: var(--ov-bg) !important;
+  height: auto !important;
+  overflow-x: clip !important;
+  overflow-y: auto !important;
+}
+
+html body.eng-console *,
+html body.eng-console *::before,
+html body.eng-console *::after {
+  box-sizing: border-box;
+}
+
+html body.eng-console [hidden] {
+  display: none !important;
+}
+
+html body.eng-console :focus-visible {
+  outline: 2px solid var(--ov-champagne) !important;
+  outline-offset: 2px !important;
+}
+
+/* ── STRUCTURAL LAYOUT & NATURAL PAGE-LEVEL SCROLLING (preserved 100%) ── */
+html body.eng-console.ws,
+html body.eng-console.ws.neural-console {
+  height: auto !important;
+  min-height: 100dvh !important;
+  display: flex !important;
+  flex-direction: column !important;
+  padding-top: 0 !important;
+  padding-left: 0 !important;
+  padding-bottom: 36px !important;
+}
+
+html body.eng-console .main-grid.ec-grid,
+html body.eng-console.ws .main-grid.ec-grid,
+html body.eng-console.ws.neural-console .main-grid.ec-grid {
+  flex: 1 0 auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow: visible !important;
+  align-items: start !important;
+  gap: 16px !important;
+  padding: 16px !important;
+  margin: 0 !important;
+}
+
+@media (min-width: 1280px) {
+  html body.eng-console.ws .main-grid.ec-grid,
+  html body.eng-console.ws.neural-console .main-grid.ec-grid {
+    grid-template-columns: minmax(250px, 285px) minmax(0, 1fr) var(--vip-rack-w, minmax(340px, 410px)) !important;
+    grid-template-rows: auto auto !important;
+  }
+  html body.eng-console.ws.neural-console .ec-col-session { grid-column: 1 !important; grid-row: 1 !important; order: 1 !important; }
+  html body.eng-console.ws.neural-console .ec-col-stage   { grid-column: 2 !important; grid-row: 1 !important; order: 2 !important; }
+  html body.eng-console.ws.neural-console .ec-col-rack    { grid-column: 3 !important; grid-row: 1 !important; order: 3 !important; }
+  html body.eng-console.ws.neural-console #ncBottom       { grid-column: 1 / -1 !important; grid-row: 2 !important; }
+}
+
+@media (min-width: 1024px) and (max-width: 1279.98px) {
+  html body.eng-console.ws .main-grid.ec-grid,
+  html body.eng-console.ws.neural-console .main-grid.ec-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(320px, 370px) !important;
+    grid-template-rows: auto auto !important;
+  }
+  html body.eng-console.ws .ec-col-stage   { grid-column: 1 !important; grid-row: 1 / span 2 !important; }
+  html body.eng-console.ws .ec-col-rack    { grid-column: 2 !important; grid-row: 1 !important; }
+  html body.eng-console.ws .ec-col-session { grid-column: 2 !important; grid-row: 2 !important; }
+}
+
+@media (max-width: 1023.98px) {
+  html body.eng-console .main-grid.ec-grid,
+  html body.eng-console.ws .main-grid.ec-grid,
+  html body.eng-console.ws.neural-console .main-grid.ec-grid {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 14px !important;
+    padding: 12px !important;
+  }
+  html body.eng-console .ec-col,
+  html body.eng-console.ws .ec-col,
+  html body.eng-console.neural-console .ec-col {
+    width: 100% !important;
+    align-items: stretch !important;
+  }
+}
+
+/* Zero nested column scrollboxes */
+html body.eng-console .ec-col,
+html body.eng-console.ws .ec-col,
+html body.eng-console.neural-console .ec-col,
+html body.eng-console .ec-col-session,
+html body.eng-console .ec-col-stage,
+html body.eng-console .ec-col-rack {
+  position: static !important;
+  top: auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow: visible !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 14px !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  scrollbar-gutter: auto !important;
+}
+
+html body.eng-console .panels,
+html body.eng-console .vip-section-body,
+html body.eng-console .slider-group-content,
+html body.eng-console .slider-panel,
+html body.eng-console details.vip-section,
+html body.eng-console .card {
+  max-height: none !important;
+  height: auto !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+html body.eng-console details.vip-section,
+html body.eng-console details.slider-group,
+html body.eng-console.neural-console details.vip-section,
+html body.eng-console.neural-console details.slider-group {
+  display: block !important;
+  width: 100% !important;
+  overflow: visible !important;
+}
+
+html body.eng-console .panels,
+html body.eng-console .vip-section-body,
+html body.eng-console .slider-group-content,
+html body.eng-console .slider-panel {
+  overflow-y: visible !important;
+  overflow-x: visible !important;
+}
+
+html body.eng-console #unifiedSignalWorkspace {
+  position: relative !important;
+  z-index: 3 !important;
+}
+
+/* ── PROMINENT OFFICIAL LOGO & PREMIUM HEADER ──────────────────────────── */
+html body.eng-console .hdr,
+html body.eng-console.ec-skin .hdr,
+html body.eng-console.neural-console .hdr {
+  background: linear-gradient(180deg, #14151D 0%, #0E0F15 100%) !important;
+  color: var(--ov-text) !important;
+  border: none !important;
+  border-bottom: 1px solid var(--ov-border-strong) !important;
+  border-radius: 0 !important;
+  margin: 0 !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.55) !important;
+  backdrop-filter: none !important;
+  min-height: var(--vip-header, 48px);
+  height: auto !important;
+  overflow: visible !important;
+  padding: 10px 16px !important;
+  gap: 10px !important;
+  z-index: 40;
+}
+
+html body.eng-console.neural-console .hdr-icon,
+html body.eng-console .hdr-icon {
+  width: 42px !important;
+  height: 42px !important;
+  min-width: 42px !important;
+  padding: 0 !important;
+  border-radius: 10px !important;
+  overflow: hidden !important;
+  background: var(--ov-surface-deep) !important;
+  border: 1.5px solid rgba(214, 174, 101, 0.65) !important;
+  box-shadow: 0 0 18px rgba(227, 38, 69, 0.3), 0 0 8px rgba(214, 174, 101, 0.2) !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex: none !important;
+}
+
+html body.eng-console .vip-official-logo {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  display: block !important;
+  border-radius: 8px !important;
+}
+
+@media (max-width: 640px) {
+  html body.eng-console.neural-console .hdr-icon,
+  html body.eng-console .hdr-icon {
+    width: 36px !important;
+    height: 36px !important;
+    min-width: 36px !important;
+  }
+}
+
+html body.eng-console.neural-console .hdr-title,
+html body.eng-console .hdr-title {
+  color: var(--ov-text) !important;
+  background: none !important;
+  -webkit-text-fill-color: var(--ov-text) !important;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.015em !important;
+}
+
+html body.eng-console.neural-console .nc-micro,
+html body.eng-console.neural-console .hdr-ver,
+html body.eng-console .hdr-stat .hs-lbl,
+html body.eng-console.neural-console .nc-latency .k {
+  color: var(--ov-champagne) !important;
+  font-weight: 600 !important;
+}
+
+html body.eng-console .hdr-stat .hs-val,
+html body.eng-console.neural-console .nc-latency .v {
+  color: var(--ov-text) !important;
+  font-weight: 700 !important;
+}
+
+html body.eng-console.neural-console .nc-file-chip {
+  background: var(--ov-surface-deep) !important;
+  border: 1px solid var(--ov-border) !important;
+  color: var(--ov-text) !important;
+}
+
+html body.eng-console.neural-console .nc-file-chip .dot {
+  background: var(--ov-neon-red) !important;
+  box-shadow: 0 0 8px rgba(255, 41, 79, 0.7) !important;
+}
+
+html body.eng-console .hdr-badge,
+html body.eng-console.ec-skin .hdr-badge {
+  background: var(--ov-surface) !important;
+  color: var(--ov-champagne) !important;
+  border: 1px solid var(--ov-border) !important;
+  border-radius: 6px !important;
+  font-weight: 600 !important;
+}
+
+html body.eng-console .ec-mode-badge,
+html body.eng-console.ec-skin .ec-mode-badge {
+  background: var(--ov-ok-bg) !important;
+  color: var(--ov-ok-fg) !important;
+  border: 1px solid var(--ov-ok-bd) !important;
+  border-radius: 6px !important;
+  font-weight: 600 !important;
+}
+
+/* ── SIGNATURE 3D AUDIO-REACTIVE VISUALIZER (Immediately above Upload) ─── */
+html body.eng-console #vipSignature3DStage.vip-sig-3d {
+  order: -1;
+  margin: 14px 16px 0 !important;
+  background:
+    radial-gradient(ellipse 60% 70% at 50% 45%, rgba(120, 15, 39, 0.24), transparent 72%),
+    linear-gradient(180deg, #12131B 0%, #0A0B10 100%) !important;
+  border: 1px solid var(--ov-border-strong) !important;
+  border-radius: var(--ov-radius) !important;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(241, 214, 154, 0.1) !important;
+  padding: 14px 18px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+  overflow: hidden !important;
+  max-width: calc(100% - 32px) !important;
+}
+
+html body.eng-console .vip-sig-3d__top {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+}
+
+html body.eng-console .vip-sig-3d__brand {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 2px !important;
+  min-width: 0 !important;
+}
+
+html body.eng-console .vip-sig-3d__kicker {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.14em !important;
+  color: var(--ov-champagne) !important;
+  text-transform: uppercase !important;
+}
+
+html body.eng-console .vip-sig-3d__subtitle {
+  font-size: 12px !important;
+  color: var(--ov-text-secondary) !important;
+}
+
+html body.eng-console .vip-sig-3d__telemetry {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+html body.eng-console .vip-sig-3d__metric {
+  background: var(--ov-surface-deep) !important;
+  border: 1px solid var(--ov-border) !important;
+  border-radius: var(--ov-radius-xs) !important;
+  padding: 5px 10px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+}
+
+html body.eng-console .vip-sig-3d__metric-k {
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.1em !important;
+  color: var(--ov-gold) !important;
+}
+
+html body.eng-console .vip-sig-3d__metric-v {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace !important;
+  font-variant-numeric: tabular-nums !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  color: var(--ov-text) !important;
+}
+
+html body.eng-console .vip-sig-3d__canvas-host {
+  position: relative !important;
+  width: 100% !important;
+  height: 230px !important;
+  border-radius: var(--ov-radius-sm) !important;
+  border: 1px solid rgba(214, 174, 101, 0.16) !important;
+  background: #08090D !important;
+  overflow: hidden !important;
+}
+
+html body.eng-console .vip-sig-3d__canvas {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+html body.eng-console .vip-sig-3d__controls {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+html body.eng-console .vip-sig-3d__mode-group {
+  display: inline-flex !important;
+  gap: 6px !important;
+}
+
+html body.eng-console .vip-sig-3d__btn {
+  min-height: 44px !important;
+  padding: 0 16px !important;
+  border-radius: var(--ov-radius-xs) !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em !important;
+  cursor: pointer !important;
+  background: var(--ov-surface) !important;
+  color: var(--ov-text) !important;
+  border: 1px solid var(--ov-border-strong) !important;
+  transition: background-color 180ms var(--ov-ease), border-color 180ms var(--ov-ease), transform 180ms var(--ov-ease), box-shadow 180ms var(--ov-ease);
+}
+
+html body.eng-console .vip-sig-3d__btn:hover {
+  background: var(--ov-surface-hover) !important;
+  border-color: var(--ov-champagne) !important;
+}
+
+html body.eng-console .vip-sig-3d__btn--primary,
+html body.eng-console .vip-sig-3d__btn.is-active,
+html body.eng-console .vip-sig-3d__btn[aria-pressed="true"] {
+  background: linear-gradient(135deg, #C81E3B 0%, #780F27 100%) !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(241, 214, 154, 0.45) !important;
+  box-shadow: var(--ov-crimson-glow) !important;
+}
+
+html body.eng-console .vip-sig-3d__feedback {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--ov-champagne) !important;
+  padding: 4px 10px !important;
+  background: var(--ov-warn-bg) !important;
+  border: 1px solid var(--ov-warn-bd) !important;
+  border-radius: var(--ov-radius-xs) !important;
+}
+
+@media (max-width: 768px) {
+  html body.eng-console #vipSignature3DStage.vip-sig-3d {
+    margin: 10px 12px 0 !important;
+    padding: 12px !important;
+    max-width: calc(100% - 24px) !important;
+  }
+  html body.eng-console .vip-sig-3d__canvas-host {
+    height: 195px !important;
+  }
+}
+
+/* ── BUTTONS: CRIMSON PRIMARY / METALLIC-GOLD SECONDARY ─────────────────── */
+html body.eng-console .hdr-actions .btn,
+html body.eng-console .hdr-scale .btn-xs,
+html body.eng-console .hdr a.btn,
+html body.eng-console.neural-console .nc-btn-ghost,
+html body.eng-console .hdr button:not(.btn-primary):not(.nc-btn-export):not(#exportBtn):not(#hdrExportBtn) {
+  background: var(--ov-surface) !important;
+  background-image: none !important;
+  color: var(--ov-text) !important;
+  border: 1px solid var(--ov-border) !important;
+  border-radius: var(--ov-radius-xs) !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  transition: background-color 180ms var(--ov-ease), border-color 180ms var(--ov-ease);
+}
+
+html body.eng-console .hdr button:hover:not(:disabled),
+html body.eng-console .hdr a.btn:hover,
+html body.eng-console.neural-console .nc-btn-ghost:hover {
+  background: var(--ov-surface-hover) !important;
+  border-color: var(--ov-gold) !important;
+  color: var(--ov-text) !important;
+}
+
+/* Primary crimson-to-deep-red actions (AA >= 5.1:1 with #FFFFFF) */
+html body.eng-console.neural-console .nc-btn-export,
+html body.eng-console .hdr #exportBtn,
+html body.eng-console .hdr #hdrExportBtn,
+html body.eng-console .hdr .btn-primary,
+html body.eng-console .btn-primary,
+html body.eng-console .v3-btn--primary,
+html body.eng-console #processBtn:not(:disabled),
+html body.eng-console.neural-console #vipHero button#heroCtaUpload,
+html body.eng-console button#heroCtaUpload,
+html body.eng-console #heroCtaProcess:not(:disabled),
+html body.eng-console .vip-dock-process-btn:not(:disabled) {
+  background: linear-gradient(135deg, #C81E3B 0%, #9E1432 55%, #780F27 100%) !important;
+  background-color: #C81E3B !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  border: 1px solid rgba(241, 214, 154, 0.45) !important;
+  border-radius: var(--ov-radius-sm) !important;
+  box-shadow: var(--ov-crimson-glow) !important;
+  text-shadow: none !important;
+  font-weight: 700 !important;
+  transition: filter 180ms var(--ov-ease), transform 180ms var(--ov-ease), box-shadow 180ms var(--ov-ease);
+}
+
+html body.eng-console.neural-console .nc-btn-export:hover:not(:disabled),
+html body.eng-console .btn-primary:hover:not(:disabled),
+html body.eng-console #processBtn:hover:not(:disabled),
+html body.eng-console #heroCtaUpload:hover:not(:disabled),
+html body.eng-console #heroCtaProcess:hover:not(:disabled),
+html body.eng-console .vip-dock-process-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+  box-shadow: 0 6px 22px rgba(255, 41, 79, 0.4) !important;
+}
+
+html body.eng-console button:disabled,
+html body.eng-console button[aria-disabled="true"],
+html body.eng-console .btn-primary:disabled,
+html body.eng-console #processBtn:disabled,
+html body.eng-console.neural-console details#section-transport button#processBtn:disabled,
+html body.eng-console #heroCtaProcess:disabled,
+html body.eng-console .vip-dock-process-btn:disabled {
+  background: var(--ov-surface-deep) !important;
+  background-color: var(--ov-surface-deep) !important;
+  background-image: none !important;
+  color: var(--ov-text-secondary) !important;
+  -webkit-text-fill-color: var(--ov-text-secondary) !important;
+  border: 1px solid var(--ov-border) !important;
+  box-shadow: none !important;
+  opacity: 1 !important;
+  cursor: not-allowed !important;
+}
+
+/* ── WORKSPACE & MODE NAVIGATION ───────────────────────────────────────── */
+html body.eng-console .ps-workspace-nav,
+html body.eng-console.ws.ps-workstation .ps-workspace-nav {
+  background: var(--ov-bg-2) !important;
+  border-bottom: 1px solid var(--ov-border) !important;
+  padding: 6px 16px !important;
+  height: auto !important;
+  min-height: 42px !important;
+  gap: 6px !important;
+}
+
+html body.eng-console .ps-workspace-nav button,
+html body.eng-console .ps-workspace-nav a,
+html body.eng-console .ps-nav-item {
+  background: transparent !important;
+  color: var(--ov-text-secondary) !important;
+  border: 1px solid transparent !important;
+  border-radius: var(--ov-radius-xs) !important;
+  font-weight: 600 !important;
+  padding: 6px 12px !important;
+  min-height: 32px !important;
+  box-shadow: none !important;
+}
+
+html body.eng-console .ps-workspace-nav .is-active,
+html body.eng-console .ps-workspace-nav [aria-selected="true"],
+html body.eng-console .ps-workspace-nav [aria-current="page"] {
+  background: rgba(227, 38, 69, 0.16) !important;
+  color: var(--ov-champagne) !important;
+  border-color: var(--ov-border-strong) !important;
+}
+
+html body.eng-console.neural-console .nc-tabs-wrap {
+  background: transparent !important;
+  padding: 12px 16px 0 !important;
+}
+
+html body.eng-console.neural-console .nc-tabs {
+  background: var(--ov-bg-2) !important;
+  border: 1px solid var(--ov-border) !important;
+  border-radius: 999px !important;
+  padding: 4px !important;
+  box-shadow: var(--ov-shadow-sm) !important;
+  max-width: 100% !important;
+}
+
+html body.eng-console.neural-console .nc-tab {
+  background: transparent !important;
+  color: var(--ov-text-secondary) !important;
+  border: none !important;
+  border-radius: 999px !important;
+  font-weight: 700 !important;
+  font-size: 12px !important;
+  letter-spacing: 0.06em !important;
+  padding: 8px 18px !important;
+  box-shadow: none !important;
+}
+
+html body.eng-console.neural-console .nc-tab[aria-selected="true"],
+html body.eng-console.neural-console .nc-tab.active {
+  background: linear-gradient(135deg, #C81E3B 0%, #780F27 100%) !important;
+  color: #FFFFFF !important;
+  box-shadow: var(--ov-crimson-glow) !important;
+}
+
+/* ── HERO / QUICK-UPLOAD STRIP ─────────────────────────────────────────── */
+html body.eng-console #vipHero.vip-hero,
+html body.eng-console.neural-console #vipHero.vip-hero {
+  background: linear-gradient(180deg, #171820 0%, #101116 100%) !important;
+  border: 1px solid var(--ov-border-strong) !important;
+  border-radius: var(--ov-radius) !important;
+  box-shadow: var(--ov-shadow) !important;
+  margin: 12px 16px 0 !important;
+  padding: 16px 20px !important;
+  overflow: hidden !important;
+  position: relative !important;
+}
+
+html body.eng-console #vipHero .vip-hero-inner,
+html body.eng-console.neural-console #vipHero .vip-hero-inner,
+html body.eng-console #vipHero .vip-hero-copy {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  color: var(--ov-text) !important;
+}
+
+html body.eng-console #vipHero .vip-hero-bg,
+html body.eng-console #vipHero .vip-hero-wave-accent,
+html body.eng-console #vipHero .vip-hero-grid-accent,
+html body.eng-console #vipHero .vip-hero-video-scan {
+  display: none !important;
+}
+
+html body.eng-console #vipHero .vip-hero-video-frame {
+  height: auto !important;
+  aspect-ratio: 16 / 9 !important;
+  overflow: hidden !important;
+  border-radius: var(--ov-radius-sm) !important;
+  border: 1px solid var(--ov-border) !important;
+  background: #08090D !important;
+}
+
+html body.eng-console #vipHero .vip-hero-video,
+html body.eng-console #vipHero .vip-hero-fallback-img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  border: none !important;
+}
+html body.eng-console #vipHero .vip-hero-fallback-img {
+  display: block;
+}
+
+/* CLAUDE.md invariant: solid-ink hero title clears gradient clip */
+html body.eng-console .vip-hero-title,
+html body.eng-console.neural-console .vip-hero-title {
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  -webkit-text-fill-color: var(--ov-text) !important;
+  color: var(--ov-text) !important;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em !important;
+}
+
+html body.eng-console .vip-hero-title em,
+html body.eng-console .vip-hero-title span {
+  background: none !important;
+  -webkit-text-fill-color: var(--ov-champagne) !important;
+  color: var(--ov-champagne) !important;
+  font-style: normal !important;
+}
+
+html body.eng-console .vip-hero-kicker,
+html body.eng-console .vip-hero-eyebrow {
+  color: var(--ov-champagne) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.1em !important;
+}
+
+html body.eng-console .vip-hero-tagline,
+html body.eng-console .vip-hero-sub,
+html body.eng-console .vip-hero-scene-label,
+html body.eng-console #heroStatus.vip-hero-status {
+  color: var(--ov-text-secondary) !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  white-space: normal !important;
+  line-height: 1.45 !important;
+}
+
+html body.eng-console .vip-hero-trust,
+html body.eng-console .vip-hero-trust-pill,
+html body.eng-console .vip-workstation__badge,
+html body.eng-console .vip-ondevice {
+  background: var(--ov-ok-bg) !important;
+  border: 1px solid var(--ov-ok-bd) !important;
+  color: var(--ov-ok-fg) !important;
+  border-radius: 999px !important;
+}
+
+html body.eng-console .vip-hero-trust-dot {
+  background: #34D399 !important;
+  box-shadow: none !important;
+}
+
+html body.eng-console .vip-hero-trust-text {
+  color: var(--ov-ok-fg) !important;
+  white-space: normal !important;
+  overflow: visible !important;
+}
+
+/* ── CARDS, PANELS & COLLAPSIBLE SECTIONS ──────────────────────────────── */
+html body.eng-console.neural-console .nc-col-label,
+html body.eng-console .nc-col-label {
+  position: static !important;
+  background: transparent !important;
+  background-image: none !important;
+  color: var(--ov-champagne) !important;
+  border-bottom: 1px solid var(--ov-border) !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.1em !important;
+  text-transform: uppercase !important;
+  padding: 4px 2px 8px !important;
+  margin: 0 !important;
+}
+
+html body.eng-console.neural-console .nc-col-label .title {
+  color: var(--ov-champagne) !important;
+}
+
+html body.eng-console.neural-console .nc-col-label .sub {
+  color: var(--ov-text-secondary) !important;
+}
+
+html body.eng-console.neural-console .card,
+html body.eng-console.neural-console .panel,
+html body.eng-console.neural-console .vip-card,
+html body.eng-console.neural-console details.vip-section,
+html body.eng-console.neural-console .cockpit-card,
+html body.eng-console.neural-console .nc-bottom .glass,
+html body.eng-console.neural-console .file-library-panel,
+html body.eng-console.neural-console .source-matrix-panel,
+html body.eng-console.neural-console .whisper-hunter-row,
+html body.eng-console.neural-console .vip-workstation,
+html body.eng-console.neural-console .vip-workstation__canvas,
+html body.eng-console.neural-console .vip-compare-toggle,
+html body.eng-console .card,
+html body.eng-console details.vip-section {
+  background: var(--ov-surface) !important;
+  background-color: var(--ov-surface) !important;
+  background-image: none !important;
+  color: var(--ov-text) !important;
+  border: 1px solid var(--ov-border) !important;
+  border-radius: var(--ov-radius) !important;
+  box-shadow: var(--ov-shadow) !important;
+  margin: 0 !important;
+}
+
+html body.eng-console.neural-console details.vip-section > summary,
+html body.eng-console.neural-console .vip-section-summary,
+html body.eng-console.neural-console .viz-hdr,
+html body.eng-console.neural-console .slider-group-header,
+html body.eng-console details.vip-section > summary.vip-section-summary,
+html body.eng-console details > summary {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 44px !important;
+  background: var(--ov-bg-2) !important;
+  background-image: none !important;
+  color: var(--ov-text) !important;
+  -webkit-text-fill-color: var(--ov-text) !important;
+  border-bottom: 1px solid var(--ov-border) !important;
+  border-radius: var(--ov-radius) var(--ov-radius) 0 0 !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.06em !important;
+  padding: 10px 14px !important;
+  cursor: pointer;
+}
+
+html body.eng-console.neural-console details.vip-section:not([open]) > summary {
+  border-bottom-color: transparent !important;
+  border-radius: var(--ov-radius) !important;
+}
+
+html body.eng-console .vip-section-body,
+html body.eng-console .slider-group-content,
+html body.eng-console .slider-panel,
+html body.eng-console .vip-workstation__canvas-body,
+html body.eng-console .analysis-workspace-inner {
+  background: transparent !important;
+  color: var(--ov-text) !important;
+}
+
+html body.eng-console .vip-section-body p,
+html body.eng-console .vip-section-body span,
+html body.eng-console .vip-section-body label,
+html body.eng-console .vip-section-body small,
+html body.eng-console .module-sub,
+html body.eng-console .vis-hint,
+html body.eng-console .hint-range-min,
+html body.eng-console .hint-range-max,
+html body.eng-console .hint-range-def {
+  color: var(--ov-text-secondary) !important;
+}
+
+html body.eng-console .vip-section-body strong,
+html body.eng-console .vip-section-body h2,
+html body.eng-console .vip-section-body h3,
+html body.eng-console .vip-section-body h4 {
+  color: var(--ov-text) !important;
+}
+
+/* Workspace block chrome in-flow */
+html body.eng-console .vip-block > .vip-block-chrome {
+  position: static !important;
+  top: auto !important;
+  right: auto !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  justify-content: flex-end !important;
+  gap: 6px !important;
+  padding: 8px 12px 0 !important;
+  background: transparent !important;
+  pointer-events: auto !important;
+}
+
+html body.eng-console .vip-block-chrome button {
+  background: var(--ov-surface-deep) !important;
+  color: var(--ov-text) !important;
+  border: 1px solid var(--ov-border) !important;
+  border-radius: 6px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  padding: 4px 8px !important;
+  min-height: 28px !important;
+}
+
+/* ── PREMIUM UPLOAD EXPERIENCE ─────────────────────────────────────────── */
+html body.eng-console #section-upload {
+  border-color: var(--ov-border-strong) !important;
+}
+
+html body.eng-console .upload-zone,
+html body.eng-console #dropZone,
+html body.eng-console .drop-zone {
+  background: var(--ov-surface-deep) !important;
+  border: 1.5px dashed rgba(214, 174, 101, 0.55) !important;
+  border-radius: var(--ov-radius-sm) !important;
+  color: var(--ov-text) !important;
+  padding: 20px 14px !important;
+  transition: border-color 180ms var(--ov-ease), background-color 180ms var(--ov-ease), box-shadow 180ms var(--ov-ease);
+}
+
+html body.eng-console .upload-zone *,
+html body.eng-console #dropZone * {
+  color: var(--ov-text-secondary) !important;
+}
+
+html body.eng-console .upload-zone svg,
+html body.eng-console #dropZone svg {
+  color: var(--ov-crimson) !important;
+  stroke: var(--ov-crimson) !important;
+}
+
+html body.eng-console .upload-zone:hover,
+html body.eng-console #dropZone:hover {
+  border-color: var(--ov-neon-red) !important;
+  background: rgba(227, 38, 69, 0.08) !important;
+  box-shadow: inset 0 0 24px rgba(227, 38, 69, 0.12) !important;
+}
+
+html body.eng-console .file-name,
+html body.eng-console #fileName,
+html body.eng-console #hdrFile,
+html body.eng-console .vip-file-name {
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+  min-width: 0 !important;
+  color: var(--ov-text) !important;
+}
+
+/* ── INPUTS, SELECTS, SECONDARY & ACTIVE BUTTONS, SLIDERS ──────────────── */
+html body.eng-console select,
+html body.eng-console input[type="text"],
+html body.eng-console input[type="search"],
+html body.eng-console input[type="number"] {
+  background: var(--ov-surface-deep) !important;
+  color: var(--ov-text) !important;
+  border: 1px solid var(--ov-border-strong) !important;
+  border-radius: var(--ov-radius-xs) !important;
+  padding: 6px 10px !important;
+}
+
+html body.eng-console .card button:not(.btn-primary):not(#processBtn):not(#heroCtaUpload):not(#heroCtaProcess):not(#exportBtn):not(#tpPlay):not(.active):not([aria-pressed="true"]):not([aria-selected="true"]),
+html body.eng-console details.vip-section button:not(.btn-primary):not(#processBtn):not(#heroCtaUpload):not(#heroCtaProcess):not(#exportBtn):not(#tpPlay):not(.active):not([aria-pressed="true"]):not([aria-selected="true"]) {
+  background: var(--ov-surface-deep) !important;
+  background-image: none !important;
+  color: var(--ov-text) !important;
+  -webkit-text-fill-color: var(--ov-text) !important;
+  border: 1px solid var(--ov-border) !important;
+  border-radius: var(--ov-radius-xs) !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+}
+
+html body.eng-console .card button.active,
+html body.eng-console .card button[aria-pressed="true"],
+html body.eng-console .card button[aria-selected="true"],
+html body.eng-console details.vip-section button.active,
+html body.eng-console details.vip-section button[aria-pressed="true"],
+html body.eng-console details.vip-section button[aria-selected="true"],
+html body.eng-console .ec-rack-nav a.active,
+html body.eng-console button#btn-spectrogram.active,
+html body.eng-console button#btn-spectrogram[aria-selected="true"] {
+  background: linear-gradient(135deg, #C81E3B 0%, #780F27 100%) !important;
+  background-color: #C81E3B !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  border-color: rgba(241, 214, 154, 0.45) !important;
+  box-shadow: none !important;
+}
+
+html body.eng-console .ec-col-rack .ec-rack-nav {
+  position: static !important;
+  background: var(--ov-bg-2) !important;
+  border: 1px solid var(--ov-border) !important;
+  border-radius: var(--ov-radius) !important;
+  padding: 10px !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+}
+
+html body.eng-console .ec-col-rack .ec-rack-nav a {
+  background: var(--ov-surface) !important;
+  color: var(--ov-text) !important;
+  border: 1px solid var(--ov-border) !important;
+  border-radius: 999px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  padding: 5px 10px !important;
+  text-decoration: none !important;
+}
+
+html body.eng-console .control-search-row {
+  position: static !important;
+  background: var(--ov-bg-2) !important;
+  border: 1px solid var(--ov-border) !important;
+  border-radius: var(--ov-radius-sm) !important;
+  padding: 10px !important;
+}
+
+html body.eng-console .dsp-slider-row,
+html body.eng-console .sr-row,
+html body.eng-console .slider-row {
+  background: var(--ov-bg-2) !important;
+  border: 1px solid var(--ov-border) !important;
+  border-radius: var(--ov-radius-xs) !important;
+  padding: 8px 10px !important;
+  margin-bottom: 6px !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow: visible !important;
+}
+
+html body.eng-console .sr-label,
+html body.eng-console .slider-label,
+html body.eng-console .dsp-slider-row label,
+html body.eng-console .slider-val,
+html body.eng-console .sr-val {
+  color: var(--ov-text) !important;
+}
+
+html body.eng-console input[type="range"] {
+  accent-color: var(--ov-crimson) !important;
+  background: transparent !important;
+}
+
+html body.eng-console .vip-consensus-rail input[type="range"] {
+  appearance: auto !important;
+  -webkit-appearance: auto !important;
+  accent-color: var(--ov-crimson) !important;
+  background: transparent !important;
+  border: none !important;
+  min-height: 36px !important;
+}
+
+html body.eng-console button.slider-lock-btn,
+html body.eng-console button.slider-hint-btn {
+  background: var(--ov-surface) !important;
+  color: var(--ov-champagne) !important;
+  border: 1px solid var(--ov-border-strong) !important;
+  flex-shrink: 0 !important;
+  overflow: visible !important;
+}
+
+html body.eng-console button.slider-lock-btn[aria-pressed="true"] {
+  background: linear-gradient(135deg, #C81E3B 0%, #780F27 100%) !important;
+  color: #FFFFFF !important;
+  border-color: var(--ov-champagne) !important;
+}
+
+/* ── WAVEFORMS, SPECTROGRAMS, TABS & PLAYBACK ──────────────────────────── */
+html body.eng-console #tabBar.tabs,
+html body.eng-console .viz-card .tabs {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow: visible !important;
+  padding: 8px 12px !important;
+  background: var(--ov-bg-2) !important;
+  border-bottom: 1px solid var(--ov-border) !important;
+}
+
+html body.eng-console #tabBar.tabs .tab-btn {
+  flex: 0 1 auto !important;
+  white-space: nowrap !important;
+  background: var(--ov-surface) !important;
+  color: var(--ov-text) !important;
+  border: 1px solid var(--ov-border) !important;
+  border-radius: var(--ov-radius-xs) !important;
+  padding: 6px 10px !important;
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+html body.eng-console #tabBar.tabs .tab-btn.active,
+html body.eng-console #tabBar.tabs .tab-btn[aria-selected="true"] {
+  background: linear-gradient(135deg, #C81E3B 0%, #780F27 100%) !important;
+  color: #FFFFFF !important;
+  border-color: rgba(241, 214, 154, 0.45) !important;
+}
+
+html body.eng-console #np-visualizer-card,
+html body.eng-console .neon-pulse-card {
+  background: #0A0B10 !important;
+  border: 1px solid var(--ov-border) !important;
+  border-radius: var(--ov-radius-sm) !important;
+}
+
+html body.eng-console #np-visualizer-card .np-card-title,
+html body.eng-console #np-visualizer-card .np-legend-item,
+html body.eng-console #np-visualizer-card .np-live-badge {
+  color: var(--ov-text) !important;
+  -webkit-text-fill-color: var(--ov-text) !important;
+}
+
+html body.eng-console #vizCard #spectroCanvas,
+html body.eng-console #vizCard .viz-canvas,
+html body.eng-console #waveCanvas,
+html body.eng-console #unifiedSignalCanvas,
+html body.eng-console #engineerSpecCanvas,
+html body.eng-console #engineerWaveCanvas,
+html body.eng-console #neonPulseCanvas {
+  background: #08090D !important;
+  border: 1px solid var(--ov-border) !important;
+  border-radius: var(--ov-radius-sm) !important;
+  box-shadow: none !important;
+}
+
+html body.eng-console #engineerSpecCanvas { min-height: 220px !important; }
+html body.eng-console #engineerWaveCanvas { min-height: 110px !important; }
+
+html body.eng-console .waveform-shell,
+html body.eng-console #vizCard .viz-card-body {
+  background: var(--ov-surface) !important;
+  box-shadow: none !important;
+}
+
+html body.eng-console.neural-console #tpPlay.btn-tp-play,
+html body.eng-console #tpPlay.btn-tp-play {
+  background: linear-gradient(135deg, #C81E3B 0%, #780F27 100%) !important;
+  color: #FFFFFF !important;
+  border: 1px solid rgba(241, 214, 154, 0.45) !important;
+  box-shadow: var(--ov-crimson-glow) !important;
+}
+
+html body.eng-console.neural-console .vip-play-slot:not(.is-collapsed) #tpPlay.btn-tp-play:disabled {
+  background: var(--ov-surface-deep) !important;
+  color: var(--ov-text-secondary) !important;
+  border-color: var(--ov-border) !important;
+  box-shadow: none !important;
+}
+
+html body.eng-console.neural-console #ncBottom,
+html body.eng-console #ncBottom {
+  background: var(--ov-surface) !important;
+  border: 1px solid var(--ov-border) !important;
+  border-radius: var(--ov-radius) !important;
+  box-shadow: var(--ov-shadow) !important;
+  padding: 12px 16px !important;
+  gap: 12px !important;
+}
+
+html body.eng-console.neural-console #ncBottom .glass,
+html body.eng-console .nc-meter-card,
+html body.eng-console .nc-scene-card {
+  background: var(--ov-bg-2) !important;
+  border: 1px solid var(--ov-border) !important;
+  border-radius: var(--ov-radius-sm) !important;
+  color: var(--ov-text) !important;
+  box-shadow: none !important;
+}
+
+html body.eng-console div#ncBottom div.nc-scenes.glass > button.nc-preset:not(.active):not([aria-pressed="true"]) {
+  background: var(--ov-surface) !important;
+  color: var(--ov-text) !important;
+  -webkit-text-fill-color: var(--ov-text) !important;
+  border: 1px solid var(--ov-border) !important;
+}
+
+html body.eng-console div#ncBottom div.nc-scenes.glass > button.nc-preset.active,
+html body.eng-console div#ncBottom div.nc-scenes.glass > button.nc-preset[aria-pressed="true"] {
+  background: linear-gradient(135deg, #C81E3B 0%, #780F27 100%) !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  border-color: rgba(241, 214, 154, 0.45) !important;
+}
+
+/* ── CONSENSUS QUICK-ISOLATE RAIL & MOBILE DOCK ────────────────────────── */
+html body.eng-console aside#vipConsensusRail.vip-consensus-rail {
+  background: linear-gradient(180deg, #171820 0%, #101116 100%) !important;
+  color: var(--ov-text) !important;
+  border: 1px solid var(--ov-border-strong) !important;
+  border-radius: var(--ov-radius) !important;
+  box-shadow: var(--ov-shadow) !important;
+}
+
+html body.eng-console .vip-consensus-rail h2 {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif !important;
+  font-weight: 700 !important;
+  font-size: 16px !important;
+  color: var(--ov-champagne) !important;
+}
+
+html body.eng-console .vip-consensus-rail label {
+  color: var(--ov-text-secondary) !important;
+  font-weight: 600 !important;
+}
+
+html body.eng-console .vip-consensus-rail button:not(.vip-dock-process-btn) {
+  background: var(--ov-surface-deep) !important;
+  color: var(--ov-text) !important;
+  border: 1px solid var(--ov-border) !important;
+  border-radius: var(--ov-radius-xs) !important;
+  font-weight: 600 !important;
+}
+
+html body.eng-console .vip-mode-chip {
+  background: rgba(214, 174, 101, 0.14) !important;
+  color: var(--ov-champagne) !important;
+  border: 1px solid var(--ov-border-strong) !important;
+  padding: 4px 10px !important;
+  line-height: 1.3 !important;
+  font-weight: 600 !important;
+}
+
+html body.eng-console .vip-help-btn {
+  width: 32px !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  min-height: 32px !important;
+  flex: 0 0 32px !important;
+  padding: 0 !important;
+  border-radius: 50% !important;
+  color: var(--ov-champagne) !important;
+  background: var(--ov-surface-deep) !important;
+  border: 1px solid var(--ov-border-strong) !important;
+  font-weight: 700 !important;
+}
+
+@media (min-width: 1200px) {
+  html body.eng-console,
+  html body.eng-console.ws {
+    padding-right: calc(var(--ov-rail-w) + 24px) !important;
+  }
+  html body.eng-console aside#vipConsensusRail.vip-consensus-rail {
+    position: fixed !important;
+    top: calc(var(--vip-hdr-h, 64px) + 14px) !important;
+    right: 14px !important;
+    width: var(--ov-rail-w) !important;
+    max-height: calc(100dvh - var(--vip-hdr-h, 64px) - 28px) !important;
+    overflow-y: auto !important;
+    z-index: 45 !important;
+  }
+}
+
+@media (max-width: 1199.98px) {
+  html:has(body.eng-console) {
+    scroll-padding-bottom: 330px !important;
+  }
+  html body.eng-console .dsp-slider-row,
+  html body.eng-console button.slider-lock-btn {
+    scroll-margin-bottom: 330px !important;
+  }
+  html body.eng-console,
+  html body.eng-console.ws {
+    padding-right: 0 !important;
+    padding-bottom: calc(136px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  html body.eng-console aside#vipConsensusRail.vip-consensus-rail {
+    position: relative !important;
+    top: auto !important;
+    bottom: auto !important;
+    left: auto !important;
+    right: auto !important;
+    width: auto !important;
+    margin: 12px 12px 0 !important;
+    padding: 12px 14px !important;
+    border-radius: var(--ov-radius) !important;
+    border: 1px solid var(--ov-border) !important;
+    box-shadow: var(--ov-shadow) !important;
+    z-index: 2 !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  html body.eng-console details#section-transport.card.transport-card.pac {
+    position: fixed !important;
+    top: auto !important;
+    bottom: env(safe-area-inset-bottom, 0px) !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 54px !important;
+    max-height: none !important;
+    border-radius: 14px 14px 0 0 !important;
+    border-bottom: none !important;
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.65) !important;
+    z-index: 180 !important;
+  }
+  html body.eng-console details#section-transport.card.transport-card.pac[open] {
+    max-height: 240px !important;
+    overflow-y: auto !important;
+  }
+  html body.eng-console details#section-transport > summary.pac-bar {
+    flex-wrap: nowrap !important;
+    gap: 8px !important;
+    padding: 6px 12px !important;
+  }
+  html body.eng-console details#section-transport #processBtn {
+    min-width: 86px !important;
+    min-height: 44px !important;
+    flex: 0 0 auto !important;
+  }
+  html body.eng-console div#engineerTransportHost.vip-workstation__transport {
+    position: relative !important;
+    bottom: auto !important;
+    border-radius: var(--ov-radius-sm) !important;
+    border: 1px solid var(--ov-border) !important;
+    background: var(--ov-surface) !important;
+  }
+  html body.eng-console nav#psFieldNav.ps-field-nav {
+    position: fixed !important;
+    bottom: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    height: calc(60px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom: env(safe-area-inset-bottom, 0px) !important;
+    background: var(--ov-bg-2) !important;
+    border-top: 1px solid var(--ov-border-strong) !important;
+    box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.55) !important;
+    z-index: 60 !important;
+  }
+  html body.eng-console nav#psFieldNav button,
+  html body.eng-console nav#psFieldNav a {
+    color: var(--ov-text-secondary) !important;
+    background: transparent !important;
+    border: none !important;
+    min-height: 44px !important;
+    font-weight: 600 !important;
+  }
+  html body.eng-console nav#psFieldNav .is-active,
+  html body.eng-console nav#psFieldNav [aria-current="page"],
+  html body.eng-console nav#psFieldNav [aria-selected="true"] {
+    color: var(--ov-champagne) !important;
+    border-top: 2px solid var(--ov-crimson) !important;
+  }
+  html body.eng-console .vip-help-btn {
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    min-height: 40px !important;
+    flex: 0 0 40px !important;
+  }
+  html body.eng-console input#vipResearchEnable,
+  html body.eng-console input#vipResearchDeterministic {
+    min-width: 40px !important;
+    min-height: 40px !important;
+    width: 40px !important;
+    height: 40px !important;
+    padding: 10px !important;
+  }
+  html body.eng-console #vipHero.vip-hero,
+  html body.eng-console.neural-console #vipHero.vip-hero {
+    margin: 10px 12px 0 !important;
+    padding: 14px !important;
+  }
+}
+
+@media (max-width: 768px) {
+  html body.eng-console details#section-transport.card.transport-card.pac {
+    bottom: calc(60px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+@media (max-width: 360px) {
+  html body.eng-console details#section-transport > summary.pac-bar {
+    gap: 4px !important;
+    padding: 6px 8px !important;
+  }
+  html body.eng-console details#section-transport button#processBtn {
+    min-width: 72px !important;
+    padding: 0 8px !important;
+    font-size: 11px !important;
+  }
+}
+
+/* ── SUB-PANELS, OVERLAYS & GUARANTEED WCAG AA CONTRAST ────────────────── */
+html body.eng-console .vip-guide-drawer,
+html body.eng-console .vip-popover,
+html body.eng-console #vip-debug-panel,
+html body.eng-console #vizIsoConfirm,
+html body.eng-console .slider-hint-popover,
+html body.eng-console .slider-hint-body {
+  background: var(--ov-surface) !important;
+  color: var(--ov-text) !important;
+  border: 1px solid var(--ov-border-strong) !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.72) !important;
+}
+
+html body.eng-console #vipResearchPanel,
+html body.eng-console #forensicInspectorMount,
+html body.eng-console #forensicInspectorMount .vip-forensic-inspector,
+html body.eng-console #forensicInspectorMount .vip-forensic-disclaimer,
+html body.eng-console #forensicInspectorMount .vip-forensic-field,
+html body.eng-console #forensicInspectorMount pre,
+html body.eng-console #forensicInspectorMount ul,
+html body.eng-console #forensicInspectorMount li,
+html body.eng-console #forensicVerificationResult,
+html body.eng-console .vip-cap-inventory,
+html body.eng-console .vip-cap-list,
+html body.eng-console .vip-cap-row,
+html body.eng-console #cdnHealthPanel,
+html body.eng-console #cdnHealthPanel .vip-cdn-health-row,
+html body.eng-console #engineerLiveMetrics,
+html body.eng-console #engineerLiveMetrics .vip-live-metrics__card,
+html body.eng-console #vipMetricGuide,
+html body.eng-console #vipMetricGuide > div,
+html body.eng-console #ecFocusExplain,
+html body.eng-console #ecFocusExplain .ec-focus-explain-body,
+html body.eng-console #ncNeuralCard,
+html body.eng-console #ncNeuralCard .nc-neural-stats > div,
+html body.eng-console #ecOutputSafety .ec-meter,
+html body.eng-console #vip-proc-badge,
+html body.eng-console #analysisPresetCard,
+html body.eng-console #fileInfo,
+html body.eng-console .forensic-report,
+html body.eng-console .batch-list,
+html body.eng-console #diagLog {
+  background: var(--ov-surface-deep) !important;
+  background-color: var(--ov-surface-deep) !important;
+  background-image: none !important;
+  color: var(--ov-text) !important;
+  border-color: var(--ov-border) !important;
+}
+
+html body.eng-console #vipResearchPanel *,
+html body.eng-console #forensicInspectorMount *,
+html body.eng-console #forensicVerificationResult *,
+html body.eng-console .vip-cap-list *,
+html body.eng-console #cdnHealthPanel .vip-cdn-health-label,
+html body.eng-console #engineerLiveMetrics *,
+html body.eng-console #vipMetricGuide *,
+html body.eng-console #ecFocusExplain *,
+html body.eng-console #ncNeuralCard *,
+html body.eng-console #ecOutputSafety .ec-meter *,
+html body.eng-console #vip-proc-badge *,
+html body.eng-console #analysisPresetCard *,
+html body.eng-console #vip-debug-panel *,
+html body.eng-console #vizIsoConfirm *,
+html body.eng-console .vip-guide-drawer article,
+html body.eng-console #tpCur,
+html body.eng-console #tpDur,
+html body.eng-console .tp-time-sep,
+html body.eng-console #pacReady,
+html body.eng-console .viz-legend,
+html body.eng-console .analysis-title,
+html body.eng-console #analysisConfidence,
+html body.eng-console ul#analysisFindings li,
+html body.eng-console ul#analysisReasons li,
+html body.eng-console #section-signal-canvas h2,
+html body.eng-console #ecAnalysisSummary,
+html body.eng-console #ecAnalysisSummary *,
+html body.eng-console #ecDiarSummary,
+html body.eng-console #ecDiarSummary *,
+html body.eng-console #pipeDetail,
+html body.eng-console #vipOutPeakReadout,
+html body.eng-console #vipOutClip,
+html body.eng-console #vipOutMeterDb {
+  color: var(--ov-text) !important;
+  -webkit-text-fill-color: var(--ov-text) !important;
+}
+
+html body.eng-console .vip-cap-section-label,
+html body.eng-console nav#vipStemPath > a {
+  color: var(--ov-champagne) !important;
+  -webkit-text-fill-color: var(--ov-champagne) !important;
+}
+
+html body.eng-console code,
+html body.eng-console .vip-cap-list code {
+  background: #1C1E28 !important;
+  color: var(--ov-champagne) !important;
+  -webkit-text-fill-color: var(--ov-champagne) !important;
+}
+
+html body.eng-console mark,
+html body.eng-console mark.hint-toward,
+html body.eng-console mark.hint-toward em {
+  background: #3B1220 !important;
+  color: var(--ov-champagne) !important;
+  -webkit-text-fill-color: var(--ov-champagne) !important;
+  padding: 0 3px;
+  border-radius: 3px;
+}
+
+html body.eng-console span#tpABLabel > span.tp-ab-tag {
+  background: #C81E3B !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  border-radius: 4px !important;
+  padding: 1px 5px !important;
+}
+
+html body.eng-console button#vipPanelReset,
+html body.eng-console #vipLayoutReset,
+html body.eng-console #vipOrtPill {
+  background: var(--ov-surface-deep) !important;
+  color: var(--ov-text) !important;
+  -webkit-text-fill-color: var(--ov-text) !important;
+  border: 1px solid var(--ov-border) !important;
+}
+
+html body.eng-console .ec-status-pill[data-state="ok"],
+html body.eng-console .status-pill.ok,
+html body.eng-console #cdnHealthPanel .vip-cdn-health-status--healthy,
+html body.eng-console span#ecIntegrityOverall,
+html body.eng-console span#ecSafetyPill {
+  background: var(--ov-ok-bg) !important;
+  color: var(--ov-ok-fg) !important;
+  -webkit-text-fill-color: var(--ov-ok-fg) !important;
+  border: 1px solid var(--ov-ok-bd) !important;
+}
+
+html body.eng-console .ec-status-pill[data-state="warn"],
+html body.eng-console .status-pill.warn {
+  background: var(--ov-warn-bg) !important;
+  color: var(--ov-warn-fg) !important;
+  border: 1px solid var(--ov-warn-bd) !important;
+}
+
+html body.eng-console .ec-status-pill[data-state="err"],
+html body.eng-console .status-pill.err {
+  background: var(--ov-bad-bg) !important;
+  color: var(--ov-bad-fg) !important;
+  border: 1px solid var(--ov-bad-bd) !important;
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  html body.eng-console *,
+  html body.eng-console *::before,
+  html body.eng-console *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+
+/* Keep official logo + crisp VoiceIsolate Pro brand text visible on mobile too */
+@media (max-width: 768px) {
+  html body.eng-console .hdr-left > div:nth-child(2) {
+    display: flex !important;
+  }
+  html body.eng-console h1.hdr-title {
+    display: block !important;
+    font-size: 0.92rem !important;
+    line-height: 1.15 !important;
+    white-space: nowrap !important;
+  }
+  html body.eng-console .hdr-ver.nc-micro {
+    display: none !important;
+  }
+}
+@media (max-width: 374px) {
+  html body.eng-console h1.hdr-title {
+    font-size: 0.80rem !important;
+  }
+}
