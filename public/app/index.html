@@ -202,7 +202,7 @@
 
   <header class="hdr">
     <div class="hdr-left">
-      <div class="hdr-icon"><svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true"><rect x="2" y="11" width="2.2" height="4" rx="1" fill="#fff" opacity="0.55"/><rect x="5.5" y="8" width="2.2" height="10" rx="1" fill="#fff" opacity="0.75"/><rect x="9" y="5" width="2.2" height="16" rx="1" fill="#fff"/><rect x="12.5" y="3" width="2.2" height="20" rx="1" fill="#fff"/><rect x="16" y="6" width="2.2" height="14" rx="1" fill="#fff"/><rect x="19.5" y="9" width="2.2" height="8" rx="1" fill="#fff" opacity="0.75"/><rect x="22.5" y="11" width="2" height="4" rx="1" fill="#fff" opacity="0.5"/></svg></div>
+      <div class="hdr-icon"><img src="/icon.jpg" alt="VoiceIsolate Pro official logo" class="vip-official-logo" width="40" height="40" /></div>
       <div style="display:flex;flex-direction:column;gap:2px;">
         <h1 class="hdr-title" style="margin:0;">VoiceIsolate Pro</h1>
         <span class="hdr-ver nc-micro">Neural Vocal DSP Console</span>
@@ -255,6 +255,40 @@
     <span class="vip-engineer-nav__spacer" style="flex:1"></span>
     <span class="vip-ondevice" id="engineerOnDeviceBadge"><span class="vip-ondevice__dot"></span>On-device · Private · Zero Cloud</span>
   </nav>
+
+  
+  <!-- ── Signature 3D Audio-Reactive Visualizer (observational, real audio) ── -->
+  <section id="vipSignature3DStage" class="vip-sig-3d" aria-label="3D Audio-Reactive Visualizer">
+    <div class="vip-sig-3d__top">
+      <div class="vip-sig-3d__brand">
+        <span class="vip-sig-3d__kicker">SIGNATURE 3D AUDIO FIELD</span>
+        <span class="vip-sig-3d__subtitle">Real-time on-device spectrum &amp; peak telemetry</span>
+      </div>
+      <div class="vip-sig-3d__telemetry" role="status" aria-live="polite">
+        <div class="vip-sig-3d__metric">
+          <span class="vip-sig-3d__metric-k">MODE</span>
+          <span id="vip3dModeVal" class="vip-sig-3d__metric-v">RAW MIX</span>
+        </div>
+        <div class="vip-sig-3d__metric">
+          <span class="vip-sig-3d__metric-k">PEAK</span>
+          <span id="vip3dPeakVal" class="vip-sig-3d__metric-v">-∞ dB</span>
+        </div>
+        <div class="vip-sig-3d__metric">
+          <span class="vip-sig-3d__metric-k">STATUS</span>
+          <span id="vip3dStatusVal" class="vip-sig-3d__metric-v">No file loaded</span>
+        </div>
+      </div>
+    </div>
+    <div id="vip3dCanvasHost" class="vip-sig-3d__canvas-host"></div>
+    <div class="vip-sig-3d__controls" role="group" aria-label="Visualizer playback and signal mode">
+      <button id="vip3dPlayBtn" type="button" class="vip-sig-3d__btn vip-sig-3d__btn--primary" aria-pressed="false">Play</button>
+      <div class="vip-sig-3d__mode-group" role="group" aria-label="Audio source mode">
+        <button id="vip3dRawBtn" type="button" class="vip-sig-3d__btn is-active" aria-pressed="true">Raw Mix</button>
+        <button id="vip3dIsoBtn" type="button" class="vip-sig-3d__btn" aria-pressed="false">Isolated</button>
+      </div>
+      <span id="vip3dFeedback" class="vip-sig-3d__feedback" role="status" aria-live="polite" hidden></span>
+    </div>
+  </section>
 
   <!-- ── Cinematic hero / start experience ─────────────────────────────── -->
   <section id="vipHero" class="vip-hero" data-ui-state="idle" aria-label="VoiceIsolate Pro start">
@@ -1092,5 +1126,6 @@
 
 
   <script defer src="/consensus-redesign.js"></script>
+  <script src="./signature-3d-visualizer.js" defer></script>
 </body>
 </html>
