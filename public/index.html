@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="description" content="VoiceIsolate Pro — Bring the voice forward. 100% on-device voice isolation, automatic audio isolation, whisper recovery, privacy / zero cloud. No cloud audio, no telemetry, no mic. Works offline once the app and its models have loaded.">
-  <meta name="theme-color" content="#0a0e14">
+  <meta name="theme-color" content="#08090D">
   <meta name="color-scheme" content="dark">
   <meta property="og:title" content="VoiceIsolate Pro — Bring the voice forward">
   <meta property="og:description" content="100% on-device voice isolation. Zero cloud audio. Zero telemetry. Automatic noise removal, whisper recovery, works offline once the app and its models have loaded. Private by design.">
@@ -28,6 +28,7 @@
   <link rel="stylesheet" href="/app/debug-menu.css">
   <link rel="stylesheet" href="/ui-polish.css">
   <link rel="stylesheet" href="/consensus-redesign.css">
+  <link rel="stylesheet" href="/stems-overhaul.css">
 </head>
 <body class="ps-shell v3">
   <a class="ps-skip-link" href="#workspace">Skip to audio workspace</a>
@@ -35,7 +36,7 @@
 
   <header class="titlebar ps-titlebar v3-header">
     <a class="v3-brand" href="#home" aria-label="VoiceIsolate Pro, back to top">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ff2d55" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M12 2v20M8 6v12M4 10v4M16 6v12M20 10v4"/></svg>
+      <img src="/icon.jpg" alt="" class="v3-brand__logo" width="32" height="32" decoding="async">
       <span class="app-title">VoiceIsolate Pro</span>
     </a>
     <span class="v3-header__status">
@@ -267,6 +268,40 @@
         </div>
         <span class="v3-local"><i aria-hidden="true"></i>Local session · audio stays here</span>
       </div>
+
+      <!-- Signature 3D Audio-Reactive Visualizer (observational, real audio) -->
+      <section id="vipSignature3DStage" class="vip-sig-3d" aria-label="3D Audio-Reactive Stems Visualizer">
+        <div class="vip-sig-3d__top">
+          <div class="vip-sig-3d__brand">
+            <span class="vip-sig-3d__kicker">SIGNATURE 3D AUDIO FIELD</span>
+            <span class="vip-sig-3d__subtitle">Real-time playback spectrum · 100% on-device stems bus</span>
+          </div>
+          <div class="vip-sig-3d__telemetry" role="status" aria-live="polite">
+            <div class="vip-sig-3d__metric">
+              <span class="vip-sig-3d__metric-k">MODE</span>
+              <span id="vip3dModeVal" class="vip-sig-3d__metric-v">RAW MIX</span>
+            </div>
+            <div class="vip-sig-3d__metric">
+              <span class="vip-sig-3d__metric-k">PEAK</span>
+              <span id="vip3dPeakVal" class="vip-sig-3d__metric-v">-∞ dB</span>
+            </div>
+            <div class="vip-sig-3d__metric">
+              <span class="vip-sig-3d__metric-k">STATUS</span>
+              <span id="vip3dStatusVal" class="vip-sig-3d__metric-v">No file loaded</span>
+            </div>
+          </div>
+        </div>
+        <div id="vip3dCanvasHost" class="vip-sig-3d__canvas-host"></div>
+        <div class="vip-sig-3d__controls" role="group" aria-label="Visualizer playback and stems mode">
+          <button id="vip3dPlayBtn" type="button" class="vip-sig-3d__btn vip-sig-3d__btn--primary" aria-pressed="false">Play</button>
+          <div class="vip-sig-3d__mode-group" role="group" aria-label="Audio source mode">
+            <button id="vip3dRawBtn" type="button" class="vip-sig-3d__btn is-active" aria-pressed="true">Raw Mix</button>
+            <button id="vip3dIsoBtn" type="button" class="vip-sig-3d__btn" aria-pressed="false">Stems Mix</button>
+            <button id="vip3dRemovedBtn" type="button" class="vip-sig-3d__btn" aria-pressed="false">Removed</button>
+          </div>
+          <span id="vip3dFeedback" class="vip-sig-3d__feedback" role="status" aria-live="polite" hidden></span>
+        </div>
+      </section>
 
       <main class="main-area v3-workspace" id="workspace" tabindex="-1">
         <!-- Import → automatic local analysis -->
@@ -667,5 +702,6 @@
   <script type="module" src="/app/sw-boot.js"></script>
   <script defer src="/play-collapse.js"></script>
   <script defer src="/consensus-redesign.js"></script>
+  <script type="module" src="/stems-3d-visualizer.js"></script>
 </body>
 </html>
