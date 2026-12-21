@@ -6,6 +6,7 @@
 import { diarizeChannel, speakerLabel, summarizeSpeakers } from '../core/diarization.js';
 import { copyFloat32Channel, createAbortableYield } from './ui-yield.js';
 import { __resetOrtSessionsForTests, createOrtSession, forgetOrtSession, loadOrtRuntime } from './OrtRuntime.js';
+import { sortformerEnabled, SORTFORMER } from '../core/SortformerDiarization.js';
 import {
   DIARIZATION_MODEL_MANIFEST,
   verifyDiarizationModelBytes,
@@ -358,7 +359,7 @@ export async function detectSpeakers(clean, sampleRate, { signal = null } = {}) 
   if (!mono?.length) return { segments: [], speakers: [], method: 'none', status: 'ok' };
 
   const throwIfAborted = () => { if (signal?.aborted) throw abortError(); };
-  let onnxReason = 'onnxruntime-web not loaded';
+  let onnxReason = sortformerEnabled() ? `Sortformer opt-in on but ${SORTFORMER.file} (492MB) not installed locally; falling back` : 'onnxruntime-web not loaded';
   try {
     throwIfAborted();
     if (!onnxDiarizationEnabled()) {
