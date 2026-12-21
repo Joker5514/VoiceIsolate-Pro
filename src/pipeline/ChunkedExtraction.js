@@ -30,6 +30,45 @@ function fail(code, message, segment) {
   return error;
 }
 
+/** ORT WebGPU mapped-buffer rejection: window too large for this GPU. */
+export function isGpuBufferLimitError(error) {
+  return /createBuffer|mappedAtCreation/i.test(String(error?.message || error || ''));
+}
+
+/**
+ * Run one window; on a GPU buffer-limit rejection, split the core in half
+ * (each half keeps full model context from the original window) and retry,
+ * instead of failing the whole ingest. `input` may be detached by the
+ * failed attempt (transferOwned), so callers pass a retained copy.
+ * Output length always equals the original window length; only the core
+ * region is meaningful to the caller, context is filled where available.
+ */
+export async function processWindowWithBufferRetry(processWindow, retained, sampleRate, info, contextFrames) {
+  const windowFrames = retained[0].length;
+  const coreStart = info.coreOffset ?? 0;
+  const coreLen = info.emitLen ?? windowFrames;
+  try {
+    return await processWindow(retained.map((ch) => ch.slice()), sampleRate, info);
+  } catch (error) {
+    if (!isGpuBufferLimitError(error) || coreLen <= 2048) throw error;
+    const half = Math.floor(coreLen / 2 / 1024) * 1024 || 1024;
+    const out = retained.map(() => new Float32Array(windowFrames));
+    for (const [subStart, subLen] of [[coreStart, half], [coreStart + half, coreLen - half]]) {
+      const readStart = Math.max(0, subStart - contextFrames);
+      const readEnd = Math.min(windowFrames, subStart + subLen + contextFrames);
+      const subInput = retained.map((ch) => ch.slice(readStart, readEnd));
+      const sub = await processWindowWithBufferRetry(processWindow, subInput, sampleRate, {
+        ...info, emitLen: subLen, coreOffset: subStart - readStart, splitRetry: true,
+      }, contextFrames);
+      for (let c = 0; c < out.length; c++) {
+        out[c].set(sub[c].subarray(subStart - readStart, subStart - readStart + subLen), subStart);
+      }
+    }
+    traceIngest('ingest.decode.chunk', { index: info.index, splitRetry: true, windowFrames, coreFrames: coreLen });
+    return out;
+  }
+}
+
 function readPcmSample(view, offset, meta) {
   const container = meta.blockAlign / meta.channels;
   const bits = meta.bitDepth;
@@ -368,7 +407,7 @@ export async function runChunkedExtraction(file, plan, options = {}) {
       const coreSnapshot = input.map((ch) => ch.slice(coreOffset, coreOffset + emitLen));
       let processed;
       try {
-        const _it = Date.now(); processed = await options.processWindow(input, SAMPLE_RATE, { index, emitStart, emitLen, signal: options.signal }); const _ims = Date.now() - _it; _inferMs += _ims; traceIngest('ingest.decode.chunk', { index, inferenceMs: _ims, windowFrames: readCount, coreFrames: emitLen });
+        const _it = Date.now(); processed = await processWindowWithBufferRetry(options.processWindow, input, SAMPLE_RATE, { index, emitStart, emitLen, coreOffset, signal: options.signal }, chunk.contextFrames); const _ims = Date.now() - _it; _inferMs += _ims; traceIngest('ingest.decode.chunk', { index, inferenceMs: _ims, windowFrames: readCount, coreFrames: emitLen });
       } catch (error) {
         segment.state = 'failed';
         error.segment = segment;

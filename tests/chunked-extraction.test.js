@@ -450,3 +450,36 @@ describe('onFirstWindow preview hook', () => {
     expect(result.kind).toBe('file');
   });
 });
+
+test('WebGPU createBuffer rejection splits the window and completes instead of failing ingest', async () => {
+  const total = 20000;
+  const plan = planFor(total, { core: 8192, context: 1024, fade: 1024 });
+  let rejections = 0;
+  const result = await chunked.runChunkedExtraction(null, plan, {
+    sink: 'memory',
+    readWindow: (start, count) => tone(start, count),
+    processWindow: async (input) => {
+      if (input[0].length > 6144) {
+        rejections += 1;
+        throw new Error("Failed to execute 'createBuffer' on 'GPUDevice': createBuffer failed, size (2098176) is too large for the implementation when mappedAtCreation == true");
+      }
+      return input.map((ch) => new Float32Array(ch));
+    },
+  });
+  expect(rejections).toBeGreaterThan(0);
+  expect(result.frames).toBe(total);
+  expect(result.segments.every((s) => s.state === 'done')).toBe(true);
+  const expected = tone(0, total)[0];
+  let peak = 0;
+  for (let i = 0; i < total; i++) peak = Math.max(peak, Math.abs(result.clean[0][i] - expected[i]));
+  expect(peak).toBe(0);
+});
+
+test('non-GPU window errors still fail the ingest', async () => {
+  const plan = planFor(9000);
+  await expect(chunked.runChunkedExtraction(null, plan, {
+    sink: 'memory',
+    readWindow: (start, count) => tone(start, count),
+    processWindow: async () => { throw new Error('model exploded'); },
+  })).rejects.toThrow('model exploded');
+});

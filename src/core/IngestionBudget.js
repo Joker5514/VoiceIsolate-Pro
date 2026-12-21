@@ -281,6 +281,16 @@ const PROFILE_BY_TIER = Object.freeze({
 const CORE_SECONDS = Object.freeze({ HIGH: 45, BALANCED: 20, CONSTRAINED: 8 });
 /** First window on a longer plan (BALANCED 20 s, HIGH 45 s). Hop-aligned at plan time. */
 const FIRST_CORE_SECONDS = CORE_SECONDS.CONSTRAINED;
+/**
+ * Hard cap on one inference window (core + context both sides).
+ * Dec 20 2026, Randy's S24 stems run: a 400,384-frame window inferred fine
+ * on WebGPU, the next 992,256-frame window died in ORT with
+ * "createBuffer failed, size (2098176) is too large ... mappedAtCreation".
+ * The mapped-buffer limit is a GPU/driver property the plan cannot query,
+ * so no tier/profile may plan a window larger than the proven-safe size.
+ * Inference cost is per-frame, so this costs only extra context overlap.
+ */
+export const MAX_INFERENCE_WINDOW_FRAMES = 400384;
 
 /** Resident copies of one window: input, model output, stitch tail, decoder block. */
 const CHUNK_RESIDENT_COPIES = 4;
@@ -354,7 +364,7 @@ export function planChunkWindow(estimate, budget, contract, profile = 'AUTO') {
       : profile === 'HIGH' ? CORE_SECONDS.HIGH
         : (CORE_SECONDS[tier] || CORE_SECONDS.CONSTRAINED);
   const preferred = Math.round(seconds * rate);
-  let core = Math.min(preferred, maxFrames - 2 * context);
+  let core = Math.min(preferred, maxFrames - 2 * context, MAX_INFERENCE_WINDOW_FRAMES - 2 * context);
   core = Math.floor(core / hop) * hop;
   const viable = Boolean(contract?.chunkable) && core >= hop * 2 && Number.isFinite(estimate?.duration);
   // A shorter first core cuts time-to-first-audio; later windows keep `core`.

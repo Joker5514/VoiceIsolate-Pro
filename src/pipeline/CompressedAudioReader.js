@@ -1003,9 +1003,29 @@ async function openDecoderStream(file, info) {
       const batchSize = sampleIndex < individualUntil ? 1 : 16;
       const limit = Math.min(info.samples.length, sampleIndex + batchSize);
       try {
+        // One slice for a contiguous batch: per-packet file.slice() on
+        // Android content-provider files cost ~0.5 s/packet in Randy's
+        // Dec 20 stems log (3 min to decode one 20 s chunk).
+        let batchBytes = null;
+        let batchBase = 0;
+        {
+          const first = info.samples[sampleIndex];
+          const last = info.samples[limit - 1];
+          let contiguous = Boolean(first && last);
+          for (let i = sampleIndex + 1; contiguous && i < limit; i++) {
+            const prev = info.samples[i - 1];
+            if (info.samples[i].offset !== prev.offset + prev.size) contiguous = false;
+          }
+          if (contiguous && limit - sampleIndex > 1) {
+            batchBase = first.offset;
+            batchBytes = new Uint8Array(await file.slice(batchBase, last.offset + last.size).arrayBuffer());
+          }
+        }
         for (; sampleIndex < limit; sampleIndex++) {
           const sample = info.samples[sampleIndex];
-          const bytes = new Uint8Array(await file.slice(sample.offset, sample.offset + sample.size).arrayBuffer());
+          const bytes = batchBytes
+            ? batchBytes.subarray(sample.offset - batchBase, sample.offset - batchBase + sample.size)
+            : new Uint8Array(await file.slice(sample.offset, sample.offset + sample.size).arrayBuffer());
           decoder.decode(new EncodedAudioChunk({
             type: 'key',
             timestamp: Math.round((sample.time / timescale) * 1e6),
