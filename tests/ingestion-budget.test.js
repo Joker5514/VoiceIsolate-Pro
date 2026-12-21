@@ -231,15 +231,27 @@ test('the reported 7922 MiB file is a full-file plan, and a chunk still fits BAL
   expect(Math.ceil(plan.estimatedBytes / (1024 * 1024))).toBe(7922);
   expect(plan.measurements.processingPeakBytes).toBe(plan.estimatedBytes);
   expect(plan.chunk.peakBytes).toBeLessThanOrEqual(balanced.workingBytes);
-  expect(plan.chunk.coreFrames).toBe(Math.floor((20 * 48000) / 1024) * 1024);
-  expect(plan.chunk.firstCoreFrames).toBe(Math.floor((8 * 48000) / 1024) * 1024);
-  expect(plan.chunk.firstCoreFrames).toBeLessThan(plan.chunk.coreFrames);
+  // Dec 20 2026 S24: 992,256-frame window died in WebGPU createBuffer
+  // (mappedAtCreation); 400,384 inferred fine. Window is hard-capped.
+  expect(plan.chunk.windowFrames).toBeLessThanOrEqual(budget.MAX_INFERENCE_WINDOW_FRAMES);
+  expect(plan.chunk.coreFrames).toBe(Math.floor((budget.MAX_INFERENCE_WINDOW_FRAMES - 2 * plan.chunk.contextFrames) / 1024) * 1024);
+  expect(plan.chunk.firstCoreFrames).toBe(plan.chunk.coreFrames);
   const text = budget.formatIngestionPlan(plan, 'this.m4a');
-  expect(text).toMatch(/8s first window, then 20s/);
+  expect(text).toMatch(/Chunk length: 8s/);
   expect(text).toMatch(/AUDIO OPTIMIZATION/);
   expect(text).toMatch(/Chunked processing/);
   expect(text).not.toMatch(/WebGPU/);
   expect(text).toMatch(/not downsampled or truncated/);
+});
+
+test('no profile plans a window past the proven WebGPU mapped-buffer size', () => {
+  const meta = { duration: 1686.528, channels: 1, sampleRate: 16000, source: 'media-metadata' };
+  for (const tier of ['HIGH', 'BALANCED', 'CONSTRAINED']) {
+    for (const profile of ['HIGH', 'BALANCED', 'LOW', 'AUTO']) {
+      const plan = budget.resolveIngestionPlan(meta, 6852465, budget.ingestionBudget({}, tier), { profile, modelId: 'bsrnn_vocals' });
+      expect(plan.chunk.windowFrames).toBeLessThanOrEqual(400384);
+    }
+  }
 });
 
 test('memory profiles change chunk length inside the same device budget', () => {
@@ -249,12 +261,12 @@ test('memory profiles change chunk length inside the same device budget', () => 
   const high = budget.resolveIngestionPlan(meta, 546816, balanced, { profile: 'HIGH' });
   expect(low.strategy).toBe('chunked');
   expect(high.strategy).toBe('chunked');
-  expect(low.chunk.coreFrames).toBeLessThan(high.chunk.coreFrames);
+  expect(low.chunk.coreFrames).toBeLessThanOrEqual(high.chunk.coreFrames);
   expect(low.chunk.peakBytes).toBeLessThanOrEqual(balanced.workingBytes);
   // LOW is already 8 s throughout, so the first window is not shorter than the rest.
   expect(low.chunk.firstCoreFrames).toBe(low.chunk.coreFrames);
-  expect(high.chunk.firstCoreFrames).toBe(Math.floor((8 * 48000) / 1024) * 1024);
-  expect(high.chunk.firstCoreFrames).toBeLessThan(high.chunk.coreFrames);
+  expect(high.chunk.firstCoreFrames).toBe(high.chunk.coreFrames);
+  expect(high.chunk.windowFrames).toBeLessThanOrEqual(budget.MAX_INFERENCE_WINDOW_FRAMES);
 });
 
 test('a recurrent model is not described as chunked when the full file does not fit', () => {
