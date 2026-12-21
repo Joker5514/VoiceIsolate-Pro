@@ -1000,7 +1000,14 @@ async function openDecoderStream(file, info) {
         decodedEnd,
         primingLeft,
       };
-      const batchSize = sampleIndex < individualUntil ? 1 : 16;
+      // Size the batch to cover the rest of the requested window in one
+      // contiguous file.slice(): on Android content-provider files each
+      // slice cost ~1 s in Randy's Dec 20 log, so 16-packet batches meant
+      // ~6 slices (~6 s) of decode gap per chunk. Cap bounds overshoot.
+      const framesPerPacket = Math.max(1, ((info.samples[sampleIndex]?.duration || 1024) * sourceRate) / timescale);
+      const batchSize = sampleIndex < individualUntil
+        ? 1
+        : Math.min(512, Math.max(16, Math.ceil((sourceFrame - decodedEnd) / framesPerPacket) + 2));
       const limit = Math.min(info.samples.length, sampleIndex + batchSize);
       try {
         // One slice for a contiguous batch: per-packet file.slice() on
@@ -1033,7 +1040,7 @@ async function openDecoderStream(file, info) {
             data: bytes,
           }));
         }
-        if ((decoder.decodeQueueSize || 0) > 8 || tolerant) await waitDrained();
+        if ((decoder.decodeQueueSize || 0) > 256 || tolerant) await waitDrained();
       } catch (error) {
         if (!tolerant) throw error;
         for (const data of pending.splice(0)) { try { data.close(); } catch { /* closed */ } }
