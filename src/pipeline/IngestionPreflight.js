@@ -1,5 +1,6 @@
 /** Shared by Landing FileIngestion and the Engineer's deferred decode path. */
 import { readDeviceSignals, selectPerformanceTier } from '../core/PerformanceTier.js';
+import { autoTune } from '../core/DeviceAutoTuner.js';
 import {
   budgetError, chainChunkContract, estimateIngestionMemory, ingestionBudget, resolveIngestionPlan,
 } from '../core/IngestionBudget.js';
@@ -185,14 +186,18 @@ export async function preflightIngestion(file, {
     throw error;
   }
   const signals = readDeviceSignals();
-  const tier = selectPerformanceTier(signals);
+  // AUTO = device auto-tuner (WebGPU/battery/cache); explicit profile overrides.
+  const { tuning } = await autoTune(globalThis, { override: profile === 'AUTO' ? null : profile });
+  const tier = tuning.performanceTier || selectPerformanceTier(signals);
   const budget = ingestionBudget(signals, tier);
   const contract = modelIds?.length ? chainChunkContract(modelIds) : undefined;
   const bitstream = metadata?.bitstream || null;
   if (metadata) delete metadata.bitstream;
   const estimate = resolveIngestionPlan(metadata, file.size, budget, {
-    profile, contract, modelId: modelIds?.[0],
+    profile: tuning.profile, contract, modelId: modelIds?.[0],
+    windowCapFrames: tuning.windowCapFrames,
   });
+  estimate.tuning = tuning;
   if (bitstream) estimate.bitstream = bitstream;
   // Full-file `decision: refuse` is not a dead end when a chunk window fits.
   emitIngestionDebug('preflight:plan', { strategy: estimate.strategy, duration: estimate.duration ?? null, estimatedBytes: estimate.estimatedBytes ?? null, budgetBytes: estimate.budgetBytes ?? null, tier: estimate.tier || tier, metadataSource: estimate.metadataSource || metadata?.source || null });
