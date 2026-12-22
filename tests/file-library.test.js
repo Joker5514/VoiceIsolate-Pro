@@ -222,3 +222,54 @@ describe('storage migrations (review follow-ups)', () => {
     expect(await Derived.loadStemsDurable('f-rev', ['bsrnn_vocals'])).toMatchObject({ sampleRate: 48000 });
   }, 15000);
 });
+
+describe('library-open bug: dead rows, honest reasons, prune', () => {
+  test('meta without blobRef reports missing-blob-ref', async () => {
+    const meta = await FileLibrary.importFile(makeFile([31, 32, 33], 'dead-ref.wav', 'audio/wav'), { mode: 'library' });
+    await FileLibrary.updateFileMeta(meta.id, { blobRef: null });
+    const probe = await FileLibrary.inspectLibraryFile(meta.id);
+    expect(probe.available).toBe(false);
+    expect(probe.reason).toBe('missing-blob-ref');
+    expect(await FileLibrary.openSourceFile(meta.id)).toBeNull();
+  }, 15000);
+
+  test('meta with missing blob reports missing-blob; unknown id missing-meta', async () => {
+    const meta = await FileLibrary.importFile(makeFile([41, 42, 43], 'dead-blob.wav', 'audio/wav'), { mode: 'library' });
+    await FileLibrary.updateFileMeta(meta.id, { blobRef: { backend: 'idb', path: 'source:does-not-exist' } });
+    const probe = await FileLibrary.inspectLibraryFile(meta.id);
+    expect(probe).toMatchObject({ available: false, reason: 'missing-blob' });
+    expect(await FileLibrary.inspectLibraryFile('no-such-id')).toMatchObject({ available: false, reason: 'missing-meta' });
+  }, 15000);
+
+  test('prune removes dead metadata only and keeps live rows (over-cap legacy)', async () => {
+    const deadIds = [];
+    for (let i = 0; i < 7; i++) {
+      const m = await FileLibrary.importFile(makeFile([60 + i, 61 + i, 62 + i], `legacy-${i}.wav`, 'audio/wav'), { mode: 'library' });
+      await FileLibrary.updateFileMeta(m.id, { blobRef: null });
+      deadIds.push(m.id);
+    }
+    const live = await FileLibrary.importFile(makeFile([51, 52, 53, 54], 'live.wav', 'audio/wav'), { mode: 'library' });
+    const { pruned } = await FileLibrary.pruneDeadLibraryRows();
+    // Import cap may already evict some legacy rows; prune must clear the rest.
+    expect(pruned.length).toBeGreaterThan(0);
+    for (const id of pruned) expect(deadIds).toContain(id);
+    expect(pruned).not.toContain(live.id);
+    const listed = await FileLibrary.listLibraryFiles();
+    expect(listed.some((f) => f.id === live.id)).toBe(true);
+    expect(listed.some((f) => deadIds.includes(f.id))).toBe(false);
+    expect((await FileLibrary.openSourceFile(live.id))?.file.size).toBe(4);
+  }, 15000);
+
+  test('UI marks unavailable, offers prune, honest toast (source contract)', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const ui = fs.readFileSync(path.join(process.cwd(), 'src/presentation/FileLibraryUI.js'), 'utf8');
+    const app = fs.readFileSync(path.join(process.cwd(), 'public/app/app.js'), 'utf8');
+    expect(ui).toMatch(/inspectLibraryFile/);
+    expect(ui).toMatch(/is-unavailable/);
+    expect(ui).toMatch(/pruneDeadLibraryRows/);
+    expect(ui).toMatch(/unavailable/);
+    expect(app).toMatch(/missing from this browser storage/);
+    expect(app).not.toMatch(/it may have been deleted/);
+  });
+});

@@ -345,6 +345,62 @@ export async function getFileMeta(id) {
  * @param {string} id
  * @returns {Promise<{ file: File, meta: LibraryFileMeta }|null>}
  */
+/**
+ * Probe whether a catalog row still has readable bytes, with a reason code
+ * so the UI never has to guess "deleted". Reasons: ok, missing-meta,
+ * missing-blob-ref, missing-blob, empty-blob, read-error.
+ * @param {string} id
+ * @returns {Promise<{available:boolean, reason:string, meta:object|null}>}
+ */
+export async function inspectLibraryFile(id) {
+  if (!id) return { available: false, reason: 'missing-meta', meta: null };
+  if (_ephemeral.has(id)) return { available: true, reason: 'ok', meta: _ephemeral.get(id).meta };
+  const meta = await getFileMeta(id);
+  if (!meta) return { available: false, reason: 'missing-meta', meta: null };
+  if (!meta.blobRef) return { available: false, reason: 'missing-blob-ref', meta };
+  let blob;
+  try {
+    blob = await readSourceBlob(meta.blobRef);
+  } catch {
+    return { available: false, reason: 'read-error', meta };
+  }
+  if (!blob) return { available: false, reason: 'missing-blob', meta };
+  if ((Number(meta.size) || 0) > 0 && blob.size === 0) {
+    return { available: false, reason: 'empty-blob', meta };
+  }
+  return { available: true, reason: 'ok', meta };
+}
+
+/**
+ * One-tap prune of dead catalog rows: metadata only, bytes already gone.
+ * Each row is re-probed immediately before removal, so a row whose blob
+ * still reads is never deleted. Project rows are left alone.
+ * @returns {Promise<{pruned:string[], kept:number}>}
+ */
+export async function pruneDeadLibraryRows() {
+  const rows = (await listAllRows()).filter((m) => m.inLibrary !== false && !m.projectId);
+  const pruned = [];
+  let kept = 0;
+  for (const row of rows) {
+    const probe = await inspectLibraryFile(row.id);
+    if (probe.available) { kept++; continue; }
+    try {
+      const db = await openLibraryDb();
+      const tx = idbTransaction(db, META_STORE, 'readwrite');
+      await idbDelete(tx.objectStore(META_STORE), row.id);
+      await idbTxDone(tx);
+      pruned.push(row.id);
+    } catch { kept++; }
+  }
+  if (pruned.length) {
+    const session = await getSessionState();
+    if (session?.activeFileId && pruned.includes(session.activeFileId)) {
+      await setSessionState({ activeFileId: null, updatedAt: Date.now() });
+    }
+  }
+  return { pruned, kept };
+}
+
 export async function openSourceFile(id) {
   if (!id) return null;
   if (_ephemeral.has(id)) {
@@ -509,6 +565,8 @@ export default {
   listLibraryFiles,
   getFileMeta,
   openSourceFile,
+  inspectLibraryFile,
+  pruneDeadLibraryRows,
   updateFileMeta,
   removeFromLibrary,
   deleteFilePermanently,

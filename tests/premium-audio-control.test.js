@@ -97,3 +97,47 @@ describe('premium audio control module', () => {
     expect(css).toMatch(/#reprocessBtn/);
   });
 });
+
+describe('hover box visibility', () => {
+  test('hide completely disappears, edge tab hover/focus/click reveals', async () => {
+    const { bindHoverBoxVisibility } = await import('../src/presentation/PremiumAudioControl.js');
+    const mk = () => {
+      const listeners = {};
+      return {
+        dataset: {}, hidden: false, attrs: {},
+        classList: { toggle(c, on) { this[c] = on; } },
+        addEventListener(t, fn) { listeners[t] = fn; },
+        setAttribute(k, v) { this.attrs[k] = v; },
+        focus() { this.focused = true; },
+        fire(t, ev = {}) { listeners[t]?.({ preventDefault() {}, stopPropagation() {}, ...ev }); },
+      };
+    };
+    const box = mk(); const hideButton = mk(); const edgeTab = mk();
+    const store = { v: {}, getItem(k) { return this.v[k] ?? null; }, setItem(k, val) { this.v[k] = val; } };
+    const ctl = bindHoverBoxVisibility({ box, hideButton, edgeTab, storage: store, key: 'k' });
+    expect(box.hidden).toBe(false); expect(edgeTab.hidden).toBe(true);
+    hideButton.fire('click');
+    expect(ctl.isHidden()).toBe(true); expect(box.hidden).toBe(true); expect(edgeTab.hidden).toBe(false);
+    expect(store.v.k).toBe('1');
+    edgeTab.fire('mouseenter');
+    expect(box.hidden).toBe(false); expect(edgeTab.hidden).toBe(true);
+    hideButton.fire('click'); edgeTab.fire('focus');
+    expect(box.hidden).toBe(false);
+    box.fire('keydown', { key: 'Escape' });
+    expect(box.hidden).toBe(true);
+    edgeTab.fire('click');
+    expect(box.hidden).toBe(false);
+  });
+
+  test('stems page wires hover box to existing controls (source contract)', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const html = fs.readFileSync(path.join(process.cwd(), 'public/index.html'), 'utf8');
+    const js = fs.readFileSync(path.join(process.cwd(), 'public/landing.js'), 'utf8');
+    expect(html).toMatch(/hoverBoxHideBtn/);
+    expect(html).toMatch(/hoverBoxEdgeTab/);
+    expect(html).toMatch(/hoverPauseBtn/);
+    expect(js).toMatch(/bindHoverBoxVisibility/);
+    expect(js).toMatch(/target\.click\(\)/);
+  });
+});

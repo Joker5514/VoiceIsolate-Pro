@@ -74,6 +74,25 @@ export function mountFileLibraryUI(app) {
     refreshBtn.addEventListener('click', () => refreshLibraryList(app));
   }
 
+  const pruneBtn = document.getElementById('libraryPruneBtn');
+  if (pruneBtn) {
+    pruneBtn.addEventListener('click', async () => {
+      pruneBtn.disabled = true;
+      try {
+        const { pruned } = await FileLibrary.pruneDeadLibraryRows();
+        await refreshLibraryList(app);
+        app.showNotification?.(
+          pruned.length
+            ? `Pruned ${pruned.length} unavailable library entr${pruned.length === 1 ? 'y' : 'ies'} (metadata only)`
+            : 'No unavailable library entries to prune',
+          'info',
+        );
+      } finally {
+        pruneBtn.disabled = false;
+      }
+    });
+  }
+
   const newProjBtn = document.getElementById('newProjectBtn');
   if (newProjBtn) {
     newProjBtn.addEventListener('click', async () => {
@@ -203,6 +222,12 @@ export async function refreshLibraryList(app) {
   const empty = document.getElementById('fileLibraryEmpty');
   if (!list) return;
   const files = await FileLibrary.listLibraryFiles();
+  // Probe bytes so dead rows are marked unavailable instead of looking openable.
+  const probes = new Map();
+  for (const meta of files) {
+    probes.set(meta.id, await FileLibrary.inspectLibraryFile(meta.id).catch(() => ({ available: false, reason: 'read-error' })));
+  }
+  const deadCount = files.filter((m) => !probes.get(m.id)?.available).length;
   list.innerHTML = '';
   if (empty) empty.hidden = files.length > 0;
 
@@ -211,6 +236,12 @@ export async function refreshLibraryList(app) {
     li.className = 'file-lib-item';
     li.dataset.fileId = meta.id;
     if (app._libraryFileId === meta.id) li.classList.add('is-active');
+    const probe = probes.get(meta.id);
+    const unavailable = !probe?.available;
+    if (unavailable) {
+      li.classList.add('is-unavailable');
+      li.dataset.unavailableReason = probe?.reason || 'missing-blob';
+    }
 
     const title = document.createElement('button');
     title.type = 'button';
@@ -219,9 +250,16 @@ export async function refreshLibraryList(app) {
     const dur = Number.isFinite(meta.duration) ? `${meta.duration.toFixed(1)}s` : '—';
     title.innerHTML = `<span class="file-lib-name"></span><span class="file-lib-meta"></span>`;
     title.querySelector('.file-lib-name').textContent = meta.originalFilename || meta.id;
-    title.querySelector('.file-lib-meta').textContent =
-      `${sizeMb} MB · ${dur} · ${meta.processingStatus || 'imported'}`;
+    title.querySelector('.file-lib-meta').textContent = unavailable
+      ? `${sizeMb} MB · ${dur} · unavailable — file data missing from this browser storage`
+      : `${sizeMb} MB · ${dur} · ${meta.processingStatus || 'imported'}`;
+    if (unavailable) {
+      title.disabled = true;
+      title.setAttribute('aria-disabled', 'true');
+      title.title = 'File data is missing from this browser storage; prune removes this entry';
+    }
     title.addEventListener('click', () => {
+      if (unavailable) return;
       app.openLibraryFile?.(meta.id);
     });
 
@@ -271,8 +309,16 @@ export async function refreshLibraryList(app) {
   const badge = document.getElementById('libraryCountBadge');
   if (badge) {
     const max = FileLibrary.MAX_LIBRARY_TRACKS || 5;
-    badge.textContent = `${files.length}/${max}`;
-    badge.title = `Library tracks (max ${max})`;
+    const live = files.length - deadCount;
+    badge.textContent = deadCount ? `${live}/${max} · ${deadCount} unavailable` : `${files.length}/${max}`;
+    badge.title = deadCount
+      ? `${live} openable library tracks (max ${max}); ${deadCount} unavailable entries can be pruned`
+      : `Library tracks (max ${max})`;
+  }
+  const pruneBtn = document.getElementById('libraryPruneBtn');
+  if (pruneBtn) {
+    pruneBtn.hidden = deadCount === 0;
+    pruneBtn.textContent = deadCount ? `Prune ${deadCount} unavailable` : 'Prune unavailable';
   }
 }
 
