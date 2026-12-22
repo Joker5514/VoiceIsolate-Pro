@@ -143,13 +143,18 @@ describe('hover box visibility', () => {
     expect(js).toMatch(/target\.click\(\)/);
   });
 
-  test('mobile dock is viewport-fixed above the consensus rail (Dec 22 regression)', async () => {
+  test('mobile dock is viewport-fixed flush bottom, no menu-over-menu float (Dec 22 regression)', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
     const css = fs.readFileSync(path.join(process.cwd(), 'public/stems-overhaul.css'), 'utf8');
     // landing.js appends the dock to <body>: sticky left it at page end.
     expect(css).toMatch(/details#landingTransport\.v3-transport\.pac \{[^}]*position:\s*fixed !important/);
-    expect(css).toMatch(/@media \(max-width: 1099px\) \{[\s\S]*?details#landingTransport\.v3-transport\.pac \{[^}]*bottom:\s*calc\(var\(--vip-dock-peek/);
+    // Rail is static in-flow, so peek+actionbar reservation floated the mini
+    // dock 121px up with page menus peeking underneath. Flush bottom instead.
+    expect(css).toMatch(/@media \(max-width: 1099px\) \{[\s\S]*?details#landingTransport\.v3-transport\.pac \{[^}]*bottom:\s*0 !important/);
+    expect(css).not.toMatch(/details#landingTransport\.v3-transport\.pac \{[^}]*bottom:\s*calc\(var\(--vip-dock-peek/);
+    expect(css).toMatch(/scroll-padding-bottom:\s*calc\(176px/);
+    expect(css).toMatch(/@media \(max-width: 768px\) \{[\s\S]*?#landingReady \{ display: none !important; \}/);
     expect(css).toMatch(/html body\.v3 \{ overflow-x: clip !important; \}/);
     expect(css).toMatch(/\.pac-bar__seek,[\s\S]*?min-width: 0 !important/);
     // Edge tab is a real 44px tap target, not hover-only 28px.
