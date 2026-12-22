@@ -2,6 +2,9 @@
  * Device auto-tuner: scan once, pick Fast/Balanced/Quality, cache it.
  * Pure decision (`tuneDevice`) + guarded probes. Never raises the proven
  * inference-window hard cap; only ever lowers it for weak devices.
+ * AUD-008/009: benchmark hook is optional injection (no production caller
+ * yet); workerCount is advisory tuning output, not yet consumed by the
+ * ORT/worker pool — do not treat it as a live parallelism knob.
  */
 import { PerformanceTier, readDeviceSignals, selectPerformanceTier } from './PerformanceTier.js';
 import { MAX_INFERENCE_WINDOW_FRAMES } from './IngestionBudget.js';
@@ -67,7 +70,8 @@ function fingerprint(s) {
   return [s.deviceMemory || 0, s.hardwareConcurrency || 0, s.coarsePointer ? 1 : 0,
     s.saveData ? 1 : 0, Math.round((Number(s.viewportWidth)||0)/200),
     s.webgpu?.available ? 1 : 0, s.webgpu?.isFallbackAdapter ? 1 : 0,
-    s.webgpu?.maxBufferSize || 0].join('|');
+    s.webgpu?.maxBufferSize || 0, s.modelId || '', s.diarizerOptIn ? 1 : 0,
+    s.params ? JSON.stringify(s.params) : ''].join('|');
 }
 function validTuning(t){return t && ORDER.includes(t.tier) && Number.isFinite(t.windowCapFrames) && t.windowCapFrames>0 && t.windowCapFrames<=MAX_INFERENCE_WINDOW_FRAMES;}
 
