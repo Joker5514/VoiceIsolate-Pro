@@ -2,6 +2,9 @@
  * Device auto-tuner: scan once, pick Fast/Balanced/Quality, cache it.
  * Pure decision (`tuneDevice`) + guarded probes. Never raises the proven
  * inference-window hard cap; only ever lowers it for weak devices.
+ * AUD-008/009: benchmark hook is optional injection (no production caller
+ * yet); workerCount is advisory tuning output, not yet consumed by the
+ * ORT/worker pool — do not treat it as a live parallelism knob.
  */
 import { PerformanceTier, readDeviceSignals, selectPerformanceTier } from './PerformanceTier.js';
 import { MAX_INFERENCE_WINDOW_FRAMES } from './IngestionBudget.js';
@@ -44,7 +47,7 @@ export function tuneDevice(s = {}) {
   return Object.freeze({
     tier, ...preset,
     windowCapFrames: Math.min(preset.windowCapFrames, MAX_INFERENCE_WINDOW_FRAMES),
-    workerCount: Math.max(1, Math.min(preset.maxWorkers, cores - 1 || 1)),
+    workerCount: Math.max(1, Math.min(preset.maxWorkers, cores - 1 || 1)), hardwareConcurrency: cores,
     provider: gpu.available ? 'webgpu' : 'wasm',
     label: `Optimized for your device: ${tier[0]}${tier.slice(1).toLowerCase()}`,
     reasons: Object.freeze(reasons),
@@ -58,20 +61,25 @@ export function applyOverride(tuning, override) {
   const preset = PRESETS[map[override]];
   return Object.freeze({ ...tuning, tier: map[override], ...preset,
     windowCapFrames: Math.min(preset.windowCapFrames, MAX_INFERENCE_WINDOW_FRAMES),
-    workerCount: Math.min(tuning.workerCount, preset.maxWorkers) || 1,
+    workerCount: Math.max(1, Math.min(preset.maxWorkers, (Number(tuning.hardwareConcurrency)||2) - 1 || 1)),
     label: `Manual: ${override}`, reasons: Object.freeze([...tuning.reasons, 'user-override']) });
 }
 
+export const DEVICE_PROFILE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 function fingerprint(s) {
   return [s.deviceMemory || 0, s.hardwareConcurrency || 0, s.coarsePointer ? 1 : 0,
-    s.webgpu?.available ? 1 : 0, s.webgpu?.maxBufferSize || 0].join('|');
+    s.saveData ? 1 : 0, Math.round((Number(s.viewportWidth)||0)/200),
+    s.webgpu?.available ? 1 : 0, s.webgpu?.isFallbackAdapter ? 1 : 0,
+    s.webgpu?.maxBufferSize || 0, s.modelId || '', s.diarizerOptIn ? 1 : 0,
+    s.params ? JSON.stringify(s.params) : ''].join('|');
 }
+function validTuning(t){return t && ORDER.includes(t.tier) && Number.isFinite(t.windowCapFrames) && t.windowCapFrames>0 && t.windowCapFrames<=MAX_INFERENCE_WINDOW_FRAMES;}
 
 export function readCachedTuning(storage, signals) {
   try {
     const raw = (storage || globalThis.localStorage)?.getItem(DEVICE_PROFILE_KEY);
     const parsed = raw && JSON.parse(raw);
-    return parsed?.fingerprint === fingerprint(signals) && parsed.tuning ? parsed.tuning : null;
+    return parsed?.fingerprint === fingerprint(signals) && validTuning(parsed.tuning) && Date.now()-(parsed.at||0) < DEVICE_PROFILE_TTL_MS ? parsed.tuning : null;
   } catch { return null; }
 }
 export function cacheTuning(storage, signals, tuning) {

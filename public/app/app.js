@@ -313,7 +313,7 @@ const HeroExperience = (() => {
     }
     const cta = $('heroCtaProcess');
     const busy = !!(appRef && appRef.isProcessing);
-    if (cta && enableProcess && !busy) cta.disabled = false;
+    if (cta) cta.disabled = !enableProcess || busy;
   }
 
   function syncAliasControls() {

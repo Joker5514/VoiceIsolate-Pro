@@ -629,3 +629,18 @@ if (typeof window !== 'undefined') {
   window.ensureWhisperHunterInstance = ensureWhisperHunterInstance;
   window.buildHeuristicMask = buildHeuristicMask;
 }
+/** AUD-002: CSS-visible != non-zero box on mobile. Guard layout, defer via RO. */
+export function ensureWhisperHunterLayout(el, RO = globalThis.ResizeObserver) {
+  if (!el?.getBoundingClientRect) return false;
+  const fix = () => { const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) { el.dataset.layoutOk = '1'; return true; }
+    el.style.minHeight = el.style.minHeight || '44px'; el.style.minWidth = el.style.minWidth || '120px';
+    el.dataset.layoutOk = '0'; return false; };
+  if (fix()) return true;
+  if (typeof RO === 'function') { const ro = new RO(() => { if (fix()) ro.disconnect(); }); ro.observe(el); }
+  return false;
+}
+if (typeof document !== 'undefined') {
+  const boot = () => ensureWhisperHunterLayout(document.getElementById('btn-whisper-hunter'));
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+}
