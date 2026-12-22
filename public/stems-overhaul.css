@@ -697,20 +697,64 @@ html body.v3 details#landingTransport .pac-process button {
   max-width: 100% !important;
   min-width: 0 !important;
 }
-/* <=1099px the consensus rail is a fixed bottom sheet (peek + action bar);
-   sit the dock directly above it and reserve both heights so page content
-   and the rail's own bar are never clipped underneath. */
+/* <=1099px: the consensus rail is static in-flow (see above), NOT a fixed
+   bottom sheet, so reserving peek+actionbar floated the mini dock 121px
+   above the viewport bottom with page menus peeking out underneath it
+   (menu-over-menu, Dec 22). Pin flush to the bottom, cap the expanded
+   panel so it scrolls instead of covering the Import menu, and reserve
+   scroll space so anchors stop above the dock. */
 @media (max-width: 1099px) {
   html body.v3 > details#landingTransport.v3-transport.pac,
   html body.v3 details#landingTransport.v3-transport.pac {
-    bottom: calc(var(--vip-dock-peek, 60px) + var(--vip-actionbar, 0px) + env(safe-area-inset-bottom, 0px)) !important;
+    bottom: 0 !important;
+    max-height: 62dvh !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain !important;
   }
   html body.v3 {
-    padding-bottom: calc(var(--vip-dock-peek, 60px) + var(--vip-actionbar, 0px) + 190px + env(safe-area-inset-bottom, 0px)) !important;
+    padding-bottom: calc(176px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  html {
+    scroll-padding-bottom: calc(176px + env(safe-area-inset-bottom, 0px)) !important;
   }
   html body.v3 aside#vipConsensusRail .vip-dock-head { flex-wrap: wrap !important; }
   html body.v3 aside#vipConsensusRail .vip-mode-row { flex: 1 1 120px !important; min-width: 0 !important; }
   html body.v3 aside#vipConsensusRail .vip-mode-chip { min-width: 0 !important; }
+}
+
+/* Phone mini bar: one compact transport row + seek row. The status sentence
+   forced a third wrapped row (149px dock covering Import controls). */
+@media (max-width: 768px) {
+  html body.v3 details#landingTransport summary.pac-bar {
+    row-gap: 4px !important;
+    column-gap: 6px !important;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  html body.v3 details#landingTransport #landingReady { display: none !important; }
+  /* Pause/stop proxies + play-collapse duplicate expanded-panel controls;
+     dropping them lets play/time/Hide/Process share one row on phones. */
+  html body.v3 details#landingTransport #hoverPauseBtn,
+  html body.v3 details#landingTransport #hoverStopBtn,
+  html body.v3 details#landingTransport #playCollapseToggle { display: none !important; }
+  html body.v3 details#landingTransport .pac-bar__seek {
+    order: 10 !important;
+    flex: 1 1 100% !important;
+  }
+  html body.v3 details#landingTransport .pac-process { margin-left: 0 !important; }
+  html body.v3 details#landingTransport .pac-chevron { display: none !important; }
+  html body.v3 details#landingTransport .pac-process button {
+    min-height: 44px !important;
+    padding: 0 8px !important;
+    font-size: 11px !important;
+    white-space: nowrap !important;
+  }
+  html body.v3 details#landingTransport #timeReadout {
+    font-size: 11px !important;
+    white-space: nowrap !important;
+  }
+  html body.v3 details#landingTransport .vip-hoverbox-hide {
+    padding: 0 8px !important;
+  }
 }
 
 html body.v3 details#landingTransport .tp-time-wrap {
