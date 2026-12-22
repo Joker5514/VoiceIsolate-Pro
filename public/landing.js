@@ -45,6 +45,7 @@ import { copyFloat32Channel, createYieldBudget } from '/src/pipeline/ui-yield.js
 import { resetTimings, stageEnd, stageStart } from '/src/pipeline/PipelineTiming.js';
 import { paintSeekFill, wireTransportRegion } from '/src/presentation/TransportRegionControls.js';
 import {
+  bindHoverBoxVisibility,
   bindTransportOpen,
   formatTransportSelection,
   guardTransportSummary,
@@ -2747,6 +2748,28 @@ mountExplainBullets(document.getElementById('quickCleanStatus')?.parentElement, 
   });
   // Leave the tilted mixer. perspective on that card would trap position:fixed.
   if (transport.parentElement !== document.body) document.body.append(transport);
+  // Floating hover box: same transport dock (Play / seek / Isolate & Enhance
+  // in the bar), plus pause/stop proxies that click the real controls, and a
+  // Hide toggle that makes it completely disappear behind an edge tab.
+  const edgeTab = document.getElementById('hoverBoxEdgeTab');
+  if (edgeTab && edgeTab.parentElement !== document.body) document.body.append(edgeTab);
+  bindHoverBoxVisibility({
+    box: transport,
+    hideButton: document.getElementById('hoverBoxHideBtn'),
+    edgeTab,
+    storage: store,
+    key: 'vip.landing.hoverBoxHidden',
+  });
+  for (const [proxyId, target] of [['hoverPauseBtn', ui.pauseBtn], ['hoverStopBtn', ui.stopBtn]]) {
+    const proxy = document.getElementById(proxyId);
+    if (!proxy || !target) continue;
+    const sync = () => { proxy.disabled = target.disabled; };
+    proxy.addEventListener('click', () => { if (!target.disabled) target.click(); });
+    sync();
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(sync).observe(target, { attributes: true, attributeFilter: ['disabled'] });
+    }
+  }
 })();
 ui.modelSelect.addEventListener('change', () => {
   if (ui.modelSelect.value === ENHANCE_OUTCOME_ID && enhanceGuard.warned) {

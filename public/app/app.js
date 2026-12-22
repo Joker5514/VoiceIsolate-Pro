@@ -4234,7 +4234,15 @@ class VoiceIsolatePro {
     try {
       const opened = await FileLibrary.openSourceFile(id);
       if (!opened?.file) {
-        this.showNotification('Could not open library file — it may have been deleted.', 'error');
+        const probe = await FileLibrary.inspectLibraryFile?.(id).catch(() => null);
+        const reason = probe?.reason || 'missing-blob';
+        structuredLog('warn', '[VIP] openLibraryFile unavailable', { reason });
+        this.showNotification(
+          reason === 'missing-meta'
+            ? 'That library entry no longer exists in this browser.'
+            : "File data is missing from this browser storage — prune the unavailable entry or re-import the file.",
+          'error',
+        );
         await refreshLibraryList(this);
         return;
       }

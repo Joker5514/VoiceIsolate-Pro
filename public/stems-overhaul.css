@@ -888,3 +888,24 @@ html body.v3 #enhancePanel button:not(.vip-btn):not(.btn):not(.vip-switch):not(.
   color: #F5F1ED !important;
   border: 1px solid rgba(214, 174, 101, 0.35) !important;
 }
+
+/* ── HOVER BOX: completely hideable transport + edge tab ─────────────── */
+html body.v3 details#landingTransport.is-hover-hidden,
+html body.v3 details#landingTransport[hidden] { display: none !important; }
+html body.v3 .vip-hoverbox-controls { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; }
+html body.v3 .vip-hoverbox-hide { min-height: 44px; padding: 0 12px; font-size: 12px; }
+html body.v3 .vip-hoverbox-edge {
+  position: fixed; left: 50%; transform: translateX(-50%);
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 0px); z-index: 1200;
+  min-width: 96px; min-height: 28px; padding: 4px 16px 8px;
+  border-radius: 12px 12px 0 0; border: 1px solid rgba(214,174,101,.55);
+  border-bottom: 0; background: rgba(23,24,32,.92); color: #F1D69A;
+  font-size: 12px; letter-spacing: .04em; cursor: pointer; opacity: .55;
+}
+html body.v3 .vip-hoverbox-edge:hover,
+html body.v3 .vip-hoverbox-edge:focus-visible { opacity: 1; min-height: 44px; }
+html body.v3 .vip-hoverbox-edge[hidden] { display: none !important; }
+@media (max-width: 640px) {
+  html body.v3 .vip-hoverbox-controls .btn-tp { min-width: 44px; min-height: 44px; }
+  html body.v3 .vip-hoverbox-edge { min-width: 112px; }
+}

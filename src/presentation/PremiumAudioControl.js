@@ -142,3 +142,44 @@ export function stepSelect(select, direction) {
   }
   return select.value;
 }
+
+/**
+ * Floating hover box that can completely disappear: hide toggle removes the
+ * box from view (hidden + class), an edge tab stays reachable and reveals it
+ * on hover, focus, or tap/click. Escape while focus is inside also hides.
+ * Visual state only; callers keep their own playback/processing handlers.
+ */
+export function bindHoverBoxVisibility({ box, hideButton, edgeTab, storage = null, key = 'vip.hoverBoxHidden' } = {}) {
+  if (!box || box.dataset.hoverBoxWired === '1') return null;
+  box.dataset.hoverBoxWired = '1';
+  let hidden = false;
+  try { hidden = storage?.getItem(key) === '1'; } catch { hidden = false; }
+  const paint = () => {
+    box.hidden = hidden;
+    box.classList?.toggle('is-hover-hidden', hidden);
+    if (edgeTab) edgeTab.hidden = !hidden;
+    hideButton?.setAttribute?.('aria-expanded', hidden ? 'false' : 'true');
+    edgeTab?.setAttribute?.('aria-expanded', hidden ? 'false' : 'true');
+    try { storage?.setItem(key, hidden ? '1' : '0'); } catch { /* private mode */ }
+  };
+  const setHidden = (next, { focus = false } = {}) => {
+    hidden = Boolean(next);
+    paint();
+    if (focus) (hidden ? edgeTab : hideButton)?.focus?.();
+    return hidden;
+  };
+  hideButton?.addEventListener?.('click', (event) => {
+    event?.preventDefault?.();
+    event?.stopPropagation?.();
+    setHidden(true, { focus: true });
+  });
+  const reveal = () => { if (hidden) setHidden(false); };
+  edgeTab?.addEventListener?.('click', () => { reveal(); hideButton?.focus?.(); });
+  edgeTab?.addEventListener?.('mouseenter', reveal);
+  edgeTab?.addEventListener?.('focus', reveal);
+  box.addEventListener?.('keydown', (event) => {
+    if (event.key === 'Escape') setHidden(true, { focus: true });
+  });
+  paint();
+  return { setHidden, isHidden: () => hidden, reveal };
+}

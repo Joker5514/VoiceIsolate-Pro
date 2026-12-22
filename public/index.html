@@ -451,6 +451,11 @@
                   </span>
                   <span id="landingReady" class="pac-ready" data-state="idle">Ready</span>
                   <span class="pac-process vip-dock-process" id="landingProcessBar"></span>
+                  <span class="vip-hoverbox-controls" role="group" aria-label="Quick playback">
+                    <button id="hoverPauseBtn" class="btn btn-tp" type="button" disabled aria-label="Pause" title="Pause">&#9208;</button>
+                    <button id="hoverStopBtn" class="btn btn-tp" type="button" disabled aria-label="Stop" title="Stop">&#9209;</button>
+                    <button id="hoverBoxHideBtn" class="btn btn-tp vip-hoverbox-hide" type="button" aria-label="Hide controls" aria-expanded="true" aria-controls="landingTransport" title="Hide controls (hover bottom edge to bring back)">Hide</button>
+                  </span>
                   <span class="pac-chevron" aria-hidden="true"></span>
                 </summary>
                 <div class="pac-panel">
@@ -520,6 +525,8 @@
                   </div>
                 </div>
               </details>
+
+              <button id="hoverBoxEdgeTab" class="vip-hoverbox-edge" type="button" hidden aria-label="Show playback and isolate controls" aria-expanded="false" aria-controls="landingTransport" title="Show controls">Controls</button>
 
               <!-- Raw / Processed / Removed comparison -->
               <details class="compare-row v3-compare" id="compareRow" open aria-labelledby="compareLabel">

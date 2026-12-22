@@ -3086,10 +3086,16 @@ details.vip-workstation__canvas.vip-section:not([open]){min-height:0}
   flex-direction: column;
   gap: 0.35rem;
   max-height: 14rem;
-  overflow: auto;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
+.file-lib-item.is-unavailable { opacity: 0.72; border-style: dashed; }
+.file-lib-item.is-unavailable .file-lib-open { cursor: not-allowed; }
+.file-lib-meta { overflow-wrap: anywhere; }
 .file-lib-item {
   display: flex;
+  flex: 0 0 auto;
+  min-height: 3rem;
   align-items: stretch;
   gap: 0.35rem;
   border: 1px solid rgba(255, 255, 255, 0.08);
