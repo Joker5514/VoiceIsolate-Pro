@@ -44,3 +44,17 @@ test('autoTune caches profile, second run cached, label present', async () => {
   expect(first.cached).toBe(false); expect(second.cached).toBe(true);
   expect(first.tuning.label).toMatch(/Optimized for your device/);
 });
+
+test('AUD-006 override HIGH raises workerCount bounded by cores',()=>{
+  expect(applyOverride(tuneDevice(phone),'HIGH').workerCount).toBe(4);
+  expect(applyOverride(tuneDevice({...phone,hardwareConcurrency:2}),'HIGH').workerCount).toBe(1);
+});
+test('AUD-007 stale/invalid cache rejected',async()=>{
+  const {cacheTuning,readCachedTuning,DEVICE_PROFILE_KEY}=await import('../src/core/DeviceAutoTuner.js');
+  const store=new Map();const storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
+  cacheTuning(storage,phone,tuneDevice(phone));
+  expect(readCachedTuning(storage,phone)).toBeTruthy();
+  const raw=JSON.parse(store.get(DEVICE_PROFILE_KEY));raw.at=Date.now()-8*24*3600*1000;store.set(DEVICE_PROFILE_KEY,JSON.stringify(raw));
+  expect(readCachedTuning(storage,phone)).toBeNull();
+  expect(readCachedTuning(storage,{...phone,saveData:true})).toBeNull();
+});
