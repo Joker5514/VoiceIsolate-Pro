@@ -121,8 +121,10 @@ describe('hover box visibility', () => {
     expect(store.v.k).toBe('1');
     edgeTab.fire('mouseenter');
     expect(box.hidden).toBe(false); expect(edgeTab.hidden).toBe(true);
+    // Focus must NOT reveal: hiding focuses the edge tab, so focus-reveal
+    // instantly re-showed the box and Hide looked dead (Dec 22 mobile).
     hideButton.fire('click'); edgeTab.fire('focus');
-    expect(box.hidden).toBe(false);
+    expect(box.hidden).toBe(true);
     box.fire('keydown', { key: 'Escape' });
     expect(box.hidden).toBe(true);
     edgeTab.fire('click');
@@ -139,5 +141,19 @@ describe('hover box visibility', () => {
     expect(html).toMatch(/hoverPauseBtn/);
     expect(js).toMatch(/bindHoverBoxVisibility/);
     expect(js).toMatch(/target\.click\(\)/);
+  });
+
+  test('mobile dock is viewport-fixed above the consensus rail (Dec 22 regression)', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const css = fs.readFileSync(path.join(process.cwd(), 'public/stems-overhaul.css'), 'utf8');
+    // landing.js appends the dock to <body>: sticky left it at page end.
+    expect(css).toMatch(/details#landingTransport\.v3-transport\.pac \{[^}]*position:\s*fixed !important/);
+    expect(css).toMatch(/@media \(max-width: 1099px\) \{[\s\S]*?details#landingTransport\.v3-transport\.pac \{[^}]*bottom:\s*calc\(var\(--vip-dock-peek/);
+    expect(css).toMatch(/html body\.v3 \{ overflow-x: clip !important; \}/);
+    expect(css).toMatch(/\.pac-bar__seek,[\s\S]*?min-width: 0 !important/);
+    // Edge tab is a real 44px tap target, not hover-only 28px.
+    expect(css).toMatch(/\.vip-hoverbox-edge \{[^}]*min-height: 44px/);
+    expect(css).toMatch(/details#landingTransport\.is-hover-hidden,[\s\S]*?display: none !important/);
   });
 });

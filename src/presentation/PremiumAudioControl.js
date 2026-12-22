@@ -176,7 +176,9 @@ export function bindHoverBoxVisibility({ box, hideButton, edgeTab, storage = nul
   const reveal = () => { if (hidden) setHidden(false); };
   edgeTab?.addEventListener?.('click', () => { reveal(); hideButton?.focus?.(); });
   edgeTab?.addEventListener?.('mouseenter', reveal);
-  edgeTab?.addEventListener?.('focus', reveal);
+  // No focus-reveal: hiding moves focus to the edge tab, so a focus handler
+  // would instantly re-show the box (Hide appeared dead on mobile). Keyboard
+  // users reveal with Enter/Space, which fire click.
   box.addEventListener?.('keydown', (event) => {
     if (event.key === 'Escape') setHidden(true, { focus: true });
   });
