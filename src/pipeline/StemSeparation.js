@@ -18,6 +18,7 @@ import { copyChannelsToAudioBuffer, copyFloat32Channel, createYieldBudget } from
 
 let _worker = null;
 let _ready = null;
+let _rejectReady = null;
 let _seq = 0;
 let _activeRequestId = null;
 let _activeCancel = null;
@@ -54,6 +55,11 @@ function recycleWorker(worker, error) {
   const resetError = error || new Error('[VIP][StemSeparation] MLWorker reset');
   const rejectActive = _activeReject;
   _activeReject = null;
+  const rejectReady = _rejectReady;
+  _rejectReady = null;
+  if (typeof rejectReady === 'function') {
+    try { rejectReady(resetError); } catch { /* init already settled */ }
+  }
   if (typeof rejectActive === 'function') {
     try { rejectActive(resetError); } catch { /* active request already settled */ }
   }
@@ -124,6 +130,15 @@ function ensureReady() {
 
   let settled = false;
   let timer = null;
+  // Reset/recycle during init must reject waiters, not abandon them until
+  // the 30 s init timeout. fail() sets `settled` before recycling, so this
+  // only fires for an external reset.
+  _rejectReady = (error) => {
+    if (settled) return;
+    settled = true;
+    cleanup();
+    rejectReady(error);
+  };
   const cleanup = () => {
     clearTimeout(timer);
     w.removeEventListener('message', onMsg);
@@ -133,12 +148,14 @@ function ensureReady() {
   const succeed = (backend) => {
     if (settled) return;
     settled = true;
+    _rejectReady = null;
     cleanup();
     resolveReady(backend);
   };
   const fail = (error) => {
     if (settled) return;
     settled = true;
+    _rejectReady = null;
     cleanup();
     recycleWorker(w, error);
     rejectReady(error);
@@ -177,6 +194,11 @@ function ensureReady() {
     fail(error);
   }
   return readyPromise;
+}
+
+/** UI progress callbacks must never strand or abort a separation job. */
+function safeOnProgress(options, event) {
+  try { options?.onProgress?.(event); } catch { /* render callback failed */ }
 }
 
 /** Prefetch + compile ONNX sessions while the user decodes a file. */
@@ -237,7 +259,7 @@ export async function separateStems(channelData, sampleRate, options = {}) {
   const routeRevision = `${processingRevision}|route:${route.effectiveLane}:${route.mode}`
     + `|gtcrn:${route.gtcrnEnabled ? 'v1:b4718df6228e:mix1:hf-residual' : 'off'}`
     + `|htd:${route.effectiveLane === 'htd11k' ? 'dc60fc212d2ccc0d:overlap0' : 'off'}`;
-  options.onProgress?.({ type: 'stage', stage: 'route', percent: 2,
+  safeOnProgress(options, { type: 'stage', stage: 'route', percent: 2,
     label: route.effectiveLane === 'htd11k' ? 'Music lane (HTD_11k if available)…'
       : `Speech/Noise lane (BSRNN${route.gtcrnEnabled ? ' + GTCRN cascade' : ''}) — ${route.reason}` });
   // Engineer spectral controls alter the reconstructed stems, so the result
@@ -259,7 +281,7 @@ export async function separateStems(channelData, sampleRate, options = {}) {
     cached = getCachedStems(cacheKey);
   }
   if (cached) {
-    options.onProgress?.({ type: 'stage', stage: 'separate', percent: 100, label: 'Using cached stems…' });
+    safeOnProgress(options, { type: 'stage', stage: 'separate', percent: 100, label: 'Using cached stems…' });
     const copyChannel = budgetedChannelCopy(options.signal || null);
     const clean = [];
     for (const c of cached.clean) clean.push(await copyChannel(c));

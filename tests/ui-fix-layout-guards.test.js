@@ -624,7 +624,12 @@ describe('bottom dock collapse (live check, mobile 390x844: collapsed dock staye
 
   test('the summary bar stays visible and Process stays on it while the dock is closed', () => {
     expect(css).not.toMatch(/details\.vip-block:not\(\[open\]\) > summary/);
-    expect(read('public/app/engineer-console.js')).toContain('const target = card && card.open ? slot : (barSlot || slot);');
+    // fde6cd40 (shipped): Process lives on the always-visible bar open or
+    // closed — inside the expanded panel it sat below the scroll fold on
+    // phones. The old conditional moved it into the panel slot when open.
+    const js = read('public/app/engineer-console.js');
+    expect(js).toContain('const target = barSlot || slot;');
+    expect(js).not.toContain('card && card.open ? slot');
   });
 });
 

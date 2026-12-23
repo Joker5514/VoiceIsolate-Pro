@@ -75,6 +75,17 @@ describe('StemSeparation worker lifecycle', () => {
     await expect(retry).resolves.toBe('wasm');
   });
 
+  test('reset during init rejects ready waiters instead of abandoning them', async () => {
+    const pending = StemSeparation.default.ensureReady();
+    const rejection = expect(pending).rejects.toThrow('MLWorker reset');
+    StemSeparation.resetStemSeparation();
+    await rejection;
+    expect(workers[0].terminate).toHaveBeenCalledTimes(1);
+    // A clean retry still works after the reset.
+    const worker = await readyWorker();
+    expect(worker).not.toBe(workers[0]);
+  });
+
   test('reset rejects warmup waiters instead of abandoning their timers', async () => {
     await readyWorker();
     const pending = StemSeparation.warmupModels(['bsrnn_vocals']);
@@ -285,7 +296,9 @@ describe('StemSeparation worker lifecycle', () => {
         await jest.advanceTimersByTimeAsync(10000);
       }
       expect(worker.terminate).not.toHaveBeenCalled();
-      expect(onProgress).not.toHaveBeenCalled();
+      // Heartbeats are liveness only: the sole progress callback is the
+      // initial route stage (5e75c212), never a heartbeat/progress event.
+      expect(onProgress.mock.calls.map(([event]) => event.stage)).toEqual(['route']);
       worker.dispatch('message', {
         data: {
           type: 'stems', requestId, clean: [new Float32Array([0.3])],
