@@ -520,6 +520,12 @@
                         aria-label="Cancel processing">
                         Cancel
                       </button>
+                      <div class="compare-row__ab v3-seg" role="group" aria-label="Separator route: Auto, Music, or Speech and Noise">
+                        <button id="routeAutoBtn" class="vip-btn vip-btn--ab vip-tap" type="button" aria-pressed="true" title="Analyze the file and choose the lane">Auto</button>
+                        <button id="routeMusicBtn" class="vip-btn vip-btn--ab vip-tap" type="button" aria-pressed="false" title="Stereo music lane (HTD_11k opt-in, BSRNN fallback)">Music</button>
+                        <button id="routeSpeechBtn" class="vip-btn vip-btn--ab vip-tap" type="button" aria-pressed="false" title="Camera / mono speech / white-noise lane (BSRNN)">Speech/Noise</button>
+                      </div>
+                      <p id="routeModeStatus" class="pac-status" role="status">Route: Auto — analyzes file, safe lane by default</p>
                       <p id="landingTransportStatus" class="pac-status" role="status">Ready</p>
                     </section>
                   </div>

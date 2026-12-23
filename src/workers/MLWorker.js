@@ -2212,7 +2212,16 @@ function validateStandardBlock(standard, processingConfig) {
   }
 }
 
-async function processRequest({ requestId, modelId, modelIds, channelData, sampleRate, processingConfig = null }) {
+async function processRequest({ requestId, modelId, modelIds, channelData, sampleRate, processingConfig = null, route = null }) {
+  // Hybrid lane: HTD_11k model is lazy/opt-in and not bundled. Until the
+  // exact file is vendored same-origin + hash-pinned, the music lane falls
+  // back to BSRNN loudly (progress + route in result), never silently.
+  if (route?.effectiveLane === 'htd11k') {
+    route = { ...route, effectiveLane: 'bsrnn',
+      reason: `${route.reason}; HTD model not vendored yet, BSRNN fallback` };
+    self.postMessage({ type: 'stage', requestId, stage: 'route', percent: 3,
+      label: 'Music lane: HTD model not downloaded yet — BSRNN fallback' });
+  }
   checkCancelled(requestId);
   assertInboundPcm(channelData, sampleRate);
   // Production spectral path: compatible spectral-mask heads (same geometry)
@@ -2428,6 +2437,7 @@ async function processRequest({ requestId, modelId, modelIds, channelData, sampl
       numberOfFrames: clean[0].length,
       passthrough: false,
       pipelineMode,
+      route,
       modelChain: chain,
       humRemoved,
       stftCounts: stft,
