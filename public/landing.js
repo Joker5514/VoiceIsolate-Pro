@@ -75,6 +75,7 @@ import { transportKeyAction } from '/src/core/TransportKeys.js';
 import { getAudioSessionStore } from '/src/state/audioSessionStore.js';
 import { ComparisonModes } from '/src/ui/tokens/design-tokens.js';
 import { runCoordinatedAutoAnalysis } from '/src/pipeline/AnalysisCoordinator.js';
+import { acquireProcessingGate, isProcessingGateHeld } from '/src/pipeline/ProcessingGate.js';
 import { ProcessingController } from '/src/core/audio/processing/ProcessingController.js';
 import {
   guardEnhanceOutcome,
@@ -527,6 +528,7 @@ function toggleComparison() {
 
 function failProcessing(error) {
   clearProcessWatch();
+  releaseProcessingGateHold();
   processingInFlight = false;
   hasProcessed = false;
   const jobId = window.__vipLandingJobId;
@@ -667,6 +669,21 @@ let _procState = { active: 0, progress: 0 };
 let _procRendered = null;
 /** Aborts the current import's automatic analysis when a new file arrives. */
 let autoAnalysisAbort = null;
+/**
+ * Release handle for the processing gate held by the current Process run.
+ * While held, import auto-analysis/speaker work parks and decorative visual
+ * loops pause (ProcessingGate.js); released when stems are installed,
+ * processing fails, or the run is cancelled.
+ */
+let releaseGateHold = null;
+function holdProcessingGate() {
+  if (!releaseGateHold) releaseGateHold = acquireProcessingGate();
+}
+function releaseProcessingGateHold() {
+  const release = releaseGateHold;
+  releaseGateHold = null;
+  release?.();
+}
 let _procRenderRAF = 0;
 let _procFallbackEl = null;
 
@@ -719,6 +736,7 @@ function cancelLandingJob() {
   ingestSeq += 1;
   if (worker && processingInFlight) { worker.terminate(); worker = null; quickClean.setBackend('probing'); }
   clearProcessWatch();
+  releaseProcessingGateHold();
   processingInFlight = false;
   ingestInFlight = false;
   hideSpinner();
@@ -2064,6 +2082,7 @@ async function processChunked() {
     return;
   }
   processingInFlight = true;
+  holdProcessingGate();
   hasProcessed = false;
   firstWindowPublished = false;
   chunkedExportFile = null;
@@ -2117,6 +2136,7 @@ async function processChunked() {
       return;
     }
     chunkedExportFile = result.file;
+    releaseProcessingGateHold();
     processingInFlight = false;
     hasProcessed = true;
     hideSpinner();
@@ -2147,6 +2167,7 @@ async function onProcess() {
     return;
   }
   processingInFlight = true;
+  holdProcessingGate();
   try {
     // VIP-005: last check before the chain is captured — analysis may have
     // finished after the outcome was chosen. Unsafe enhance selections fall
@@ -2265,6 +2286,9 @@ async function applyStems(msg) {
   try {
     await installStems(msg);
   } finally {
+    // Stems are installed (or the install failed): parked analysis/speaker
+    // work and visual loops may resume.
+    releaseProcessingGateHold();
     stemsInstalling = false;
     // File/model pickers also wait for the install: a new file mid-install
     // would race the mixer's pending stem swap.
@@ -2466,6 +2490,8 @@ function meterValue(amp) {
 
 function _meterTick() {
   _meterRAF = requestAnimationFrame(_meterTick);
+  // Decorative meter: no analyser reads or DOM writes during Process.
+  if (isProcessingGateHeld()) return;
   if (!mixer || !_meterEl) return;
   // Idle when paused/stopped: drop to the floor once, then skip the analyser
   // read and DOM writes until playback resumes (no work on a silent graph).

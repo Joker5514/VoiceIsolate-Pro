@@ -8,6 +8,7 @@ import {
   AUTO_ANALYSIS_ANALYZER_VERSION,
 } from '../core/AnalysisSnapshotAdapter.js';
 import { runAutoAnalysis } from '../core/audio/analysis/AutoAnalysis.js';
+import { processingPauseGate, waitForProcessingGate } from './ProcessingGate.js';
 
 /** Why a coordinator request did not produce a fresh snapshot. */
 export const ANALYSIS_OUTCOMES = Object.freeze({
@@ -282,6 +283,8 @@ async function digestAudioFingerprint(channelData, sampleRate, opts) {
       const f32 = ch instanceof Float32Array ? ch : Float32Array.from(ch);
       for (let off = 0; off < f32.length; off += chunk) {
         if (opts.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+        // Hashing is import metadata work: park while Process runs.
+        if (opts.pauseGate !== null) await waitForProcessingGate(opts.signal);
         const view = new Uint8Array(f32.buffer, f32.byteOffset + off * 4, Math.min(chunk, f32.length - off) * 4);
         digests.push(new Uint8Array(await subtle.digest('SHA-256', view)));
       }
@@ -306,6 +309,7 @@ async function digestAudioFingerprint(channelData, sampleRate, opts) {
     const u32 = new Uint32Array(f32.buffer, f32.byteOffset, f32.length);
     for (let off = 0; off < u32.length; off += chunk) {
       if (opts.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      if (opts.pauseGate !== null) await waitForProcessingGate(opts.signal);
       const end = Math.min(u32.length, off + chunk);
       for (let i = off; i < end; i++) mix(u32[i]);
       await yieldFn();
@@ -333,6 +337,9 @@ export function getSharedAutoAnalysisCoordinator() {
           detectSpeakers: input.detectSpeakers,
           speakerTimeoutMs: input.speakerTimeoutMs,
           onProgress: input.onProgress,
+          // Default: park while Process holds the gate (ProcessingGate.js).
+          // Callers may pass pauseGate: null to opt out explicitly.
+          pauseGate: input.pauseGate === null ? null : (input.pauseGate || processingPauseGate),
         });
         return adaptAutoAnalysisToSnapshot(raw, {
           sessionId: opts.identity?.sessionId,
@@ -359,7 +366,10 @@ export function getSharedAutoAnalysisCoordinator() {
 export async function runCoordinatedAutoAnalysis(channelData, sampleRate, options = {}) {
   const coordinator = options.coordinator || getSharedAutoAnalysisCoordinator();
   const contentFingerprint = options.contentFingerprint
-    || await computeFullAudioFingerprint(channelData, sampleRate, { signal: options.signal });
+    || await computeFullAudioFingerprint(channelData, sampleRate, {
+      signal: options.signal,
+      pauseGate: options.pauseGate,
+    });
   const identity = {
     sessionId: options.sessionId || undefined,
     contentFingerprint,
@@ -378,6 +388,7 @@ export async function runCoordinatedAutoAnalysis(channelData, sampleRate, option
       detectSpeakers: options.detectSpeakers,
       speakerTimeoutMs: options.speakerTimeoutMs,
       onProgress: options.onProgress,
+      pauseGate: options.pauseGate,
     },
     { signal: options.signal },
   );

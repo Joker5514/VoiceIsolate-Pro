@@ -1218,6 +1218,19 @@
   function _bindEvents() {
     // Draw in a task of its own: these events fire inside the pipeline's
     // completion task, and the full-buffer scans then stacked onto it.
+    // Decorative visual loops pause while Process holds the gate
+    // (ProcessingGate.js dispatches vip:processingGate); resume after.
+    let _gateWasRunning = false;
+    window.addEventListener('vip:processingGate', (e) => {
+      if (e && e.detail && e.detail.held) {
+        _gateWasRunning = _running;
+        if (_running) stop();
+        _stopAllPremium();
+      } else if (_gateWasRunning) {
+        _gateWasRunning = false;
+        start();
+      }
+    });
     window.addEventListener('vip:fileLoaded', _scheduleStaticVisuals);
     window.addEventListener('vip:processingDone', _scheduleStaticVisuals);
     window.addEventListener('vip:playStarted', () => {

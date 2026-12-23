@@ -119,7 +119,14 @@ export async function mountHero(canvas) {
     group.rotation.y = Math.sin(t * 0.08) * 0.12;
     renderer.render(scene, camera);
   }
-  function loop(now) { frame(now); raf = visible ? requestAnimationFrame(loop) : 0; }
+  let gateHeld = false;
+  function loop(now) { frame(now); raf = (visible && !gateHeld) ? requestAnimationFrame(loop) : 0; }
+  const onGate = (e) => {
+    gateHeld = Boolean(e && e.detail && e.detail.held);
+    if (gateHeld && raf) { cancelAnimationFrame(raf); raf = 0; }
+    else if (!gateHeld && visible && !raf && !reduce) raf = requestAnimationFrame(loop);
+  };
+  window.addEventListener('vip:processingGate', onGate);
 
   const io = new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
@@ -130,6 +137,7 @@ export async function mountHero(canvas) {
 
   return () => {
     cancelAnimationFrame(raf); ro.disconnect(); io.disconnect();
+    window.removeEventListener('vip:processingGate', onGate);
     pointerHost.removeEventListener('pointermove', onMove);
     group.traverse((o) => o.geometry && o.geometry.dispose());
     lineMat.dispose(); fillMat.dispose(); renderer.dispose();
