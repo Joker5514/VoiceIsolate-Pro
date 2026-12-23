@@ -2707,6 +2707,24 @@ window.addEventListener('unhandledrejection', (event) => {
   console.error('[VIP][landing] unhandled rejection:', event.reason);
   if (classified.status) setStatus(classified.status, 'error');
 });
+// Hybrid route toggle: Auto / Music / Speech-Noise. Persisted; read by
+// StemSeparation via localStorage 'vip-route-mode' at Process time.
+{
+  const routeBtns = { auto: $('routeAutoBtn'), music: $('routeMusicBtn'), 'speech-noise': $('routeSpeechBtn') };
+  const routeStatus = $('routeModeStatus');
+  const labels = { auto: 'Route: Auto — analyzes file, safe lane by default',
+    music: 'Route: Music — HTD_11k opt-in lane, BSRNN fallback until model downloaded',
+    'speech-noise': 'Route: Speech/Noise — BSRNN lane for camera/mono/white noise' };
+  const applyRoute = (mode) => {
+    try { localStorage.setItem('vip-route-mode', mode); } catch { /* private mode */ }
+    for (const [k, b] of Object.entries(routeBtns)) b?.setAttribute('aria-pressed', String(k === mode));
+    if (routeStatus) routeStatus.textContent = labels[mode];
+  };
+  let saved = 'auto';
+  try { saved = localStorage.getItem('vip-route-mode') || 'auto'; } catch { /* ignore */ }
+  applyRoute(labels[saved] ? saved : 'auto');
+  for (const [mode, b] of Object.entries(routeBtns)) b?.addEventListener('click', () => applyRoute(mode));
+}
 ui.processBtn.addEventListener('click', onProcess);
 bindMemoryProfileSelect(document.getElementById('memoryProfile'), {
   onChange: () => { recomputeMemoryPlan(); },

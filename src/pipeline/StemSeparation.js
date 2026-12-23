@@ -11,6 +11,7 @@ import { traceIngest } from '../core/ingestion-debug.js';
 import { DEFAULT_ML_MODEL_IDS } from '../core/ml-defaults.js';
 import { MODEL_MANIFEST } from '../core/ModelManifest.js';
 import { resolveStemDefaultConfig } from '../core/PresetCalibration.js';
+import { analyzeHybridRoute } from '../core/HybridRoute.js';
 import { createMLWorker, initMLWorker } from './MLWorkerHost.js';
 import { clearStemCache, getCachedStems, setCachedStemsAsync, stemCacheKeyAsync } from './MLStemCache.js';
 import { copyChannelsToAudioBuffer, copyFloat32Channel, createYieldBudget } from './ui-yield.js';
@@ -228,6 +229,13 @@ export async function separateStems(channelData, sampleRate, options = {}) {
   const processingRevision = typeof processingConfig?.revision === 'string'
     ? processingConfig.revision
     : '';
+  // Hybrid routing: analyze the file, choose HTD (stereo music, opt-in) vs
+  // safe BSRNN/DSP (mono/camera/noisy speech). Route joins the cache key so
+  // lanes never serve each other's stems.
+  const route = analyzeHybridRoute(channelData, sampleRate, { mode: options.routeMode });
+  const routeRevision = `${processingRevision}|route:${route.effectiveLane}:${route.mode}`;
+  options.onProgress?.({ type: 'stage', stage: 'route', percent: 2,
+    label: route.effectiveLane === 'htd11k' ? 'Music lane (HTD_11k)…' : `Speech/Noise lane (BSRNN) — ${route.reason}` });
   // Engineer spectral controls alter the reconstructed stems, so the result
   // cache must be keyed by their Process-time snapshot. Slider drags do not
   // reach this path; the key changes only when the user presses Process.
@@ -241,7 +249,7 @@ export async function separateStems(channelData, sampleRate, options = {}) {
       sampleRate,
       modelIds,
       options.sourceName,
-      processingRevision,
+      routeRevision,
       { signal: options.signal || null },
     );
     cached = getCachedStems(cacheKey);
@@ -263,6 +271,7 @@ export async function separateStems(channelData, sampleRate, options = {}) {
       passthrough: cached.passthrough,
       fromCache: true,
       appliedProcessingConfigRevision: processingRevision || null,
+      route,
     };
   }
 
@@ -308,6 +317,7 @@ export async function separateStems(channelData, sampleRate, options = {}) {
     // DSP-01: the resolved config (explicit, or the Standard default for
     // the single-bsrnn chain) — never the raw option, which may be absent.
     processingConfig: processingConfig || null,
+    route,
   };
 
   return new Promise((resolve, reject) => {
@@ -402,6 +412,7 @@ export async function separateStems(channelData, sampleRate, options = {}) {
             preferredBackend: m.preferredBackend || null,
             sessionBackends: m.sessionBackends || null,
             appliedProcessingConfigRevision: m.appliedProcessingConfigRevision || null,
+            route: m.route || route,
           };
           if (out.passthrough || options.skipCache) {
             resolve(out);
