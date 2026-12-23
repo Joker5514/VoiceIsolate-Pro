@@ -140,7 +140,7 @@ describe('MLWorker byte cache / prefetch structure', () => {
     expect(mlWorker).toMatch(/if \(_fetchInflight\[cacheKey\]\) return _fetchInflight\[cacheKey\]/);
     // SHA pin verification is unchanged on both cache-hit and network paths.
     expect(mlWorker).toMatch(/await verifyIntegrity\(entry, cached\)/);
-    expect(mlWorker).toMatch(/await verifyIntegrity\(entry, bytes\)/);
+    expect(mlWorker).toMatch(/await verifyIntegrity\(entry, bytes, res\.headers/);
   });
 
   test('prefetch handler is bytes-only and excludes HTD', () => {

@@ -35,6 +35,8 @@
     "predev": "node scripts/sync-src.js",
     "prestart": "node scripts/sync-src.js",
     "sync:src": "node scripts/sync-src.js",
+    "workers:generate": "node scripts/generate-classic-worker-wrappers.mjs",
+    "workers:check": "node scripts/generate-classic-worker-wrappers.mjs --check",
     "start": "node server.js",
     "dev": "node server.js",
     "serve": "npx serve public -l 3000 --cors",

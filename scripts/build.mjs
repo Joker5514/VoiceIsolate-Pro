@@ -10,6 +10,17 @@ import { fileURLToPath } from 'url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { computePrecache, stampServiceWorker } = createRequire(import.meta.url)('./sw-precache.cjs');
+const { findWrapperDrift } = await import('./generate-classic-worker-wrappers.mjs');
+
+// Classic-worker wrappers are generated from src/core (single source).
+// A stale wrapper would ship different DSP than the tested core: fail loud.
+const wrapperDrift = findWrapperDrift(ROOT);
+if (wrapperDrift.length) {
+  for (const d of wrapperDrift) {
+    console.error(`[build] ${d.wrapper} is stale vs ${d.core}. Run: pnpm workers:generate`);
+  }
+  process.exit(1);
+}
 const BUILD = path.join(ROOT, 'build');
 const PUBLIC = path.join(ROOT, 'public');
 const SRC = path.join(ROOT, 'src');

@@ -57,7 +57,27 @@ async function init(entry) {
     return { type: 'unavailable', reason: `fetch failed: ${err?.message || err}` };
   }
   if (!res.ok) return { type: 'unavailable', reason: `model not installed (HTTP ${res.status})` };
+  // False-200 guard: the deployed SPA answers unknown model URLs with
+  // index.html. Name that instead of a bare integrity mismatch; the SHA-256
+  // pin below remains the load-bearing check. Caller falls back to the
+  // local mel voiceprint either way.
+  const contentType = res.headers?.get?.('content-type') || '';
+  if (/text\/html|application\/xhtml/i.test(contentType)) {
+    return { type: 'unavailable', reason: `model not installed (SPA HTML fallback, ${contentType})` };
+  }
   const bytes = await res.arrayBuffer();
+  if (Number.isSafeInteger(entry.sizeBytes) && entry.sizeBytes > 0
+      && bytes.byteLength !== entry.sizeBytes) {
+    return {
+      type: 'unavailable',
+      reason: `model size mismatch (expected ${entry.sizeBytes} bytes, got ${bytes.byteLength}; SPA HTML fallback or truncated download)`,
+    };
+  }
+  const headBytes = new Uint8Array(bytes.slice(0, 64));
+  const head = String.fromCharCode(...headBytes).trimStart().toLowerCase();
+  if (head.startsWith('<!doctype') || head.startsWith('<html') || head.startsWith('<?xml')) {
+    return { type: 'unavailable', reason: 'model payload is HTML, not ONNX (SPA fallback false 200)' };
+  }
   const digest = toHex(await crypto.subtle.digest('SHA-256', bytes));
   if (digest !== entry.sha256) {
     return { type: 'unavailable', reason: `integrity mismatch (got ${digest.slice(0, 12)}…)` };

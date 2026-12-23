@@ -58,6 +58,10 @@ export function probeSam3Runtime(g = globalThis) {
     reason: pathCheck.ok ? 'not-probed' : pathCheck.reason,
   };
 
+  // SAM3 weights are not shipped with the app. Until a pinned model asset
+  // is probed present (probeSam3ModelAsset), the only honest status is
+  // heuristic-only — never 'ready' on the strength of a feature flag.
+  reasons.push('sam3-weights-not-shipped');
   let status = 'disabled';
   if (!enabled) {
     status = 'disabled';
@@ -96,14 +100,22 @@ export async function probeSam3ModelAsset(url = '/app/models/sam3/model.onnx', f
   const gFetch = typeof globalThis.fetch === 'function' ? globalThis.fetch.bind(globalThis) : null;
   const f = fetchImpl || gFetch;
   if (!f) return { present: false, url: path, reason: 'no-fetch' };
+  // False-200 guard: the deployed SPA answers unknown model URLs with
+  // index.html (200, text/html). That is absence, not presence — SAM3 has
+  // no shipped weights, so this probe must fail closed on HTML.
+  const isHtml = (res) => /text\/html|application\/xhtml/i.test(res.headers?.get?.('content-type') || '');
   try {
     const head = await f(path, { method: 'HEAD', cache: 'no-store' });
+    if (head.ok && isHtml(head)) return { present: false, url: path, reason: 'spa-html-fallback' };
     if (head.ok) return { present: true, url: path };
     const get = await f(path, {
       method: 'GET',
       headers: { Range: 'bytes=0-0' },
       cache: 'no-store',
     });
+    if ((get.ok || get.status === 206) && isHtml(get)) {
+      return { present: false, url: path, reason: 'spa-html-fallback' };
+    }
     if (get.ok || get.status === 206) return { present: true, url: path };
     return { present: false, url: path, reason: `http-${head.status}` };
   } catch (err) {

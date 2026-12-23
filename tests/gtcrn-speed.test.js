@@ -147,7 +147,7 @@ test('classic-worker mirror is generated from core (no DSP drift)', () => {
     .replace('\nexport default GtcrnEnhancer;\n', '\n');
   const expected = '// GENERATED classic-worker wrapper from src/core/GtcrnEnhancer.js — do not hand-edit DSP here.\n'
     + "'use strict';\n(function(scope){\n" + body
-    + "\nscope.vipGtcrn={GtcrnEnhancer,GTCRN};\n})(typeof self!=='undefined'?self:globalThis);\n";
+    + "\n\nscope.vipGtcrn={GtcrnEnhancer,GTCRN};\n})(typeof self!=='undefined'?self:globalThis);\n";
   expect(worker).toBe(expected);
 });
 

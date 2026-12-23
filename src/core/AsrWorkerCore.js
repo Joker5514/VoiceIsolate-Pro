@@ -280,7 +280,11 @@ export async function loadAsrModelFiles(modelId, { fetchFn, basePath, onProgress
   const entry = ASR_MANIFEST[modelId];
   if (!entry) throw new Error(`Unknown ASR model: ${modelId}`);
   if (entry.status !== 'ready') {
-    const e = new Error(`ASR model ${modelId} is ${entry.status}: ${entry.deferredReason || 'not ready'}`);
+    // Fail closed before any fetch: pinned-not-hosted/deferred models have
+    // no verified same-origin files, so there is nothing safe to download.
+    const detail = entry.deferredReason
+      || 'weights are pinned in the manifest but not hosted same-origin yet; ASR stays unavailable (no transcript is fabricated)';
+    const e = new Error(`ASR model ${modelId} is ${entry.status}: ${detail}`);
     e.code = 'ASR_DEFERRED';
     throw e;
   }
@@ -599,7 +603,7 @@ export function createAsrEngine({ ort, modelId = DEFAULT_ASR_MODEL, fetchFn, bas
       // flips status/hosted together with bytes + license.
       state = {
         status: 'unavailable', modelId, code: 'ASR_DEFERRED',
-        reason: entry.deferredReason || `ASR model ${modelId} is ${entry.status} (hosted: ${entry.hosted === true})`,
+        reason: entry.deferredReason || `ASR model ${modelId} is ${entry.status} (hosted: ${entry.hosted === true}): weights are pinned in the manifest but not hosted same-origin yet; ASR stays unavailable (no transcript is fabricated)`,
       };
       return snapshot();
     }
