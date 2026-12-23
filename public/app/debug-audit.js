@@ -25,7 +25,7 @@ import { mountedRangeSliders, summarizeSliderMount } from './debug-slider-count.
  *  15.  App:    encWav encodes without error
  *  16.  App:    Forensic log initialised
  *  17.  Worker: ml-worker.js is reachable (fetch HEAD)
- *  18.  Worker: dsp-processor.js is reachable
+ *  18.  Worker: dsp-processor.js retired — not loaded, not probed
  *  19.  CSS:    slider-theme.css loaded (check rule count)
  *  20.  Misc:   window.VIP_PARAMS object present after slider change
  */
@@ -259,11 +259,10 @@ async function runVipAudit() {
       else      log('fail', n, `${label} returned ${r.status}`);
     })
     .catch(e => log('warn', n, `${label} fetch failed`, e.message));
-  // Awaited, so both rows are in the summary and the returned counts.
-  await Promise.all([
-    checkFile(17, './ml-worker.js',    'ml-worker.js'),
-    checkFile(18, './dsp-processor.js','dsp-processor.js'),
-  ]);
+  // dsp-processor.js is retired (legacy SAB worklet, never loaded): probing
+  // it would report a dead file as healthy. Row 18 states that instead.
+  log('pass', 18, 'dsp-processor.js retired — not loaded (not probed)');
+  await checkFile(17, './ml-worker.js', 'ml-worker.js');
 
   // ── 19. slider-theme.css loaded ───────────────────────────────────────
   let themeLoaded = false;

@@ -380,8 +380,16 @@ explicit architecture change.
   username/password endpoints with seeded users.
 - Model integrity: every model in `ModelManifest.js` carries an expected
   SHA-256, verified by `MLWorker.js` before creating an ONNX session;
-  mismatches are refused. Both shipped models are pinned. A `null` hash logs
-  a loud warning and is only tolerated in development — never ship one.
+  mismatches are refused. Both shipped models are pinned. A `null` hash
+  fails closed (2026-12-23): unpinned entries (`bsrnn_complex`, `sam_audio`,
+  `universal_separator`) refuse before fetch and callers take the named
+  fallback — unverified bytes never reach ORT. Model payloads that are SPA
+  HTML (false 200 on unshipped model URLs), empty, or size-mismatched
+  against a pinned `sizeBytes` are likewise refused with a named reason.
+- Classic-worker wrappers (`src/workers/{GtcrnEnhancer,InaSegmenter,
+  Htd11kWorkerCore,SileroVadTrim}.js`) are generated from `src/core/` —
+  the single source — by `pnpm workers:generate`; `pnpm workers:check`
+  (enforced in `pnpm build`) fails on drift. Never hand-edit the wrappers.
 
 ---
 

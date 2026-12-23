@@ -195,7 +195,7 @@ function buildHTML() {
       <div class="dbg-row"><span class="dbg-label">vip-gate ★</span><span class="dbg-value" id="dbgWkGate">—</span></div>
       <div class="dbg-row"><span class="dbg-label">vip-deesser ★</span><span class="dbg-value" id="dbgWkDeess">—</span></div>
       <div class="dbg-row"><span class="dbg-label">Live-Mix bridge</span><span class="dbg-value" id="dbgWkBridge">—</span></div>
-      <div class="dbg-row"><span class="dbg-label">dsp-processor (legacy)</span><span class="dbg-value" id="dbgWkDSP">—</span></div>
+      <div class="dbg-row"><span class="dbg-label">dsp-processor (retired)</span><span class="dbg-value" id="dbgWkDSP">not loaded</span></div>
       <div class="dbg-row" style="padding-top:2px"><span class="dbg-label" style="font-size:9px;color:rgba(176,184,200,0.68)">★ = playback AudioWorklet (Gate + DeEsser)</span><span></span></div>
     </div>
   </div>
@@ -253,7 +253,7 @@ let _open  = false;
 let _startTime = Date.now();
 let _perfHistory = Array(20).fill(0);
 let _lastLogId = 0;
-let _workerStatus = { ml: null, dsp: null };
+let _workerStatus = { ml: null };
 // E2 — last audit run's score ({ score, at } or null). Persisted in the
 // footer chip, the debug Export report, and the Audit Log download.
 let _lastAuditScore = null;
@@ -424,11 +424,13 @@ function refresh() {
 
   /* ── Workers / playback worklets ── */
   const wml  = _workerStatus.ml;
-  const wdsp = _workerStatus.dsp;
   const wSt  = (s) => s === 'ok' ? 'ok' : s === null ? 'dim' : 'err';
   const wLbl = (s) => badge(wSt(s), s || 'checking…');
   cls(document.getElementById('dbgWkML'), wSt(wml), wLbl(wml));
-  cls(document.getElementById('dbgWkDSP'), wSt(wdsp), wLbl(wdsp));
+  // dsp-processor.js is retired (legacy SAB worklet, never addModule-loaded).
+  // Do not health-probe it: a 200 only proves the file is shipped, and
+  // reporting it 'ok' implied a live path that does not exist.
+  cls(document.getElementById('dbgWkDSP'), 'dim', badge('dim', 'retired · not loaded'));
 
   const bridge = app?._bridge;
   const wk = bridge?.getWorkletStatus?.() || bridge?.mixer?.getWorkletStatus?.() || {};
@@ -524,7 +526,6 @@ function openPanel(reason) {
   setToggleExpanded(true);
   _lastLogId = _log.length > 0 ? _log[_log.length - 1].id - 1 : 0;
   checkWorker('./ml-worker.js', 'ml');
-  checkWorker('./dsp-processor.js', 'dsp');
   refresh();
   _timer = setInterval(refresh, REFRESH_MS);
 }

@@ -847,35 +847,66 @@ async function sha256Hex(arrayBuffer) {
 }
 
 /**
- * Verify model bytes against the manifest.
+ * Reject payloads that cannot be an ONNX model before they reach ORT.
  *
- * LM Arena fix session 3 (LOCAL 2026-11-25): the null-hash refusal is now
- * generalised. Previously a null manifest hash disabled verification with a
- * loud warning for every entry (development only — see CLAUDE.md §3), and
- * only the universal_separator path refused explicitly. Now a SHIPPED entry
- * (anything not explicitly `shipped: false`) with a missing or malformed
- * hash refuses to load outright — an unpinned shipped model must never run.
- * Explicitly unshipped entries (bsrnn_complex, sam_audio,
- * universal_separator — all `shipped: false`, no hashes by design) keep
- * the loud warning and skip verification, development-only. Do not invent
- * hashes for them.
+ * False-200 guard (2026-12-23): unshipped model URLs (demucs, ecapa_tdnn,
+ * bsrnn_complex) answer HTTP 200 with the SPA index.html on the deployed
+ * site. A 200 is not evidence of a model. Textual signatures (HTML/XML,
+ * Git LFS pointer) and an exact size mismatch against a pinned sizeBytes
+ * are refused here with a named reason; the SHA-256 check in
+ * verifyIntegrity remains the load-bearing proof for pinned entries.
  */
-async function verifyIntegrity(entry, bytes) {
-  if (entry.sha256 === null || entry.sha256 === undefined) {
-    if (entry.shipped === false) {
-      console.warn(
-        `[VIP][MLWorker] Model '${entry.id}' has no pinned SHA-256 — ` +
-        'integrity verification SKIPPED (unshipped entry, development only). Pin the hash before shipping.'
-      );
-      return;
-    }
+function assertModelPayload(entry, bytes, contentType) {
+  const fallback = entry.fallback ? ` Fallback: ${entry.fallback}.` : '';
+  if (typeof contentType === 'string' && /text\/html|application\/xhtml/i.test(contentType)) {
     throw new Error(
-      `[VIP][MLWorker] Model '${entry.id}' has no pinned SHA-256 — refusing to load an unpinned shipped model. Pin the hash before shipping.`
+      `[VIP][MLWorker] Model '${entry.id}' returned ${contentType} — SPA HTML fallback, `
+      + `not an ONNX model (false 200). Refusing to load.${fallback}`
     );
   }
+  const view = bytes instanceof ArrayBuffer
+    ? new Uint8Array(bytes)
+    : new Uint8Array(bytes?.buffer || bytes || [], bytes?.byteOffset || 0, bytes?.byteLength || 0);
+  if (view.byteLength === 0) {
+    throw new Error(`[VIP][MLWorker] Model '${entry.id}' payload is empty. Refusing to load.${fallback}`);
+  }
+  if (Number.isSafeInteger(entry.sizeBytes) && entry.sizeBytes > 0
+      && view.byteLength !== entry.sizeBytes) {
+    throw new Error(
+      `[VIP][MLWorker] Model '${entry.id}' size mismatch: expected ${entry.sizeBytes} bytes, `
+      + `got ${view.byteLength} (SPA HTML fallback or truncated download). Refusing to load.${fallback}`
+    );
+  }
+  // Sniff the first non-whitespace bytes: ONNX is protobuf binary and never
+  // starts with markup or an LFS pointer.
+  let i = 0;
+  while (i < view.length && i < 64 && (view[i] === 0x20 || view[i] === 0x09 || view[i] === 0x0a || view[i] === 0x0d)) i++;
+  const head = String.fromCharCode(...view.subarray(i, Math.min(view.length, i + 32))).toLowerCase();
+  if (head.startsWith('<!doctype') || head.startsWith('<html') || head.startsWith('<?xml')
+      || head.startsWith('<head') || head.startsWith('version https://git-lfs')) {
+    throw new Error(
+      `[VIP][MLWorker] Model '${entry.id}' payload is HTML/text, not an ONNX model `
+      + `(SPA fallback false 200). Refusing to load.${fallback}`
+    );
+  }
+}
+
+/**
+ * Verify model bytes against the manifest. Fail closed (2026-12-23):
+ * EVERY entry needs a pinned SHA-256 to load, shipped or not. Unpinned
+ * entries (bsrnn_complex, sam_audio, universal_separator) are placeholders
+ * with no verified weights — they refuse here so callers take their named
+ * fallback (BSRNN / USM classical) instead of feeding unverified bytes
+ * (in production: SPA HTML) to ORT. Do not invent hashes for them; pin a
+ * real export first. This matches the legacy ml-worker, which already
+ * rejected unpinned models before fetch.
+ */
+async function verifyIntegrity(entry, bytes, contentType) {
+  assertModelPayload(entry, bytes, contentType);
   if (typeof entry.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(entry.sha256)) {
     throw new Error(
-      `[VIP][MLWorker] Model '${entry.id}' has a malformed SHA-256 pin — refusing to load.`
+      `[VIP][MLWorker] Model '${entry.id}' has no pinned SHA-256 — refusing to load `
+      + `unverified weights.${entry.fallback ? ` Fallback: ${entry.fallback}.` : ''}`
     );
   }
   const actual = await sha256Hex(bytes);
@@ -949,7 +980,16 @@ const _fetchInflight = Object.create(null);
 const _cachePutInflight = Object.create(null);
 
 async function fetchModelBytes(entry) {
-  const cacheKey = `${entry.id}:${entry.sha256 || 'unpinned'}`;
+  // Fail closed before any cache/network work: an unpinned entry has no
+  // verified weights to load (bsrnn_complex / sam_audio / universal_separator
+  // placeholders). Callers take the entry's named fallback instead.
+  if (typeof entry.sha256 !== 'string' || !/^[0-9a-f]{64}$/.test(entry.sha256)) {
+    throw new Error(
+      `[VIP][MLWorker] Model '${entry.id}' has no pinned SHA-256 — refusing to load `
+      + `unverified weights.${entry.fallback ? ` Fallback: ${entry.fallback}.` : ''}`
+    );
+  }
+  const cacheKey = `${entry.id}:${entry.sha256}`;
   if (_fetchInflight[cacheKey]) return _fetchInflight[cacheKey];
   const pending = (async () => {
     const cacheGet = USE_DESKTOP_CACHE ? bridgedCacheGet : localCacheGet;
@@ -972,7 +1012,7 @@ async function fetchModelBytes(entry) {
       throw new Error(`[VIP][MLWorker] Fetch failed for ${entry.url}: HTTP ${res.status}`);
     }
     const bytes = await res.arrayBuffer();
-    await verifyIntegrity(entry, bytes);
+    await verifyIntegrity(entry, bytes, res.headers?.get?.('content-type'));
     // Fire-and-forget cache write — do not block compile/process on IDB put.
     // Tracked so a byte-prefetch can await durability before reporting done.
     const put = Promise.resolve()
@@ -1011,7 +1051,7 @@ async function prefetchModelBytes(modelIds) {
       for (const part of parts) {
         if (!part || part.strategy === 'htd11k') continue;
         await fetchModelBytes(part);
-        const put = _cachePutInflight[`${part.id}:${part.sha256 || 'unpinned'}`];
+        const put = _cachePutInflight[`${part.id}:${part.sha256}`];
         if (put) await put;
       }
       done.push(id);
@@ -1050,11 +1090,10 @@ async function createSessionFromBytes(entry, bytes, sessionKey) {
     // not the bytes verified at fetch time. A mutation between fetch and
     // create, or a stale cache entry, must never reach a session.
     // Only entries with a valid pin can be re-verified here: the fetch
-    // boundary (fetchModelBytes → verifyIntegrity) already refuses
-    // unpinned shipped models and warns for unshipped dev entries, so an
-    // unpinned entry reaching here has no integrity claim to re-check.
-    // Test doubles and unshipped dev entries pass through; every shipped
-    // production model carries a pin and IS re-verified here.
+    // boundary (fetchModelBytes → verifyIntegrity) already refuses every
+    // unpinned entry before cache/network work, so production bytes always
+    // arrive pinned and ARE re-verified here. The conditional only lets
+    // direct test doubles exercise session creation without a manifest.
     if (typeof entry.sha256 === 'string' && /^[0-9a-f]{64}$/.test(entry.sha256)) {
       await verifyIntegrity(entry, buf);
     }
