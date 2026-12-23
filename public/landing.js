@@ -17,7 +17,7 @@ import { formatIngestionPlan, resolveIngestionPlan } from '/src/core/IngestionBu
 import { describeTransferredChannels, ingestDecodedDetail } from '/src/core/DecodedAudio.js';
 import { explainProviderReady, planStartupProviderFailure, providerLogLevel } from '/src/core/ProviderHandshake.js';
 import { separateStems } from '/src/pipeline/StemSeparation.js';
-import { analyzeHybridRoute } from '/src/core/HybridRoute.js';
+import { analyzeHybridRoute, routeModeLabel } from '/src/core/HybridRoute.js';
 import { createMediaTransport } from '/src/presentation/MediaTransport.js';
 import { mountExplainBullets, foldParagraph, INGESTION_EXPLAINS } from '/src/presentation/ExplainBullets.js';
 import { openFilePicker, primeAudioGesture, fixUploadTouchTargets, classifyClientRejection, guardSinglePicker } from '/src/presentation/UploadWiring.js';
@@ -2721,18 +2721,23 @@ window.addEventListener('unhandledrejection', (event) => {
 {
   const routeBtns = { auto: $('routeAutoBtn'), music: $('routeMusicBtn'), 'speech-noise': $('routeSpeechBtn') };
   const routeStatus = $('routeModeStatus');
-  const labels = { auto: 'Route: Auto — analyzes file, safe lane by default',
-    music: 'Route: Music — HTD_11k opt-in lane, BSRNN fallback until model downloaded',
-    'speech-noise': 'Route: Speech/Noise — BSRNN lane for camera/mono/white noise' };
+  let routeMode = 'auto';
+  let loadedChannels = null; // known after import; mono must not read as HTD
   const applyRoute = (mode) => {
-    try { localStorage.setItem('vip-route-mode', mode); } catch { /* private mode */ }
-    for (const [k, b] of Object.entries(routeBtns)) b?.setAttribute('aria-pressed', String(k === mode));
-    if (routeStatus) routeStatus.textContent = labels[mode];
+    routeMode = ['auto', 'music', 'speech-noise'].includes(mode) ? mode : 'auto';
+    try { localStorage.setItem('vip-route-mode', routeMode); } catch { /* private mode */ }
+    for (const [k, b] of Object.entries(routeBtns)) b?.setAttribute('aria-pressed', String(k === routeMode));
+    if (routeStatus) routeStatus.textContent = routeModeLabel(routeMode, loadedChannels);
   };
   let saved = 'auto';
   try { saved = localStorage.getItem('vip-route-mode') || 'auto'; } catch { /* ignore */ }
-  applyRoute(labels[saved] ? saved : 'auto');
+  applyRoute(saved);
   for (const [mode, b] of Object.entries(routeBtns)) b?.addEventListener('click', () => applyRoute(mode));
+  window.addEventListener('vip:fileImported', (e) => {
+    const n = e.detail?.channelData?.length;
+    loadedChannels = Number.isFinite(n) && n > 0 ? n : null;
+    applyRoute(routeMode);
+  });
 }
 {
   const gt = $('gtcrnToggleBtn'), ht = $('htdOptInBtn');
