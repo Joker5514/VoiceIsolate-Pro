@@ -57,6 +57,9 @@ export const GTCRN = Object.freeze({
 });
 
 const { nFft: N_FFT, hop: HOP, bins: BINS } = GTCRN;
+// Fixed tensor dims, allocated once: runFrame used to spread-copy the cache
+// shapes into fresh arrays on every one of the 62.5 frame-runs per second.
+const MIX_DIMS = Object.freeze([1, BINS, 1, 2]);
 
 // sqrt(periodic Hann) — torch.hann_window(512) is periodic; upstream takes .pow(0.5).
 const WINDOW = (() => {
@@ -64,6 +67,9 @@ const WINDOW = (() => {
   for (let i = 0; i < N_FFT; i++) w[i] = Math.sqrt(0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N_FFT));
   return w;
 })();
+// Envelope term for iSTFT overlap-add; precomputed once instead of a
+// multiply per sample per frame (identical float values).
+const WINDOW_SQ = Float64Array.from(WINDOW, (w) => w * w);
 
 // ── 512-point radix-2 FFT (iterative, precomputed rev + twiddles) ───────────
 const FFT_PLAN = (() => {
@@ -87,8 +93,8 @@ function fft512(re, im, inverse) {
   for (let i = 0; i < N_FFT; i++) {
     const j = rev[i];
     if (j > i) {
-      [re[i], re[j]] = [re[j], re[i]];
-      [im[i], im[j]] = [im[j], im[i]];
+      const tr = re[i]; re[i] = re[j]; re[j] = tr;
+      const ti = im[i]; im[i] = im[j]; im[j] = ti;
     }
   }
   for (let size = 2; size <= N_FFT; size *= 2) {
@@ -110,7 +116,23 @@ function fft512(re, im, inverse) {
     }
   }
   if (inverse) {
-    for (let i = 0; i < N_FFT; i++) { re[i] /= N_FFT; im[i] /= N_FFT; }
+    for (let i = 0; i < N_FFT; i++) { re[i] *= 1 / N_FFT; im[i] *= 1 / N_FFT; }
+  }
+}
+
+/** Fill fr/fi with the windowed frame t of `samples` (center reflect pad). */
+function fillFrame(samples, t, fr, fi) {
+  const n = samples.length;
+  const start = t * HOP - N_FFT / 2;
+  if (start >= 0 && start + N_FFT <= n) {
+    for (let i = 0; i < N_FFT; i++) { fr[i] = samples[start + i] * WINDOW[i]; fi[i] = 0; }
+    return;
+  }
+  for (let i = 0; i < N_FFT; i++) {
+    const idx = start + i;
+    const v = idx >= 0 && idx < n ? samples[idx] : samples[reflectIndex(idx, n)] || 0;
+    fr[i] = v * WINDOW[i];
+    fi[i] = 0;
   }
 }
 
@@ -136,13 +158,7 @@ export function stft(samples) {
   const fr = new Float64Array(N_FFT);
   const fi = new Float64Array(N_FFT);
   for (let t = 0; t < frames; t++) {
-    const start = t * HOP - N_FFT / 2;
-    for (let i = 0; i < N_FFT; i++) {
-      const idx = start + i;
-      const s = idx >= 0 && idx < n ? samples[idx] : samples[reflectIndex(idx, n)] || 0;
-      fr[i] = s * WINDOW[i];
-      fi[i] = 0;
-    }
+    fillFrame(samples, t, fr, fi);
     fft512(fr, fi, false);
     re.set(fr.subarray(0, BINS), t * BINS);
     im.set(fi.subarray(0, BINS), t * BINS);
@@ -172,7 +188,7 @@ export function istft(re, im, frames, length) {
     const o = t * HOP;
     for (let i = 0; i < N_FFT; i++) {
       out[o + i] += fr[i] * WINDOW[i];
-      env[o + i] += WINDOW[i] * WINDOW[i];
+      env[o + i] += WINDOW_SQ[i];
     }
   }
   const y = new Float32Array(length);
@@ -193,6 +209,9 @@ export function istft(re, im, frames, length) {
  * Never linear interpolation: that folds >8 kHz bed content into the band
  * GTCRN then has to fight.
  */
+// Polyphase kernel tables depend only on the rate pair; rebuilding them
+// (sin/cos per tap) on every call/channel was pure waste. Bounded cache.
+const RESAMPLE_TABLES = new Map();
 export function resampleWindowedSinc(samples, fromRate, toRate) {
   if (fromRate === toRate) return Float32Array.from(samples);
   const ratio = toRate / fromRate;
@@ -214,17 +233,25 @@ export function resampleWindowedSinc(samples, fromRate, toRate) {
   const stepDown = Math.round(fromRate) / g;
   if (phases <= 64) {
     const taps = 2 * radius + 1;
-    const table = new Float64Array(phases * taps);
-    const norms = new Float64Array(phases);
-    for (let p = 0; p < phases; p++) {
-      let norm = 0;
-      for (let j = 0; j < taps; j++) {
-        const h = kernelAt(p / phases - (j - radius));
-        table[p * taps + j] = h;
-        norm += h;
+    const key = `${fromRate}->${toRate}`;
+    let cached = RESAMPLE_TABLES.get(key);
+    if (!cached) {
+      const table = new Float64Array(phases * taps);
+      const norms = new Float64Array(phases);
+      for (let p = 0; p < phases; p++) {
+        let norm = 0;
+        for (let j = 0; j < taps; j++) {
+          const h = kernelAt(p / phases - (j - radius));
+          table[p * taps + j] = h;
+          norm += h;
+        }
+        norms[p] = norm;
       }
-      norms[p] = norm;
+      cached = { table, norms };
+      if (RESAMPLE_TABLES.size >= 8) RESAMPLE_TABLES.clear();
+      RESAMPLE_TABLES.set(key, cached);
     }
+    const { table, norms } = cached;
     for (let n = 0; n < outLen; n++) {
       const base = Math.floor((n * stepDown) / phases);
       const p = (n * stepDown) % phases;
@@ -328,17 +355,34 @@ export class GtcrnEnhancer {
    * @returns {Promise<{re:Float32Array, im:Float32Array}>} enhanced frame
    */
   async runFrame(state, frameRe, frameIm) {
-    const mix = new Float32Array(BINS * 2);
+    const mix = state._mix || (state._mix = new Float32Array(BINS * 2));
     for (let k = 0; k < BINS; k++) {
       mix[k * 2] = frameRe[k];
       mix[k * 2 + 1] = frameIm[k];
     }
+    const enh = await this._runPacked(state, mix);
+    const re = new Float32Array(BINS);
+    const im = new Float32Array(BINS);
+    for (let k = 0; k < BINS; k++) {
+      re[k] = enh[k * 2];
+      im[k] = enh[k * 2 + 1];
+    }
+    return { re, im };
+  }
+
+  /**
+   * One graph run from an already-packed mix[257*2] buffer. Threads the
+   * caches in place (state buffers are reused, not re-allocated per frame)
+   * and returns the raw enh data. Sequential per state: the mix scratch and
+   * caches are shared, exactly as the recurrent state already required.
+   */
+  async _runPacked(state, mix) {
     const T = this.ort.Tensor;
     const out = await this.session.run({
-      mix: new T('float32', mix, [1, BINS, 1, 2]),
-      conv_cache: new T('float32', state.conv_cache, [...GTCRN.cacheShapes.conv_cache]),
-      tra_cache: new T('float32', state.tra_cache, [...GTCRN.cacheShapes.tra_cache]),
-      inter_cache: new T('float32', state.inter_cache, [...GTCRN.cacheShapes.inter_cache]),
+      mix: new T('float32', mix, MIX_DIMS),
+      conv_cache: new T('float32', state.conv_cache, GTCRN.cacheShapes.conv_cache),
+      tra_cache: new T('float32', state.tra_cache, GTCRN.cacheShapes.tra_cache),
+      inter_cache: new T('float32', state.inter_cache, GTCRN.cacheShapes.inter_cache),
     });
     const enh = out.enh?.data;
     if (!enh || enh.length !== BINS * 2) throw new Error('[GtcrnEnhancer] graph returned no enh[1,257,1,2]');
@@ -347,16 +391,10 @@ export class GtcrnEnhancer {
       if (!next || next.length !== state[name].length) {
         throw new Error(`[GtcrnEnhancer] graph returned bad ${name}_out`);
       }
-      state[name] = Float32Array.from(next);
+      state[name].set(next);
     }
     state.framesRun++;
-    const re = new Float32Array(BINS);
-    const im = new Float32Array(BINS);
-    for (let k = 0; k < BINS; k++) {
-      re[k] = enh[k * 2];
-      im[k] = enh[k * 2 + 1];
-    }
-    return { re, im };
+    return enh;
   }
 
   /** Enhance mono 16 kHz samples. Same length out. Throws on failure. */
@@ -379,22 +417,40 @@ export class GtcrnEnhancer {
       for (let i = 0; i < pre; i++) padded[i] = work[pre - i];
       padded.set(work, pre);
     }
-    const { re, im, frames } = stft(padded);
-    const outRe = new Float64Array(frames * BINS);
-    const outIm = new Float64Array(frames * BINS);
+    // Stream frame by frame: STFT frame -> graph -> iSTFT overlap-add, in
+    // the same order and arithmetic as stft()/istft() above, but without
+    // materialising four full-length spectrum buffers per channel.
+    const frames = 1 + Math.floor(padded.length / HOP);
+    const total = (frames - 1) * HOP + N_FFT;
+    const ola = new Float64Array(total);
+    const env = new Float64Array(total);
+    const fr = new Float64Array(N_FFT);
+    const fi = new Float64Array(N_FFT);
     const state = this.createState();
+    const mix = state._mix = new Float32Array(BINS * 2);
     for (let t = 0; t < frames; t++) {
-      const enh = await this.runFrame(
-        state,
-        re.subarray(t * BINS, (t + 1) * BINS),
-        im.subarray(t * BINS, (t + 1) * BINS),
-      );
-      outRe.set(enh.re, t * BINS);
-      outIm.set(enh.im, t * BINS);
+      fillFrame(padded, t, fr, fi);
+      fft512(fr, fi, false);
+      for (let k = 0; k < BINS; k++) { mix[k * 2] = fr[k]; mix[k * 2 + 1] = fi[k]; }
+      const enh = await this._runPacked(state, mix);
+      for (let k = 0; k < BINS; k++) { fr[k] = enh[k * 2]; fi[k] = enh[k * 2 + 1]; }
+      for (let k = BINS; k < N_FFT; k++) { fr[k] = fr[N_FFT - k]; fi[k] = -fi[N_FFT - k]; }
+      fi[0] = 0;
+      fi[N_FFT / 2] = 0;
+      fft512(fr, fi, true);
+      const o = t * HOP;
+      for (let i = 0; i < N_FFT; i++) {
+        ola[o + i] += fr[i] * WINDOW[i];
+        env[o + i] += WINDOW_SQ[i];
+      }
       if (onProgress && (t % 64 === 0 || t === frames - 1)) onProgress((t + 1) / frames);
       if (this.yieldFn && t > 0 && t % this.yieldEveryFrames === 0) await this.yieldFn();
     }
-    let y = istft(outRe, outIm, frames, padded.length);
+    let y = new Float32Array(padded.length);
+    for (let i = 0; i < padded.length; i++) {
+      const e = env[N_FFT / 2 + i];
+      y[i] = e > 1e-10 ? ola[N_FFT / 2 + i] / e : 0;
+    }
     if (pre > 0) y = y.slice(pre);
     if (gain !== 1) for (let i = 0; i < y.length; i++) y[i] /= gain;
     return y;
@@ -422,17 +478,21 @@ export class GtcrnEnhancer {
       } else {
         const down = this.resample(input, sampleRate, GTCRN.sampleRate);
         const enh16 = await this.enhance16k(down, { onProgress });
-        const up = this.resample(enh16, GTCRN.sampleRate, sampleRate);
         out = new Float32Array(input.length);
-        const n = Math.min(input.length, up.length);
         if (this.hfMode === 'residual' && sampleRate > GTCRN.sampleRate) {
-          // Add back what the 16 kHz round-trip cannot represent (>8 kHz),
-          // taken from the input stem: residual = input - up(down(input)).
-          const roundTrip = this.resample(down, GTCRN.sampleRate, sampleRate);
-          for (let i = 0; i < n; i++) out[i] = up[i] + (input[i] - (roundTrip[i] || 0));
+          // Add back what the 16 kHz round-trip cannot represent (>8 kHz):
+          // out = up(enh16) + (input - up(down)). The resampler is linear
+          // (windowed-sinc/Kaiser), so this is input + up(enh16 - down) —
+          // one up-resample instead of two, equal up to float rounding.
+          const m = Math.min(enh16.length, down.length);
+          for (let i = 0; i < m; i++) enh16[i] -= down[i];
+          const upDiff = this.resample(enh16, GTCRN.sampleRate, sampleRate);
+          const n = Math.min(input.length, upDiff.length);
+          for (let i = 0; i < n; i++) out[i] = input[i] + upDiff[i];
           for (let i = n; i < input.length; i++) out[i] = input[i];
         } else {
-          out.set(up.subarray(0, n));
+          const up = this.resample(enh16, GTCRN.sampleRate, sampleRate);
+          out.set(up.subarray(0, Math.min(input.length, up.length)));
         }
       }
       if (out.length !== input.length) throw new Error('length mismatch after enhance');

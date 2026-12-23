@@ -2352,6 +2352,23 @@ async function runGtcrnCascade(clean, sampleRate, requestId, onProgress) {
     yieldFn: () => cancellationPoint(requestId) });
   const out = [];
   for (let ch = 0; ch < clean.length; ch++) {
+    // Duplicate-channel skip: dual-mono stems (identical L/R, common from
+    // mono sources and duplicated-channel separation) would otherwise pay
+    // the full per-frame cascade twice for bit-identical output. Exact
+    // sample equality only — near-duplicates still run per channel.
+    let dupOf = -1;
+    for (let prev = 0; prev < ch; prev++) {
+      const a = clean[prev]; const b = clean[ch];
+      if (a.length !== b.length) continue;
+      let same = true;
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) { same = false; break; }
+      if (same) { dupOf = prev; break; }
+    }
+    if (dupOf >= 0) {
+      out.push(Float32Array.from(out[dupOf]));
+      onProgress((ch + 1) / clean.length);
+      continue;
+    }
     const r = await enh.enhanceWithReport(clean[ch], { sampleRate,
       onProgress: (p) => onProgress((ch + p) / clean.length) });
     if (!r.applied) throw new Error(r.reason || 'GTCRN not applied');
