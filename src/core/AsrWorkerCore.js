@@ -50,6 +50,9 @@ import {
   detectSpeechSegments,
   unionBranchSegments,
 } from './SileroVadTrim.js';
+import { asrCacheKey } from './AsrModelCache.js';
+
+export { asrCacheKey } from './AsrModelCache.js';
 
 // ─── Manifest ────────────────────────────────────────────────────────────────
 // Sizes/hashes: HF API + HEAD ETag (= SHA-256 for LFS files), cross-checked
@@ -171,13 +174,109 @@ export async function sha256Hex(buffer, subtle = globalThis.crypto?.subtle) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+function integrityError(message) {
+  const e = new Error(message);
+  e.code = 'ASR_INTEGRITY';
+  return e;
+}
+
+/** Exact size + SHA-256 pin check. Throws (fail closed) on any mismatch. */
+export async function verifyAsrFileBytes(file, buf, subtle) {
+  if (!/^[0-9a-f]{64}$/.test(file?.sha256 || '') || !file?.sizeBytes) {
+    throw integrityError(`ASR file ${file?.filename || '?'}: no valid size/SHA-256 pin; refusing unpinned bytes`);
+  }
+  const bytes = buf instanceof ArrayBuffer
+    ? buf
+    : buf?.buffer?.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  if (!bytes || bytes.byteLength !== file.sizeBytes) {
+    throw integrityError(`ASR file ${file.filename}: size ${bytes?.byteLength ?? 0} != manifest ${file.sizeBytes}`);
+  }
+  const hash = await sha256Hex(bytes, subtle);
+  if (hash !== file.sha256) {
+    throw integrityError(`ASR file ${file.filename}: sha256 ${hash} != manifest ${file.sha256}`);
+  }
+  return bytes;
+}
+
+/**
+ * Load ONE pinned file, HTD semantics: vip-model-cache first (re-verified;
+ * corrupt entry evicted + reported, then refetched), else streamed
+ * same-origin fetch that aborts if bytes exceed the pin, verified, then
+ * cached (verified bytes only; a cache-write failure is surfaced via
+ * onProgress and never fails a verified download).
+ *
+ * This is the per-file primitive under loadAsrModelFiles(); the manifest
+ * status gate ('ready' only) lives there, so calling this directly cannot
+ * make a pinned-not-hosted model run.
+ */
+export async function loadAsrModelFileBytes(modelId, file, { fetchFn, basePath, onProgress, subtle, cache } = {}) {
+  const url = asrFileUrl(modelId, file, basePath);
+  const cacheKey = cache ? asrCacheKey(modelId, file) : null;
+  if (cache?.get) {
+    try {
+      const cached = await cache.get(cacheKey);
+      if (cached) {
+        const bytes = await verifyAsrFileBytes(file, cached, subtle);
+        if (onProgress) onProgress({ file: file.filename, source: 'cache', doneBytes: bytes.byteLength, totalBytes: file.sizeBytes });
+        return { bytes, source: 'cache' };
+      }
+    } catch (err) {
+      // Corrupt/stale cache is not fatal: evict + refetch, reported not hidden.
+      try { await cache.delete?.(cacheKey); } catch { /* eviction is best-effort */ }
+      if (onProgress) onProgress({ file: file.filename, source: 'cache-invalid', reason: String(err?.message || err) });
+    }
+  }
+  const doFetch = fetchFn || ((u) => fetch(u));
+  const res = await doFetch(url);
+  if (!res || res.ok === false) {
+    const e = new Error(`ASR model file missing at ${url} (status ${res ? res.status : 'no response'}). ` +
+      'Mirror the pinned files into public/app/models/asr/ first — see README packaging step.');
+    e.code = 'ASR_MODEL_MISSING';
+    throw e;
+  }
+  let buf;
+  if (res.body?.getReader) {
+    const reader = res.body.getReader();
+    const parts = [];
+    let loaded = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      loaded += value.byteLength;
+      if (loaded > file.sizeBytes) {
+        try { await reader.cancel(); } catch { /* already failing closed */ }
+        throw integrityError(`ASR file ${file.filename}: download exceeds pinned size ${file.sizeBytes}; aborting`);
+      }
+      parts.push(value);
+      if (onProgress) onProgress({ file: file.filename, source: 'network', loadedBytes: loaded, totalBytes: file.sizeBytes });
+    }
+    const joined = new Uint8Array(loaded);
+    let off = 0;
+    for (const p of parts) { joined.set(p, off); off += p.byteLength; }
+    buf = joined.buffer;
+  } else {
+    buf = await res.arrayBuffer();
+  }
+  const bytes = await verifyAsrFileBytes(file, buf, subtle);
+  if (cache?.put) {
+    try {
+      await cache.put(cacheKey, bytes.slice(0));
+    } catch (err) {
+      if (onProgress) onProgress({ file: file.filename, source: 'cache-write-failed', reason: String(err?.message || err) });
+    }
+  }
+  return { bytes, source: 'network' };
+}
+
 /**
  * Lazy loader: fetches manifest files from the same-origin mirror,
  * verifies size + SHA-256, and only then hands bytes to the caller.
  * `fetchFn`/`cache` are injectable for tests. Nothing here runs until
- * loadAsrModel() is called — importing this module downloads nothing.
+ * loadAsrModelFiles() is called — importing this module downloads nothing.
+ * The status gate is deliberate: hosting bytes alone must not enable ASR;
+ * the packaging commit flips status/hosted together with bytes + license.
  */
-export async function loadAsrModelFiles(modelId, { fetchFn, basePath, onProgress, subtle } = {}) {
+export async function loadAsrModelFiles(modelId, { fetchFn, basePath, onProgress, subtle, cache } = {}) {
   const entry = ASR_MANIFEST[modelId];
   if (!entry) throw new Error(`Unknown ASR model: ${modelId}`);
   if (entry.status !== 'ready') {
@@ -185,36 +284,23 @@ export async function loadAsrModelFiles(modelId, { fetchFn, basePath, onProgress
     e.code = 'ASR_DEFERRED';
     throw e;
   }
-  const doFetch = fetchFn || ((url) => fetch(url));
   const total = manifestTotalBytes(entry);
   let done = 0;
   const files = {};
+  const sources = {};
   for (const file of entry.files) {
-    const url = asrFileUrl(modelId, file, basePath);
-    const res = await doFetch(url);
-    if (!res || (res.ok === false)) {
-      const e = new Error(`ASR model file missing at ${url} (status ${res ? res.status : 'no response'}). ` +
-        'Mirror the pinned files into public/app/models/asr/ first — see README packaging step.');
-      e.code = 'ASR_MODEL_MISSING';
-      throw e;
-    }
-    const buf = await res.arrayBuffer();
-    if (file.sizeBytes && buf.byteLength !== file.sizeBytes) {
-      const e = new Error(`ASR file ${file.filename}: size ${buf.byteLength} != manifest ${file.sizeBytes}`);
-      e.code = 'ASR_INTEGRITY';
-      throw e;
-    }
-    const hash = await sha256Hex(buf, subtle);
-    if (hash !== file.sha256) {
-      const e = new Error(`ASR file ${file.filename}: sha256 ${hash} != manifest ${file.sha256}`);
-      e.code = 'ASR_INTEGRITY';
-      throw e;
-    }
-    files[file.role] = buf;
-    done += buf.byteLength;
-    if (onProgress) onProgress({ file: file.filename, doneBytes: done, totalBytes: total });
+    const { bytes, source } = await loadAsrModelFileBytes(modelId, file, {
+      fetchFn, basePath, subtle, cache,
+      onProgress: onProgress
+        ? (p) => onProgress({ ...p, doneBytes: done + (p.source === 'network' ? (p.loadedBytes || 0) : p.source === 'cache' ? file.sizeBytes : 0), totalBytes: total })
+        : undefined,
+    });
+    files[file.role] = bytes;
+    sources[file.role] = source;
+    done += bytes.byteLength;
+    if (onProgress) onProgress({ file: file.filename, source, doneBytes: done, totalBytes: total });
   }
-  return { entry, files };
+  return { entry, files, sources };
 }
 
 // ─── Tokenizer (decode-only) ─────────────────────────────────────────────────
@@ -492,50 +578,65 @@ export function mergeBranchTranscripts(branchSegments, { similarityThreshold = 0
  * unavailable state from status()/transcribe* instead of throwing
  * into UI code or inventing a transcript.
  */
-export function createAsrEngine({ ort, modelId = DEFAULT_ASR_MODEL, fetchFn, basePath, vadSession, vadModel, enabled = false } = {}) {
+export function createAsrEngine({ ort, modelId = DEFAULT_ASR_MODEL, fetchFn, basePath, vadSession, vadModel, enabled = false, cache, subtle } = {}) {
   let state = { status: 'not-loaded', modelId, reason: null };
   let sessions = null;
   let tokenizer = null;
+  let cancelled = false;
   let entry = ASR_MANIFEST[modelId] || null;
 
+  const snapshot = () => ({ ...state, totalBytes: entry ? manifestTotalBytes(entry) : 0, label: entry?.label });
+
   async function init(onProgress) {
-    if (!enabled) { state = { status: 'disabled', modelId, reason: 'ASR opt-in flag off (vip-asr-transcription)' }; return state; }
+    if (!enabled) { state = { status: 'disabled', modelId, reason: 'ASR opt-in flag off (vip-asr-transcription)' }; return snapshot(); }
     if (!entry) {
       state = { status: 'unavailable', modelId, reason: `Unknown ASR model: ${modelId}` };
-      return state;
+      return snapshot();
     }
-    if (entry.status === 'deferred') {
-      state = { status: 'unavailable', modelId, reason: entry.deferredReason };
-      return state;
+    if (entry.status !== 'ready') {
+      // pinned-not-hosted / deferred: honest unavailable, zero fetches.
+      // Hosting bytes alone must not enable ASR — the packaging commit
+      // flips status/hosted together with bytes + license.
+      state = {
+        status: 'unavailable', modelId, code: 'ASR_DEFERRED',
+        reason: entry.deferredReason || `ASR model ${modelId} is ${entry.status} (hosted: ${entry.hosted === true})`,
+      };
+      return snapshot();
     }
     if (!ort || !ort.InferenceSession) {
       state = { status: 'unavailable', modelId, reason: 'onnxruntime-web (ort) not provided' };
-      return state;
+      return snapshot();
     }
     try {
       state = { status: 'loading', modelId, reason: null };
-      const { files } = await loadAsrModelFiles(modelId, { fetchFn, basePath, onProgress });
+      const { files } = await loadAsrModelFiles(modelId, { fetchFn, basePath, onProgress, cache, subtle });
       const opts = { executionProviders: ['wasm'], graphOptimizationLevel: 'all' };
+      // Re-verify the exact buffers handed to ORT (TOCTOU rule, as HTD).
+      const verified = {};
+      for (const file of entry.files) {
+        verified[file.role] = await verifyAsrFileBytes(file, files[file.role].slice(0), subtle);
+      }
       sessions = {
-        encoder: await ort.InferenceSession.create(files.encoder, opts),
-        decoder: await ort.InferenceSession.create(files.decoder, opts),
-        decoderWithPast: await ort.InferenceSession.create(files.decoderWithPast, opts),
+        encoder: await ort.InferenceSession.create(verified.encoder, opts),
+        decoder: await ort.InferenceSession.create(verified.decoder, opts),
+        decoderWithPast: await ort.InferenceSession.create(verified.decoderWithPast, opts),
       };
-      tokenizer = createMoonshineTokenizer(new TextDecoder().decode(files.tokenizer));
+      tokenizer = createMoonshineTokenizer(new TextDecoder().decode(verified.tokenizer));
       state = { status: 'ready', modelId, reason: null };
     } catch (err) {
       sessions = null;
       state = { status: 'unavailable', modelId, reason: err.message, code: err.code || null };
     }
-    return state;
+    return snapshot();
   }
 
   async function transcribeBranch(pcm, sampleRate, { vad, onProgress, isCancelled, source } = {}) {
+    const cancelledNow = () => cancelled || (isCancelled ? isCancelled() : false);
     if (state.status !== 'ready') {
       return { status: 'unavailable', reason: state.reason || `ASR ${state.status}`, segments: [] };
     }
     const det = await detectSpeechSegments({
-      ort, session: vadSession, model: vadModel, pcm, sampleRate, vad, isCancelled,
+      ort, session: vadSession, model: vadModel, pcm, sampleRate, vad, isCancelled: cancelledNow,
     });
     const chunks = chunkSegmentsForAsr(det.segments, { probs: det.probs });
     const segments = [];
@@ -543,7 +644,7 @@ export function createAsrEngine({ ort, modelId = DEFAULT_ASR_MODEL, fetchFn, bas
       const chunk = chunks[i];
       const audio = det.pcm16k.subarray(chunk.startSample, chunk.endSample);
       const r = await transcribeChunkMoonshine({
-        ort, sessions, config: entry.config, tokenizer, audio16k: audio, isCancelled,
+        ort, sessions, config: entry.config, tokenizer, audio16k: audio, isCancelled: cancelledNow,
       });
       if (normalizeText(r.text)) {
         segments.push({
@@ -601,7 +702,9 @@ export function createAsrEngine({ ort, modelId = DEFAULT_ASR_MODEL, fetchFn, bas
 
   return {
     init,
-    status: () => ({ ...state, totalBytes: entry ? manifestTotalBytes(entry) : 0, label: entry?.label }),
+    cancel() { cancelled = true; },
+    resetCancel() { cancelled = false; },
+    status: snapshot,
     transcribeBranch,
     transcribeDualBranch,
     // Exposed for tests / advanced callers; not part of the UI contract.
@@ -615,7 +718,7 @@ export { unionBranchSegments };
 /**
  * Worker message protocol (opt-in install; no side effects on import):
  *   in : {type:'asr:init', modelId} | {type:'asr:transcribe', id, vocals,
- *         residual, sampleRate} | {type:'asr:status'}
+ *         residual, sampleRate} | {type:'asr:status'} | {type:'asr:cancel'}
  *   out: {type:'asr:status', status} | {type:'asr:progress', ...} |
  *        {type:'asr:result', id, result} | {type:'asr:error', id, message}
  * PCM buffers should be transferred, not copied, by the caller.
@@ -629,8 +732,12 @@ export function installAsrWorker(scope, { ort, ...engineOpts } = {}) {
         engine = createAsrEngine({ ort, modelId: msg.modelId || DEFAULT_ASR_MODEL, enabled: msg.enabled === true, ...engineOpts });
         const status = await engine.init((p) => scope.postMessage({ type: 'asr:progress', ...p }));
         scope.postMessage({ type: 'asr:status', status });
+      } else if (msg.type === 'asr:cancel') {
+        engine?.cancel();
+        scope.postMessage({ type: 'asr:cancelled', id: msg.id });
       } else if (msg.type === 'asr:transcribe') {
         if (!engine) throw new Error('ASR not initialised — send asr:init first (opt-in download)');
+        engine.resetCancel();
         const result = await engine.transcribeDualBranch({
           vocals: msg.vocals ? new Float32Array(msg.vocals) : null,
           residual: msg.residual ? new Float32Array(msg.residual) : null,
