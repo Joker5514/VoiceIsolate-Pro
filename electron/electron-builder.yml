@@ -58,9 +58,11 @@ win:
   icon: electron/resources/icon.ico
   target:
     - nsis
-  # Unsigned by default (local/dev). CI can pass CSC_LINK + set VIP_WIN_SIGN=1
-  # and flip signAndEditExecutable via env-driven config if needed.
-  # signAndEditExecutable:true forces winCodeSign extract (needs SeCreateSymbolicLink).
+  # Unsigned by default (local/dev). Signed builds opt in via
+  # scripts/electron-build-win.mjs: VIP_WIN_SIGN=1 + CSC_LINK/WIN_CSC_LINK +
+  # CSC_KEY_PASSWORD in the environment (see docs/releases/RELEASE_RUNBOOK.md).
+  # signAndEditExecutable:true forces winCodeSign extract (needs SeCreateSymbolicLink);
+  # electron-builder still signs the NSIS installer when a cert is provided.
   signAndEditExecutable: false
   artifactName: VoiceIsolate-Pro-${version}-win-${arch}.${ext}
 

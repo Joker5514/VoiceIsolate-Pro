@@ -5,6 +5,8 @@
  * Writes:
  *   - android/app/build.gradle  → versionCode + versionName
  *   - ios/App/App/Info.plist    → CFBundleShortVersionString + CFBundleVersion
+ *   - ios/App/App.xcodeproj/project.pbxproj → MARKETING_VERSION + CURRENT_PROJECT_VERSION
+ *   - ios/App/App/config.xml    → widget version
  *   - capacitor.config.json     → Android/iOS user-agent version
  *   - public/manifest.json      → installed browser/PWA version
  *
@@ -47,6 +49,25 @@ plist = plist
     `$1${buildNumber}$2`
   );
 writeFileSync(plistPath, plist);
+
+// ── iOS Xcode project + Cordova config ──────────────────────────────────────
+// Info.plist carries literal values, but Xcode also reads MARKETING_VERSION /
+// CURRENT_PROJECT_VERSION from the project file; keep all three in lockstep
+// or the built iOS app reports a stale version (was 22.1.0 / 22100).
+const pbxprojPath = join(ROOT, 'ios/App/App.xcodeproj/project.pbxproj');
+let pbxproj = readFileSync(pbxprojPath, 'utf8');
+pbxproj = pbxproj
+  .replace(/MARKETING_VERSION = [^;]+;/g, `MARKETING_VERSION = ${version};`)
+  .replace(/CURRENT_PROJECT_VERSION = [^;]+;/g, `CURRENT_PROJECT_VERSION = ${buildNumber};`);
+writeFileSync(pbxprojPath, pbxproj);
+
+const configXmlPath = join(ROOT, 'ios/App/App/config.xml');
+let configXml = readFileSync(configXmlPath, 'utf8');
+configXml = configXml.replace(
+  /(<widget\s+version=")[^"]+(")/,
+  `$1${version}$2`
+);
+writeFileSync(configXmlPath, configXml);
 
 // ── Capacitor + browser metadata ────────────────────────────────────────────
 const capacitorPath = join(ROOT, 'capacitor.config.json');

@@ -14,13 +14,25 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const isWin = process.platform === 'win32';
 const dirOnly = process.argv.includes('--dir');
 
-const env = {
-  ...process.env,
-  // Never auto-discover certs for local builds (avoids winCodeSign symlink errors).
-  CSC_IDENTITY_AUTO_DISCOVERY: 'false',
-  WIN_CSC_LINK: '',
-  CSC_LINK: '',
-};
+// Unsigned by default: never auto-discover certs for local builds (avoids
+// winCodeSign symlink errors). A signed build is opt-in with VIP_WIN_SIGN=1
+// plus CSC_LINK / WIN_CSC_LINK (path or base64 .pfx) and CSC_KEY_PASSWORD in
+// the environment; those values pass through untouched and are never logged.
+const signWindows = process.env.VIP_WIN_SIGN === '1';
+if (signWindows && !process.env.CSC_LINK && !process.env.WIN_CSC_LINK) {
+  console.error('[electron] VIP_WIN_SIGN=1 but neither CSC_LINK nor WIN_CSC_LINK is set.');
+  console.error('[electron] Set CSC_LINK to the .pfx path/base64 and CSC_KEY_PASSWORD, or unset VIP_WIN_SIGN for an unsigned build.');
+  process.exit(1);
+}
+const env = signWindows
+  ? { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' }
+  : {
+      ...process.env,
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false',
+      WIN_CSC_LINK: '',
+      CSC_LINK: '',
+    };
+console.log(`[electron] Windows signing: ${signWindows ? 'enabled via VIP_WIN_SIGN=1' : 'unsigned (default)'}`);
 
 const REQUIRED_OFFLINE_MODELS = requiredModelFiles().map((m) => m.url.split('/').pop());
 

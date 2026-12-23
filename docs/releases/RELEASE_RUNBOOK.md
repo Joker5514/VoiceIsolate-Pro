@@ -36,7 +36,7 @@ never update the app under the same signature:
 
 ```bash
 keytool -genkeypair -v -keystore release-keystore.jks -alias voiceisolate \
-  -keyalg RSA -keysize 4096 -validity 10000
+  -keyalg RSA -keysize 4096 -validity 10000 -storetype PKCS12
 ```
 
 Local signed build: export `ANDROID_KEYSTORE_PATH`,
@@ -61,9 +61,12 @@ When the release APK replaces the debug one, rename the asset in
 ## 3. Cut a correctly versioned release
 
 The current `latest` release is tagged `v25.0.3` but carries
-`VoiceIsolate-Pro-25.0.2-win-x64.exe` and a debug APK, so
-`pnpm downloads:validate` fails against it. Cut a new version rather than
-editing that release.
+`VoiceIsolate-Pro-25.0.2-win-x64.exe`; the current Android download is the
+`v25.0.2-debug-20261219` pre-release debug APK. `pnpm downloads:validate`
+passes against that recorded state (verified 2026-12-23), but
+`pnpm provenance:validate:strict` fails: Web is `unknown`, Android and
+Windows are `stale` against reviewed `main`. Cut a new version rather than
+editing those releases.
 
 Order matters. CI's network tier (`prod:verify --network`, which
 `release-build.yml` also runs as its gate) checks that the **published**
@@ -106,6 +109,69 @@ both the PR gate and the release workflow's gate fail.
 pnpm provenance:validate:strict
 pnpm downloads:validate
 ```
+
+## 4. Google Play (owner account actions)
+
+Code-side readiness: `targetSdkVersion`/`compileSdkVersion` are 36
+(`android/variables.gradle`), `applicationId` is `com.voiceisolatepro.app`,
+release signing refuses to build without the §2 variables, and a privacy
+policy page ships at `public/privacy/index.html` (served as
+`https://voice-isolate-pro.vercel.app/privacy/` once deployed — review the
+text and contact details before submitting it to Play).
+
+Owner-only sequence, in order:
+
+1. Create the Play Console developer account: one-time US$25 fee on a card
+   in your legal name (prepaid cards are not accepted; the fee is not
+   refunded for invalid identity details), identity verification against
+   your payments profile, and Android device verification on a physical
+   phone. A personal account is the fast path; an organization account
+   avoids the closed-test rule but needs a D-U-N-S number.
+2. Generate the upload keystore (§2) on your own machine, back it up in two
+   places (one offline), and never paste its passwords into chat or git.
+   With Play App Signing, Google holds the app signing key and this key is
+   the upload key; the first upload binds it to the app.
+3. Build the signed bundle: set the four §2 variables, then
+   `pnpm android:bundle:win` (Windows) or `pnpm android:bundle` (Unix).
+   Verify before upload, e.g. `jarsigner -verify -verbose -certs <aab>` or
+   bundletool validation. No signed AAB exists until this step runs.
+4. In Play Console, create the app and complete the dashboard gates: store
+   listing, content rating, target audience, Data safety (core processing
+   is on-device; declare optional network features accurately), and the
+   privacy policy URL above.
+5. Closed test (personal accounts created after 2023-11-13): at least 12
+   testers opted in continuously for 14 days before applying for production
+   access. The clock is per tester and consecutive — recruit 15-18 so a
+   dropout does not sink the run. The closed release must be published by
+   Google before testers can opt in, so budget review time before day 1.
+6. Apply for production from the Dashboard, then roll out staged.
+
+## 5. Windows code signing (owner certificate)
+
+The published NSIS installer is unsigned unless a signature check on the
+downloaded file proves otherwise; unsigned installers trigger SmartScreen.
+There is no Windows CI workflow — the EXE is built locally
+(`pnpm build:electron`), so signing happens on the build machine:
+
+1. Obtain a code-signing certificate (OV or EV; EV avoids SmartScreen
+   reputation build-up). Keep the `.pfx` and its password out of git/chat.
+2. Build signed, in the shell that has the certificate:
+
+   ```powershell
+   $env:VIP_WIN_SIGN = '1'
+   $env:CSC_LINK = 'C:\path\to\certificate.pfx'   # or base64 contents
+   $env:CSC_KEY_PASSWORD = '<pfx password>'
+   pnpm build:electron
+   ```
+
+   `scripts/electron-build-win.mjs` refuses `VIP_WIN_SIGN=1` without
+   `CSC_LINK`/`WIN_CSC_LINK`, and otherwise passes the variables through to
+   electron-builder. Without `VIP_WIN_SIGN=1` the build stays unsigned and
+   ignores any certificate variables, as before.
+3. Verify the result before publishing:
+   `Get-AuthenticodeSignature .\dist\electron\VoiceIsolate-Pro-<version>-win-x64.exe`
+   must report `Valid`. Publish the `.exe`, its `.blockmap`, and
+   `latest.yml` to the same GitHub release or auto-update checks 404.
 
 ## Vercel production deploy gate
 
