@@ -31,6 +31,8 @@ const _prefetchedModels = new Set();
 let _warmupWaiters = [];
 let _warmupHookedWorker = null;
 let _warmupListeners = null;
+/** Cleanup for the one deferred vad-trim watcher (see watchDeferredVadTrim). */
+let _pendingVadTrimCleanup = null;
 
 const WARMUP_TIMEOUT_MS = 120000;
 /** Max wait for a single separation job before falling back to DSP. */
@@ -52,8 +54,43 @@ function rejectWarmupWaiters(error) {
   }
 }
 
+/**
+ * Deferred Silero VAD report (speed lane 7): the worker posts stems first
+ * with vadTrim { deferred: true } and the real report afterwards as
+ * { type: 'vad-trim', requestId, vadTrim }. Watch for it without holding
+ * the separation promise open: on arrival, `out.vadTrim` is replaced with
+ * the report and options.onVadTrim(report, out) fires. A newer separation
+ * or a worker recycle supersedes the watcher (the placeholder stays, and
+ * onVadTrim never fires for a stale request). The timeout only bounds the
+ * listener's lifetime if the worker dies without recycling through here;
+ * VAD runs 31.25 session calls per audio second, so even a 15-minute file
+ * reports well inside it.
+ */
+const VAD_TRIM_WATCH_TIMEOUT_MS = 15 * 60 * 1000;
+function watchDeferredVadTrim(worker, requestId, out, onVadTrim) {
+  if (_pendingVadTrimCleanup) _pendingVadTrimCleanup();
+  let timer = null;
+  const cleanup = () => {
+    if (timer != null) clearTimeout(timer);
+    worker.removeEventListener('message', onMsg);
+    if (_pendingVadTrimCleanup === cleanup) _pendingVadTrimCleanup = null;
+  };
+  const onMsg = (ev) => {
+    const m = ev?.data;
+    if (!m || m.type !== 'vad-trim' || m.requestId !== requestId) return;
+    cleanup();
+    out.vadTrim = m.vadTrim || null;
+    try { onVadTrim?.(out.vadTrim, out); } catch { /* consumer callbacks must not break the host */ }
+  };
+  timer = setTimeout(cleanup, VAD_TRIM_WATCH_TIMEOUT_MS);
+  if (typeof timer?.unref === 'function') timer.unref();
+  _pendingVadTrimCleanup = cleanup;
+  worker.addEventListener('message', onMsg);
+}
+
 function recycleWorker(worker, error) {
   if (worker && _worker !== worker) return;
+  if (_pendingVadTrimCleanup) _pendingVadTrimCleanup();
   const resetError = error || new Error('[VIP][StemSeparation] MLWorker reset');
   const rejectActive = _activeReject;
   _activeReject = null;
@@ -483,6 +520,11 @@ export async function separateStems(channelData, sampleRate, options = {}) {
             gtcrn: m.gtcrn || null, ina: m.ina || null, vadTrim: m.vadTrim || null,
             modelChain: m.modelChain || modelIds,
           };
+          // Deferred VAD report arrives after stems; deliver it via
+          // out.vadTrim + options.onVadTrim without delaying resolve.
+          if (m.vadTrim?.deferred) {
+            watchDeferredVadTrim(w, requestId, out, options.onVadTrim);
+          }
           // Fallback stems must never be cached under the attempted-lane key.
           const fallbackNoCache = (route.gtcrnEnabled && m.gtcrn && !m.gtcrn.applied)
             || (route.effectiveLane === 'htd11k' && out.route.effectiveLane !== 'htd11k');

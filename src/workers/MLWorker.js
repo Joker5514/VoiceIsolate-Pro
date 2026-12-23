@@ -33,7 +33,11 @@
  *   ← { type: 'progress', requestId, percent }
  *   ← { type: 'stage', requestId, stage, percent, modelId?, label? }
  *   ← { type: 'stems', requestId, clean: Float32Array[], noise: Float32Array[],
- *       sampleRate, passthrough: boolean }
+ *       sampleRate, passthrough: boolean, vadTrim } (vadTrim is a deferred
+ *       placeholder when the Silero report is still running — see below)
+ *   ← { type: 'vad-trim', requestId, vadTrim } (post-separation Silero VAD
+ *       segment report, metadata only; posted after 'stems' so it never
+ *       delays stem delivery. Hosts that do not consume it may ignore it.)
  *   → { type: 'warmup', modelIds: string[] }
  *   ← { type: 'warmed', modelIds: string[] }
  *   → { type: 'prefetch', modelIds: string[] }  (bytes only, no compile)
@@ -2384,7 +2388,11 @@ async function runVadTrimReport(clean, sampleRate, requestId) {
     const session = await getSessionForRequest(entry, requestId);
     const wrapped = { run: (f) => queuedSessionRun(entry.id, session, f, requestId) };
     const det = await self.vipSileroVad.detectSpeechSegments(
-      { ort, session: wrapped, pcm: clean[0], sampleRate });
+      { ort, session: wrapped, pcm: clean[0], sampleRate,
+        isCancelled: () => _cancelledRequests.has(requestId) });
+    if (_cancelledRequests.has(requestId)) {
+      return { applied: false, reason: 'VAD report cancelled (superseded)', segments: [] };
+    }
     if (det.source !== 'silero') return { applied: false, reason: `VAD source ${det.source}; trim refused`, segments: [] };
     return { applied: true, source: det.source,
       segments: det.segments.map((s) => ({ startSec: s.startSec, endSec: s.endSec })) };
@@ -2392,6 +2400,56 @@ async function runVadTrimReport(clean, sampleRate, requestId) {
     if (err instanceof CancellationError) throw err;
     return { applied: false, reason: err.message, segments: [] };
   }
+}
+
+/**
+ * Deferred VAD trim report (speed lane 7, Dec 23 2026).
+ *
+ * The Silero report is post-separation metadata only — stems are never
+ * trimmed or gated by it — yet awaiting it inside processRequest held
+ * finished stems hostage for its full runtime (~7.6 s of a 61.9 s 30 s
+ * mono Process in the Dec 23 browser profile, and the whole long-file
+ * tail at 31.25 session runs per audio second). processRequest now
+ * posts 'stems' first (vadTrim: deferred placeholder) and this runs
+ * after, posting { type: 'vad-trim', requestId, vadTrim } with the
+ * exact report shape the stems message used to carry.
+ *
+ * The job is appended to _processChain, so worker serialization is
+ * unchanged: no ONNX job overlaps another, and a Process queued behind
+ * it waits exactly as long as it did when VAD ran inside the previous
+ * request — only stem delivery moves earlier. `pcm` must be a copy:
+ * the stems postMessage transfers (detaches) the clean buffers.
+ * A cancel for requestId after stems aborts the report at its next
+ * cancellation point and still posts a terminal vad-trim message.
+ * A new queued job (process / vad / universal_separate) also preempts
+ * it: stems are already delivered, so the metadata report must never
+ * make the next Process wait silently behind it (host stall watchdogs
+ * would recycle the worker on a long-file VAD tail).
+ */
+let _deferredVadRequestId = null;
+function scheduleDeferredVadTrim(pcm, sampleRate, requestId) {
+  _deferredVadRequestId = requestId;
+  const job = _processChain.then(async () => {
+    let report;
+    try {
+      report = await runVadTrimReport([pcm], sampleRate, requestId);
+    } catch (err) {
+      // runVadTrimReport rethrows CancellationError; every other failure
+      // already returns an applied:false report.
+      report = { applied: false, reason: err.message, segments: [] };
+    } finally {
+      if (_deferredVadRequestId === requestId) _deferredVadRequestId = null;
+      _cancelledRequests.delete(requestId);
+    }
+    self.postMessage({ type: 'vad-trim', requestId, vadTrim: report });
+  });
+  _processChain = job.catch(() => {});
+  return job;
+}
+
+/** Preempt a pending deferred VAD report so a new job never queues behind it. */
+function preemptDeferredVadTrim() {
+  if (_deferredVadRequestId != null) _cancelledRequests.add(_deferredVadRequestId);
 }
 
 async function processRequest({ requestId, modelId, modelIds, channelData, sampleRate, processingConfig = null, route = null }) {
@@ -2522,7 +2580,7 @@ async function processRequest({ requestId, modelId, modelIds, channelData, sampl
   let gtcrnReport = route?.gtcrnEnabled
     ? { requested: true, applied: false, reason: 'pending' }
     : { requested: false, applied: false, reason: route?.gtcrnReason || 'not requested' };
-  let vadTrimReport = null;
+  let vadTrimReport;
   let actualChain = [...chain];
 
   try {
@@ -2660,7 +2718,8 @@ async function processRequest({ requestId, modelId, modelIds, channelData, sampl
     } else if (route?.gtcrnEnabled) {
       gtcrnReport = { requested: true, applied: false, reason: 'skipped: denoise already in chain or music lane' };
     }
-    vadTrimReport = await runVadTrimReport(clean, sampleRate, requestId);
+    // Silero VAD trim report is deferred until after stems post (see
+    // scheduleDeferredVadTrim) — metadata only, never on the critical path.
   } finally {
     ACTIVE_REQUEST_ID = null;
   }
@@ -2677,6 +2736,16 @@ async function processRequest({ requestId, modelId, modelIds, channelData, sampl
     }
   }
   const stft = getStftCounters();
+
+  // Deferred VAD: copy clean channel 0 before the stems transfer detaches
+  // it. When VAD is unavailable there is nothing to defer — the stems
+  // message carries the same applied:false report it always did.
+  const vadEntry = MANIFEST.vad || MANIFEST.vad_int8;
+  const vadDeferredPcm = vadEntry && self.vipSileroVad ? clean[0].slice() : null;
+  vadTrimReport = vadDeferredPcm
+    ? { applied: false, deferred: true,
+      reason: 'deferred: Silero VAD report follows in a vad-trim message', segments: [] }
+    : { applied: false, reason: 'VAD unavailable', segments: [] };
 
   const transfers = [...clean, ...noise].map((a) => a.buffer);
   checkCancelled(requestId);
@@ -2705,6 +2774,7 @@ async function processRequest({ requestId, modelId, modelIds, channelData, sampl
     },
     transfers,
   );
+  if (vadDeferredPcm) scheduleDeferredVadTrim(vadDeferredPcm, sampleRate, requestId);
 }
 
 // ─── Message loop ────────────────────────────────────────────────────────────
@@ -2719,6 +2789,8 @@ const MAX_ORPHAN_CANCELS = 64;
 
 /** Run one request after every earlier one; a request cancelled while queued never starts. */
 function enqueueRequest(msg, handler) {
+  // A deferred VAD report is metadata only; it never delays a real job.
+  preemptDeferredVadTrim();
   const id = msg.requestId;
   const entry = { started: false, ackPending: false, promise: null };
   const run = _processChain.then(() => {
@@ -2726,7 +2798,9 @@ function enqueueRequest(msg, handler) {
     checkCancelled(id);
     return handler(msg);
   }).finally(() => {
-    _cancelledRequests.delete(id);
+    // A deferred VAD report for this id may still be pending (or preempted);
+    // its own finally owns clearing the cancel flag.
+    if (_deferredVadRequestId !== id) _cancelledRequests.delete(id);
     if (_requests.get(id) === entry) _requests.delete(id);
   });
   entry.promise = run;
