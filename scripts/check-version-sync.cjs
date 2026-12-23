@@ -24,6 +24,11 @@ const checks = [
   ['Browser API health', 'api-routes/index.js', `version: '${version}'`],
   ['Download page version', 'public/download/index.html', `v${version}`],
   ['Windows release asset', 'public/download/index.html', `VoiceIsolate-Pro-${version}-win-x64.exe`],
+  ['iOS Info.plist version', 'ios/App/App/Info.plist', `<string>${version}</string>`],
+  ['iOS Info.plist build', 'ios/App/App/Info.plist', `<string>${buildNumber}</string>`],
+  ['iOS MARKETING_VERSION', 'ios/App/App.xcodeproj/project.pbxproj', `MARKETING_VERSION = ${version};`],
+  ['iOS CURRENT_PROJECT_VERSION', 'ios/App/App.xcodeproj/project.pbxproj', `CURRENT_PROJECT_VERSION = ${buildNumber};`],
+  ['iOS config.xml version', 'ios/App/App/config.xml', `<widget version="${version}"`],
 ];
 
 let failed = false;
@@ -37,4 +42,4 @@ for (const [label, file, expected] of checks) {
 }
 
 if (failed) process.exit(1);
-console.log(`[version-sync] Web, Electron, and Android are aligned at ${version} (${buildNumber}).`);
+console.log(`[version-sync] Web, Electron, Android, and iOS metadata are aligned at ${version} (${buildNumber}).`);

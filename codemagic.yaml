@@ -25,8 +25,17 @@ workflows:
           pnpm install --frozen-lockfile --config.confirmModulesPurge=false --config.dangerously-allow-all-builds=true
       - name: Build web app
         script: pnpm build
+      # Same offline-package preparation as the local android:build pipeline.
+      # The Dec 19, 2026 Codemagic debug APK skipped this and shipped a
+      # different, larger package than a local build.
+      - name: Prepare offline Android package
+        script: node scripts/prepare-android-complete.mjs
       - name: Sync Capacitor Android
         script: pnpm exec cap sync android
+      - name: Verify Android package completeness
+        script: |
+          node scripts/verify-worklets.js --require-build --require-android
+          node scripts/verify-android-complete.mjs
       - name: Build debug APK
         script: |
           cd android

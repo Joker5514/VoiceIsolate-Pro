@@ -5,7 +5,7 @@ Large installers are **not committed to git**. End-user binaries are published t
 **Repository version:** `25.0.2` · native build number `250002`  
 **Latest published release:** [`v25.0.3`](https://github.com/Joker5514/VoiceIsolate-Pro/releases/tag/v25.0.3)  
 **Release published:** `2026-09-09T23:31:43Z`  
-**Reviewed source:** `f5b271892de7bb8aca85b351062dd81f9191f756`
+**Reviewed source:** `adc5c4fd96ee5859cbf4e285c7ceb2b533889e8d`
 
 Desktop browsers, Android browsers, Capacitor Android, and Electron Windows share one upload-only shell. The published assets below are valid downloads and predate reviewed `main`. See [`docs/releases/release-provenance.json`](../docs/releases/release-provenance.json) before making any cross-platform same-build claim.
 

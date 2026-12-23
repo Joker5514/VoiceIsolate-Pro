@@ -40,7 +40,7 @@ Published `v25.0.3` Windows asset (filename still follows package version `25.0.
 - SHA-256: `926cab42ff8453f812de52bd66368553f708c2747556ed191dabaca66f2ce4c8`
 - GitHub asset updated: `2026-09-09T23:31:43Z`
 
-The published installer is a release snapshot and predates reviewed `main` `f5b271892de7bb8aca85b351062dd81f9191f756`. Release notes name source `038b3104e659be4c3914bd5ecd763e6141b98f16`. That note is not an embedded binary manifest.
+The published installer is a release snapshot and predates reviewed `main` `adc5c4fd96ee5859cbf4e285c7ceb2b533889e8d`. Release notes name source `038b3104e659be4c3914bd5ecd763e6141b98f16`. That note is not an embedded binary manifest.
 
 ## Development
 

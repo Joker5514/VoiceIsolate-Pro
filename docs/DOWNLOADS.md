@@ -6,7 +6,7 @@ Machine-readable release evidence lives in [`releases/release-provenance.json`](
 ## Current product and release
 
 - **Repository package version:** `25.0.2` (Android `versionCode` `250002`)
-- **Reviewed source:** `f5b271892de7bb8aca85b351062dd81f9191f756` (2026-10-20)
+- **Reviewed source:** `adc5c4fd96ee5859cbf4e285c7ceb2b533889e8d` (2026-12-23, PR #1051)
 - **Published GitHub release:** [`v25.0.3`](https://github.com/Joker5514/VoiceIsolate-Pro/releases/tag/v25.0.3)
 - **Release published:** `2026-09-09T23:31:43Z`
 - **Release notes source:** `main` @ `038b3104e659be4c3914bd5ecd763e6141b98f16` (ancestor of reviewed source; not an embedded binary manifest)
