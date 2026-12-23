@@ -105,6 +105,8 @@ let _processChain = Promise.resolve();
 
 /** Per-session ONNX run queue. WASM JSEP allows only one active run worker-wide. */
 const _runQueues = Object.create(null);
+/** Queued+running count per queue key; 0 lets a run start synchronously. */
+const _runQueueDepth = Object.create(null);
 
 /** Actual backend used to compile each sessionKey ('webgpu' | 'wasm'). */
 const SESSION_BACKENDS = Object.create(null);
@@ -154,15 +156,26 @@ async function cancellationPoint(requestId) {
 }
 
 async function queuedSessionRun(sessionKey, session, feeds, requestId) {
-  await cancellationPoint(requestId);
-  const key = inferenceQueueKey(sessionKey);
-  const prev = _runQueues[key] || Promise.resolve();
-  let release;
-  _runQueues[key] = new Promise((resolve) => { release = resolve; });
-  await prev;
   checkCancelled(requestId);
+  const key = inferenceQueueKey(sessionKey);
+  const depth = _runQueueDepth[key] || 0;
+  _runQueueDepth[key] = depth + 1;
+  let release;
+  const tail = new Promise((resolve) => { release = resolve; });
+  const prev = _runQueues[key] || Promise.resolve();
+  _runQueues[key] = tail;
   try {
-    checkCancelled(requestId);
+    if (depth > 0) {
+      // Contended: wait FIFO. The macrotask cancel poll lives here (and in
+      // the batch loops) so a cancel message is still dispatched regularly;
+      // the uncontended fast path below starts session.run synchronously,
+      // which is what lets the fused pipeline launch batch k+1 inference
+      // before the JS apply/iSTFT of batch k-1 instead of after it
+      // (await layers would otherwise defer the run past that sync block).
+      await cancellationPoint(requestId);
+      await prev;
+      checkCancelled(requestId);
+    }
     // DSP-03: count at the actual model-invocation boundary. This is the
     // only session.run call in the worker — every inference passes here.
     recordSessionRun(sessionKey);
@@ -170,6 +183,7 @@ async function queuedSessionRun(sessionKey, session, feeds, requestId) {
     checkCancelled(requestId);
     return result;
   } finally {
+    _runQueueDepth[key] -= 1;
     release();
   }
 }
@@ -1625,8 +1639,15 @@ async function runFusedSpectralMaskChain(
   const frame = new Float32Array(N);
   const halfRe = new Float32Array(N >> 1);
   const halfIm = new Float32Array(N >> 1);
-  let cur = makeStftBatchBuf(batchMax, bins);
-  let nxt = makeStftBatchBuf(batchMax, bins);
+  // Three rotating batch buffers: one being reconstructed (apply/iSTFT),
+  // one in inference, one receiving the next forward STFT. The extra buffer
+  // vs the old cur/nxt pair is batchMax*bins*4 arrays (phone batch cap keeps
+  // this ~5 MB; desktop ~13 MB) and lets JS DSP overlap ORT compute instead
+  // of serializing after it. No extra worker/session/model copy is spawned:
+  // a second MLWorker would duplicate ORT + sessions per channel, which is
+  // exactly the phone memory/thermal cost this pipeline avoids.
+  const bufs = [makeStftBatchBuf(batchMax, bins), makeStftBatchBuf(batchMax, bins),
+    makeStftBatchBuf(batchMax, bins)];
   // One stateful processor per channel/job. It mutates the already-masked
   // bins before the one existing iSTFT; no extra analysis/reconstruction pass.
   const engineerProcessor = typeof self.createEngineerFrameProcessor === 'function'
@@ -1667,8 +1688,6 @@ async function runFusedSpectralMaskChain(
     }
   };
 
-  let prefetch = null;
-  const fusedMask = new Float32Array(batchMax * bins);
   // Temporal mask smoothing across frames suppresses zipper/musical-noise
   // clicks when adjacent frames disagree after aggressive ML masks.
   // First frame is applied as-is (no seed of 1.0) so a true all-zero mask
@@ -1676,61 +1695,55 @@ async function runFusedSpectralMaskChain(
   const prevMask = new Float32Array(bins);
   let hasPrevMask = false;
   const maskSmooth = 0.55;
-  // Session 1 mask recalibration (LOCAL 2026-11-25): optional per-preset
-  // mask strength s in [0, 1] — the fused mask is raised to s (mask^s)
-  // before temporal smoothing. Absent/invalid/out-of-range → 1, the
-  // current behavior; s === 1 skips the pow so the default path is
-  // bit-identical (patch-neutrality control). Read from
-  // processingConfig.spectral (the builder output) — there is no bare
-  // `spectral` variable in this scope. No reroute, smoothing, fusion-loop,
-  // or STFT/iSTFT change. There is no fused-mask cache in this worker (the
-  // only caches are the model byte-cache and the per-model session cache);
-  // the stem cache keys on processingRevision, which covers spectral and
-  // therefore includes maskStrength once the builder emits it.
+  // Optional per-preset mask strength s in [0, 1] — the fused mask is
+  // raised to s (mask^s) before temporal smoothing. Absent/invalid → 1;
+  // s === 1 skips the pow so the default path is bit-identical.
   const _maskStrengthRaw = Number(processingConfig?.spectral?.maskStrength);
   const maskStrength = Number.isFinite(_maskStrengthRaw)
     ? Math.min(1, Math.max(0, _maskStrengthRaw))
     : 1;
   const reroute = whisperRerouteEnabled(processingConfig);
   const rerouteK0 = Math.ceil(WHISPER_REROUTE_MIN_HZ / ((entry0.sampleRate || sampleRate) / N));
+  // Two fused-mask buffers rotate with the pipeline (inferring / applying).
+  const fusedMasks = [new Float32Array(batchMax * bins), new Float32Array(batchMax * bins)];
+  // Cap concurrent head inference: WebGPU sessions queue per sessionKey, so
+  // distinct heads truly run in parallel there; WASM keeps its documented
+  // single global run queue (JSEP) and simply serializes inside
+  // queuedSessionRun. Constrained (phone) devices cap at 2 to bound GPU/host
+  // allocations and thermals; desktop at 4.
+  const headConcurrency = isConstrainedDevice() ? 2 : 4;
 
-  for (let f0 = 0; f0 < totalFrames; f0 += batchMax) {
-    checkCancelled(requestId);
-    const count = Math.min(batchMax, totalFrames - f0);
-
-    if (prefetch) {
-      await prefetch;
-      checkCancelled(requestId);
-      const swap = cur; cur = nxt; nxt = swap;
-    } else {
-      forwardStftBatch(cur, f0, count);
-    }
-
-    const nextF0 = f0 + batchMax;
-    const nextCount = nextF0 < totalFrames ? Math.min(batchMax, totalFrames - nextF0) : 0;
-    prefetch = nextCount > 0
-      ? Promise.resolve().then(() => forwardStftBatch(nxt, nextF0, nextCount))
-      : null;
-
-    const magSlice = cur.batchMags.subarray(0, count * bins);
-    const normSlice = cur.batchNorm.subarray(0, count * bins);
-    fusedMask.fill(1, 0, count * bins);
-
-    for (let h = 0; h < heads.length; h++) {
-      const head = heads[h];
-      const feed = head.entry.inputNormalization === 'frame-max' ? normSlice : magSlice;
-      const input = new ort.Tensor('float32', feed, [count, bins]);
-      const results = await queuedSessionRun(
-        head.entry.id,
-        head.session,
-        { [head.entry.io.input]: input },
-        requestId,
-      );
-      checkCancelled(requestId);
-      const mask = results[head.entry.io.output]?.data;
-      if (!mask || mask.length < count * bins) {
-        throw new Error(`[VIP][MLWorker] '${head.entry.id}' returned a malformed output tensor.`);
+  const inferBatch = async (buf, count, fusedMask) => {
+    const magSlice = buf.batchMags.subarray(0, count * bins);
+    const normSlice = buf.batchNorm.subarray(0, count * bins);
+    // Launch heads concurrently (capped), collect, then fuse in head order
+    // so the product is bit-identical to the old serial loop regardless of
+    // completion order.
+    const masks = new Array(heads.length);
+    let nextHead = 0;
+    const runHead = async () => {
+      while (nextHead < heads.length) {
+        const h = nextHead++;
+        const head = heads[h];
+        const feed = head.entry.inputNormalization === 'frame-max' ? normSlice : magSlice;
+        const input = new ort.Tensor('float32', feed, [count, bins]);
+        const results = await queuedSessionRun(
+          head.entry.id, head.session, { [head.entry.io.input]: input }, requestId,
+        );
+        checkCancelled(requestId);
+        const mask = results[head.entry.io.output]?.data;
+        if (!mask || mask.length < count * bins) {
+          throw new Error(`[VIP][MLWorker] '${head.entry.id}' returned a malformed output tensor.`);
+        }
+        masks[h] = mask;
       }
+    };
+    await Promise.all(Array.from(
+      { length: Math.min(headConcurrency, heads.length) }, () => runHead(),
+    ));
+    fusedMask.fill(1, 0, count * bins);
+    for (let h = 0; h < heads.length; h++) {
+      const mask = masks[h];
       // In-domain fusion: product of independent sigmoid masks, each raised
       // to its calibrated exponent.
       const p = maskExponents[h];
@@ -1742,55 +1755,35 @@ async function runFusedSpectralMaskChain(
         for (let i = 0; i < count * bins; i++) fusedMask[i] *= Math.pow(finiteUnitMask(mask[i]), p);
       }
     }
+  };
 
-    // Nit 3 / Issue A: the prefetched next batch's magnitudes, as a view
-    // for the guard's cross-batch lookahead — computed once per batch,
-    // not once per frame (a subarray is a view, not a copy, so sharing
-    // it across frames is safe). The `&& nxt` guards a failed or
-    // unresolved prefetch: the old ternary guarded nextCount only, so a
-    // null nxt would throw on nxt.batchMags; with the guard the
-    // lookahead degrades to in-batch-only instead of crashing the file.
-    const nextMags = nextCount > 0 && nxt
-      ? nxt.batchMags.subarray(0, nextCount * bins)
-      : null;
-
+  // Apply one inferred batch: temporal smoothing (frame order preserved —
+  // batches are applied strictly in f0 order), Engineer/HF/reroute hooks,
+  // inverse STFT and overlap-add. Identical math to the serial loop.
+  const applyBatch = (pending, nextMags) => {
+    const { buf, f0, count, fusedMask } = pending;
     for (let b = 0; b < count; b++) {
       const off = b * bins;
       for (let k = 0; k < bins; k++) {
         let m = fusedMask[off + k];
-        // Mask-strength recalibration (session 1): weaken the fused mask
-        // before smoothing. s === 1 skips the pow (bit-identical default).
         if (maskStrength !== 1) m = Math.pow(m, maskStrength);
-        // One-pole temporal smooth (per bin) — after the first frame.
         if (hasPrevMask) {
           m = maskSmooth * prevMask[k] + (1 - maskSmooth) * m;
         }
         prevMask[k] = m;
-        re[k] = cur.batchRe[off + k] * m;
-        im[k] = cur.batchIm[off + k] * m;
+        re[k] = buf.batchRe[off + k] * m;
+        im[k] = buf.batchIm[off + k] * m;
       }
-      if (hfPostFilter) hfPostFilter.applyFrame(re, im, cur.batchMags, off, prevMask);
+      if (hfPostFilter) hfPostFilter.applyFrame(re, im, buf.batchMags, off, prevMask);
       if (engineerProcessor) {
-        // DSP-02 word-initial: frames remaining in this batch (including
-        // this one) bound the guard's in-batch lookahead for a following
-        // vowel; the processor never reads past the valid batch region.
-        // Nit 3: the prefetched next batch's magnitudes are passed as a
-        // 7th argument so the lookahead can cross the batch boundary.
-        // The prefetch microtask was queued before the model-inference
-        // awaits above, so nxt is filled by the time this loop runs; on
-        // the last batch nextCount is 0 and null preserves the old
-        // in-batch-only behavior. nextMags is the once-per-batch view
-        // computed above (Issue A: hoisted out of this loop, && nxt
-        // guarded).
-        engineerProcessor.applyFrame(re, im, cur.batchMags, off, (f0 + b) * hop < pad, count - b,
+        engineerProcessor.applyFrame(re, im, buf.batchMags, off, (f0 + b) * hop < pad, count - b,
           nextMags);
       }
       if (reroute) {
-        rerouteConfidentResidual(re, im, cur.batchRe, cur.batchIm, off, rerouteK0, bins, WHISPER_REROUTE_P);
+        rerouteConfidentResidual(re, im, buf.batchRe, buf.batchIm, off, rerouteK0, bins, WHISPER_REROUTE_P);
       }
       hasPrevMask = true;
       realFftInverse(re, im, N, frame, halfRe, halfIm);
-
       const start = (f0 + b) * hop - pad;
       const lo = Math.max(0, -start);
       const hi = Math.min(N, samples.length - start);
@@ -1799,8 +1792,48 @@ async function runFusedSpectralMaskChain(
         norm[start + i] += win[i] * win[i];
       }
     }
-    checkCancelled(requestId);
     onProgress(Math.min(1, (f0 + count) / totalFrames));
+  };
+
+  // Pipelined batch loop: launch inference for batch k, then (while ORT
+  // computes on GPU/WASM threads) run the forward STFT for k+1 and the
+  // apply/iSTFT for k-1 on this JS thread. Previously apply/iSTFT ran only
+  // after inference resolved, leaving ORT idle for that whole JS pass, and
+  // fused heads ran serially. Chunk size, hop, overlap and mask math are
+  // unchanged; reassembly is deterministic (apply in f0 order).
+  let pending = null; // inferred batch awaiting apply
+  let bufIdx = 0;
+  forwardStftBatch(bufs[0], 0, Math.min(batchMax, totalFrames));
+  for (let f0 = 0, batchNo = 0; f0 < totalFrames; f0 += batchMax, batchNo++) {
+    checkCancelled(requestId);
+    const count = Math.min(batchMax, totalFrames - f0);
+    const buf = bufs[bufIdx];
+    const fusedMask = fusedMasks[batchNo % 2];
+    // Settle-wrap so a rejection landing during the synchronous apply below
+    // is never an unhandled rejection; it is rethrown after apply.
+    const settled = inferBatch(buf, count, fusedMask)
+      .then(() => null, (error) => error);
+    const nextF0 = f0 + batchMax;
+    const nextCount = nextF0 < totalFrames ? Math.min(batchMax, totalFrames - nextF0) : 0;
+    const nextBuf = bufs[(bufIdx + 1) % bufs.length];
+    if (nextCount > 0) forwardStftBatch(nextBuf, nextF0, nextCount);
+    if (pending) {
+      // Yield a macrotask if due so a cancel message is dispatched between
+      // the STFT and apply sync blocks, not after both.
+      await cancellationPoint(requestId);
+      // Engineer guard lookahead: the following batch's magnitudes (the one
+      // now in inference), as a view — same values the serial loop passed.
+      applyBatch(pending, buf.batchMags.subarray(0, count * bins));
+    }
+    const inferError = await settled;
+    if (inferError) throw inferError;
+    checkCancelled(requestId);
+    pending = { buf, f0, count, fusedMask };
+    bufIdx = (bufIdx + 1) % bufs.length;
+  }
+  if (pending) {
+    checkCancelled(requestId);
+    applyBatch(pending, null);
   }
 
   // With the padded framing every sample carries the steady-state window²
@@ -1944,7 +1977,8 @@ async function runWaveformMask(entry, session, samples, sampleRate, onProgress, 
   const chunk = new Float32Array(segmentLen);
 
   for (let seg = 0; seg < totalSegs; seg++) {
-    checkCancelled(requestId);
+    // Macrotask cancel poll (queuedSessionRun fast path no longer yields).
+    await cancellationPoint(requestId);
     const offset = seg * segmentLen;
     const len = Math.min(segmentLen, pcm.length - offset);
     chunk.fill(0);
@@ -2097,7 +2131,7 @@ async function runVadRequest({ requestId, samples, sampleRate }) {
   _vadContext = new Float32Array(SILERO_CONTEXT);
 
   for (let c = 0; c < nChunks; c++) {
-    checkCancelled(requestId);
+    await cancellationPoint(requestId);
     const off = c * hopSrc;
     const chunk = new Float32Array(SILERO_CHUNK);
     for (let i = 0; i < SILERO_CHUNK; i++) {
@@ -2679,13 +2713,13 @@ async function processRequest({ requestId, modelId, modelIds, channelData, sampl
       // ── Production shipping path: fused spectral-mask chain ───────────
       pipelineMode = 'fused-spectral-single-stft';
       postStage('separate-fused', 5, { modelId: chain.join('+') });
-      const heads = [];
-      for (const entry of entries) {
-        checkCancelled(requestId);
-        const session = await getSessionForRequest(entry, requestId);
-        checkCancelled(requestId);
-        heads.push({ entry, session });
-      }
+      // Compile/load head sessions concurrently (in-flight dedup inside
+      // getSession); order preserved for deterministic mask fusion.
+      checkCancelled(requestId);
+      const heads = await Promise.all(entries.map(async (entry) => ({
+        entry, session: await getSessionForRequest(entry, requestId),
+      })));
+      checkCancelled(requestId);
       // Channels run concurrently; report their mean so the last channel's
       // offset (e.g. 50%+ on stereo) is not shown before any real work.
       const channelProgress = new Float32Array(channelData.length);
