@@ -15,7 +15,7 @@ test('stereo music -> HTD candidate, effective only with opt-in', () => {
   expect(r.features.stereoCorr).toBeLessThan(0.98);
   expect(r.lane).toBe('htd11k');
   expect(r.effectiveLane).toBe('bsrnn'); // model not bundled / opt-in off
-  expect(analyzeHybridRoute([L, R], SR, { mode: 'auto', htdOptIn: true }).effectiveLane).toBe('bsrnn'); // candidate only until HTD shipped/wired
+  expect(analyzeHybridRoute([L, R], SR, { mode: 'auto', htdOptIn: true }).effectiveLane).toBe('htd11k'); // attempted lane; worker falls back loud if model absent
 });
 test('mono camera speech never auto-routes to HTD', () => {
   const r = analyzeHybridRoute([mix(tone(200, .05), noise(.02))], SR, { mode: 'auto', htdOptIn: true });
@@ -43,5 +43,5 @@ test('wiring: StemSeparation analyzes + cache-keys route, UI toggle persisted', 
   const landing = fs.readFileSync(path.join(root, 'public/landing.js'), 'utf8');
   expect(landing).toMatch(/vip-route-mode/); expect(landing).toMatch(/addEventListener\('click'/);
   const worker = fs.readFileSync(path.join(root, 'src/workers/MLWorker.js'), 'utf8');
-  expect(worker).toMatch(/HTD model not vendored/);
+  expect(worker).toMatch(/runHtdAttempt/); expect(worker).toMatch(/BSRNN fallback/);
 });

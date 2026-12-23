@@ -260,7 +260,7 @@ record('routing: stereo club bed -> HTD candidate, effective only on opt-in', ()
   assert.equal(off.htdCandidate, true, `expected HTD candidate, got ${JSON.stringify(off)}`);
   assert.equal(off.effectiveLane, 'bsrnn');
   const on = analyzeHybridRoute([L, R], SR, { mode: 'auto', htdOptIn: true });
-  assert.equal(on.htdCandidate, true); assert.equal(on.effectiveLane, 'bsrnn'); // honest until HTD shipped
+  assert.equal(on.htdCandidate, true); assert.equal(on.effectiveLane, 'htd11k'); // attempted lane; worker loud-fallback if model absent
 });
 
 record('routing: quiet stereo whisper -> safe; speech-noise override -> safe', () => {

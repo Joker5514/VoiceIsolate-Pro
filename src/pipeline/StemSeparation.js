@@ -183,7 +183,7 @@ function ensureReady() {
 export async function warmupModels(modelIds = DEFAULT_ML_MODEL_IDS) {
   const ids = (Array.isArray(modelIds) ? modelIds : []).filter((id) => typeof id === 'string' && id);
   const invalid = ids.filter((id) => !MODEL_MANIFEST[id]
-    || !['spectral-mask', 'waveform', 'vad', 'universal-query', 'deepfilternet'].includes(MODEL_MANIFEST[id].strategy));
+    || !['spectral-mask', 'waveform', 'vad', 'universal-query', 'deepfilternet', 'gtcrn', 'ina-segmenter'].includes(MODEL_MANIFEST[id].strategy));
   if (invalid.length) {
     throw new Error(`[VIP][StemSeparation] Unknown or unsupported model ID(s): ${invalid.join(', ')}`);
   }
@@ -232,10 +232,14 @@ export async function separateStems(channelData, sampleRate, options = {}) {
   // Hybrid routing: analyze the file, choose HTD (stereo music, opt-in) vs
   // safe BSRNN/DSP (mono/camera/noisy speech). Route joins the cache key so
   // lanes never serve each other's stems.
-  const route = analyzeHybridRoute(channelData, sampleRate, { mode: options.routeMode });
-  const routeRevision = `${processingRevision}|route:${route.effectiveLane}:${route.mode}`;
+  const route = analyzeHybridRoute(channelData, sampleRate,
+    { mode: options.routeMode, gtcrnOptIn: options.gtcrnOptIn, gtcrn: options.gtcrn, htdOptIn: options.htdOptIn });
+  const routeRevision = `${processingRevision}|route:${route.effectiveLane}:${route.mode}`
+    + `|gtcrn:${route.gtcrnEnabled ? 'v1:b4718df6228e:mix1:hf-residual' : 'off'}`
+    + `|htd:${route.effectiveLane === 'htd11k' ? 'dc60fc212d2ccc0d:overlap0' : 'off'}`;
   options.onProgress?.({ type: 'stage', stage: 'route', percent: 2,
-    label: route.effectiveLane === 'htd11k' ? 'Music lane (HTD_11k)…' : `Speech/Noise lane (BSRNN) — ${route.reason}` });
+    label: route.effectiveLane === 'htd11k' ? 'Music lane (HTD_11k if available)…'
+      : `Speech/Noise lane (BSRNN${route.gtcrnEnabled ? ' + GTCRN cascade' : ''}) — ${route.reason}` });
   // Engineer spectral controls alter the reconstructed stems, so the result
   // cache must be keyed by their Process-time snapshot. Slider drags do not
   // reach this path; the key changes only when the user presses Process.
@@ -413,8 +417,13 @@ export async function separateStems(channelData, sampleRate, options = {}) {
             sessionBackends: m.sessionBackends || null,
             appliedProcessingConfigRevision: m.appliedProcessingConfigRevision || null,
             route: m.route || route,
+            gtcrn: m.gtcrn || null, ina: m.ina || null, vadTrim: m.vadTrim || null,
+            modelChain: m.modelChain || modelIds,
           };
-          if (out.passthrough || options.skipCache) {
+          // Fallback stems must never be cached under the attempted-lane key.
+          const fallbackNoCache = (route.gtcrnEnabled && m.gtcrn && !m.gtcrn.applied)
+            || (route.effectiveLane === 'htd11k' && out.route.effectiveLane !== 'htd11k');
+          if (out.passthrough || options.skipCache || fallbackNoCache) {
             resolve(out);
             return;
           }

@@ -13,6 +13,10 @@ import { HTD11K, htd11kEnabled } from './Htd11kSeparator.js';
 
 export const ROUTE_MODES = Object.freeze(['auto', 'music', 'speech-noise']);
 export const ROUTE_MODE_KEY = 'vip-route-mode';
+export const GTCRN_CASCADE_KEY = 'vip-gtcrn-cascade';
+export function gtcrnCascadeEnabled(env = globalThis) {
+  try { return env.localStorage?.getItem?.(GTCRN_CASCADE_KEY) !== '0'; } catch { return true; }
+}
 
 export function normalizeRouteMode(v) {
   return ROUTE_MODES.includes(v) ? v : 'auto';
@@ -130,13 +134,23 @@ export function analyzeHybridRoute(channelData, sampleRate = 48000, options = {}
   else reason = 'stereo but music score low: safe BSRNN lane';
 
   const optIn = options.htdOptIn ?? htd11kEnabled(options.env);
-  // Effective lane must claim only what will actually run: HTD requires
-  // opt-in AND a pinned, shipped model. Until vendored+worker-wired,
-  // HTD is a candidate and BSRNN runs — reported, never silent.
-  const htdReady = HTD11K.shipped === true && /^[0-9a-f]{64}$/.test(HTD11K.sha256 || '');
-  const effectiveLane = lane === 'htd11k' && optIn && htdReady ? 'htd11k' : 'bsrnn';
+  // HTD is pinned but NOT vendored (32.6 MB, Randy decision pending).
+  // effectiveLane='htd11k' means ATTEMPTED lane: worker runs it only if
+  // the exact pinned file is present same-origin, else loud BSRNN fallback
+  // and result route reports the actual lane. Never claim it ran pre-result.
+  const htdPinned = /^[0-9a-f]{64}$/.test(HTD11K.sha256 || '') && HTD11K.sizeBytes === 32603672;
+  const effectiveLane = lane === 'htd11k' && optIn && htdPinned ? 'htd11k' : 'bsrnn';
   if (lane === 'htd11k' && !optIn) reason += '; HTD opt-in off, running BSRNN';
-  else if (lane === 'htd11k' && !htdReady) reason += '; HTD model not yet shipped/wired, running BSRNN';
-  return { mode, lane, effectiveLane, htdCandidate: lane === 'htd11k', htdOptIn: !!optIn, reason, features };
+  else if (effectiveLane === 'htd11k') reason += '; HTD attempted if pinned model present same-origin, else BSRNN fallback';
+  // GTCRN cascade: auto on speech/noise lane (measured +12.7 dB @ -20 dB
+  // instrumental bed), never on music/HTD lane, opt-out via storage/options.
+  const gtcrnOptIn = options.gtcrnOptIn ?? gtcrnCascadeEnabled(options.env);
+  const gtcrnCandidate = effectiveLane !== 'htd11k' && lane !== 'htd11k';
+  const gtcrnEnabled = gtcrnCandidate && !!gtcrnOptIn && options.gtcrn !== 'off';
+  return { mode, lane, effectiveLane, htdCandidate: lane === 'htd11k', htdOptIn: !!optIn,
+    gtcrnCandidate, gtcrnOptIn: !!gtcrnOptIn, gtcrnEnabled,
+    gtcrnReason: gtcrnEnabled ? 'speech/noise lane: GTCRN cascade post-pass'
+      : gtcrnCandidate ? 'GTCRN cascade opted out' : 'music lane: no GTCRN cascade',
+    reason, features };
 }
 export default analyzeHybridRoute;

@@ -17,6 +17,7 @@ import { formatIngestionPlan, resolveIngestionPlan } from '/src/core/IngestionBu
 import { describeTransferredChannels, ingestDecodedDetail } from '/src/core/DecodedAudio.js';
 import { explainProviderReady, planStartupProviderFailure, providerLogLevel } from '/src/core/ProviderHandshake.js';
 import { separateStems } from '/src/pipeline/StemSeparation.js';
+import { analyzeHybridRoute } from '/src/core/HybridRoute.js';
 import { createMediaTransport } from '/src/presentation/MediaTransport.js';
 import { mountExplainBullets, foldParagraph, INGESTION_EXPLAINS } from '/src/presentation/ExplainBullets.js';
 import { openFilePicker, primeAudioGesture, fixUploadTouchTargets, classifyClientRejection, guardSinglePicker } from '/src/presentation/UploadWiring.js';
@@ -2154,8 +2155,13 @@ async function onProcess() {
       // revision — a config-version change invalidates cached stems even
       // when the values are unchanged (std1:… vs emc1-…). A null config
       // (non-default outcome) keeps '' as before.
+      const route = analyzeHybridRoute(source.channelData, source.sampleRate, {});
+      source._route = route;
+      const routeRevision = `${processPlan.processingConfig?.revision || ''}|route:${route.effectiveLane}:${route.mode}`
+        + `|gtcrn:${route.gtcrnEnabled ? 'v1:b4718df6228e:mix1:hf-residual' : 'off'}`
+        + `|htd:${route.effectiveLane === 'htd11k' ? 'dc60fc212d2ccc0d:overlap0' : 'off'}`;
       cacheKey = await stemCacheKeyAsync(source.channelData, source.sampleRate, modelIds,
-        source.sourceName, processPlan.processingConfig?.revision || '', { maybeYield: yieldBudget, signal: job.controller.signal });
+        source.sourceName, routeRevision, { maybeYield: yieldBudget, signal: job.controller.signal });
     } catch (err) {
       if (err?.name === 'AbortError') return; // cancelLandingJob already reset the UI
       throw err;
@@ -2208,6 +2214,7 @@ async function onProcess() {
       // default). The worker echoes appliedProcessingConfigRevision in
       // its stems reply, closing the provenance loop.
       processingConfig: processPlan.processingConfig || null,
+      route: source._route || null,
     }, channelData.map((channel) => channel.buffer));
   } catch (err) { failProcessing(err); }
 }
@@ -2269,7 +2276,7 @@ function ensureMixer() {
   return mixer;
 }
 
-async function installStems({ requestId, clean, noise, sampleRate, passthrough, _cacheKey }) {
+async function installStems({ requestId, clean, noise, sampleRate, passthrough, _cacheKey, gtcrn, route }) {
   clearProcessWatch();
   processingInFlight = false;
   stageEnd('isolate');
@@ -2292,7 +2299,9 @@ async function installStems({ requestId, clean, noise, sampleRate, passthrough, 
     return;
   }
 
-  if (cacheKey) {
+  const fallbackNoCache = (ingested?._route?.gtcrnEnabled && gtcrn && !gtcrn.applied)
+    || (ingested?._route?.effectiveLane === 'htd11k' && route?.effectiveLane !== 'htd11k');
+  if (cacheKey && !fallbackNoCache) {
     await setCachedStemsAsync(cacheKey, { clean, noise, sampleRate, passthrough: false }, copyChannel);
     if (!current()) return;
   }
@@ -2724,6 +2733,18 @@ window.addEventListener('unhandledrejection', (event) => {
   try { saved = localStorage.getItem('vip-route-mode') || 'auto'; } catch { /* ignore */ }
   applyRoute(labels[saved] ? saved : 'auto');
   for (const [mode, b] of Object.entries(routeBtns)) b?.addEventListener('click', () => applyRoute(mode));
+}
+{
+  const gt = $('gtcrnToggleBtn'), ht = $('htdOptInBtn');
+  const syncToggles = () => {
+    let g = '1', h = '0';
+    try { g = localStorage.getItem('vip-gtcrn-cascade') === '0' ? '0' : '1'; h = localStorage.getItem('vip-htd11k-separation') === '1' ? '1' : '0'; } catch { /* ignore */ }
+    gt?.setAttribute('aria-pressed', String(g === '1'));
+    ht?.setAttribute('aria-pressed', String(h === '1'));
+  };
+  gt?.addEventListener('click', () => { try { localStorage.setItem('vip-gtcrn-cascade', gt.getAttribute('aria-pressed') === 'true' ? '0' : '1'); } catch {} syncToggles(); });
+  ht?.addEventListener('click', () => { try { localStorage.setItem('vip-htd11k-separation', ht.getAttribute('aria-pressed') === 'true' ? '0' : '1'); } catch {} syncToggles(); });
+  syncToggles();
 }
 ui.processBtn.addEventListener('click', onProcess);
 bindMemoryProfileSelect(document.getElementById('memoryProfile'), {

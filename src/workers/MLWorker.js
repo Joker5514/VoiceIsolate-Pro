@@ -74,6 +74,11 @@ importScripts('/src/workers/HarmonicTracker.js');
 // other waveform model whose rate is not the file rate). Do not replace it
 // with linear interpolation — that folds content above the lower Nyquist.
 importScripts('/src/workers/BandlimitedResampler.js');
+// Best-workers phase 2 classic wrappers (generated from src/core ESM).
+importScripts('/src/workers/GtcrnEnhancer.js');
+importScripts('/src/workers/InaSegmenter.js');
+importScripts('/src/workers/Htd11kWorkerCore.js');
+importScripts('/src/workers/SileroVadTrim.js');
 
 // Canonical schema (keep in sync with ModelIdbSchema.js + ml-worker-fetch-cache.js)
 const IDB_NAME = 'vip-model-cache';
@@ -398,11 +403,12 @@ async function runWorkerSelfTest(entry, sessionOrSessions) {
       chunk[i] = 0.25 * prev + 0.5 * input[j] + 0.25 * next;
     }
     const state = new Float32Array(2 * 1 * 128);
+    const framed = new Float32Array(576); framed.set(chunk, 64); // v5: 64 ctx + 512
     const srData = typeof BigInt64Array !== 'undefined'
       ? BigInt64Array.from([BigInt(SILERO_SR)])
       : new Int32Array([SILERO_SR]);
     const result = await queuedSessionRun(entry.id, sessionOrSessions, {
-      input: new ort.Tensor('float32', chunk, [1, SILERO_CHUNK]),
+      input: new ort.Tensor('float32', framed, [1, 576]),
       state: new ort.Tensor('float32', state, [2, 1, 128]),
       sr: new ort.Tensor(typeof BigInt64Array !== 'undefined' ? 'int64' : 'int32', srData, []),
     }, null);
@@ -417,6 +423,29 @@ async function runWorkerSelfTest(entry, sessionOrSessions) {
       rms: ok ? score : 0,
       peak: ok ? score : 0,
     };
+  } else if (entry.strategy === 'gtcrn' || entry.strategy === 'ina-segmenter') {
+    // Behavioral: run the real helper on the fixture; no hash pin invented.
+    try {
+      if (entry.strategy === 'gtcrn') {
+        const enh = new self.vipGtcrn.GtcrnEnhancer({ ort, session: { run: (f) => queuedSessionRun(entry.id, sessionOrSessions, f, null) },
+          resample: resampleBandlimited, fallback: 'throw' });
+        const r = await enh.enhanceWithReport(input.subarray(0, 16000), { sampleRate: 48000 });
+        const ok = r.applied && r.samples.length === 16000;
+        return { passed: ok, method: 'behavioral', outputSha256: null, expectedSha256: null,
+          reason: ok ? null : `GTCRN self-test not applied: ${r.reason}`, rms: 0, peak: 0 };
+      }
+      const seg = new self.vipIna.InaSegmenter({ createSession: async () => ({ run: (f) => queuedSessionRun(entry.id, sessionOrSessions, f, null), outputNames: ['output'] }), Tensor: ort.Tensor, model: entry.url });
+      const r = await seg.analyze([input], 48000, { maxWindows: 1, windowSec: 1 });
+      const ok = r.available && ['allow', 'veto', 'abstain'].includes(r.htdGate);
+      return { passed: ok, method: 'behavioral', outputSha256: null, expectedSha256: null,
+        reason: ok ? null : 'ina self-test unavailable', rms: 0, peak: 0 };
+    } catch (err) {
+      return { passed: false, method: 'behavioral', outputSha256: null, expectedSha256: null,
+        reason: `SELF_TEST_FAILED: ${err.message}`, rms: 0, peak: 0 };
+    }
+  } else if (entry.strategy === 'htd11k') {
+    return { passed: null, method: 'none', outputSha256: null, expectedSha256: null,
+      reason: 'HTD lazy opt-in: no self-test download', rms: 0, peak: 0 };
   } else {
     return {
       passed: null,
@@ -1129,7 +1158,7 @@ async function getSessionForRequest(entry, requestId) {
 /** Cache bytes + compile ONNX sessions off the hot path (boot / during decode). */
 async function warmupModels(modelIds) {
   const ids = (Array.isArray(modelIds) ? modelIds : [])
-    .filter((id) => typeof id === 'string' && MANIFEST[id]);
+    .filter((id) => typeof id === 'string' && MANIFEST[id] && MANIFEST[id].strategy !== 'htd11k');
   await Promise.all(ids.map(async (id) => {
     const entry = MANIFEST[id];
     try {
@@ -1932,7 +1961,9 @@ function residual(channelData, cleanChannels) {
 
 const SILERO_SR = 16000;
 const SILERO_CHUNK = 512;
+const SILERO_CONTEXT = 64;
 let _vadState = null;
+let _vadContext = new Float32Array(SILERO_CONTEXT);
 
 /**
  * Run Silero VAD over mono PCM and return per-chunk soft scores.
@@ -1961,6 +1992,7 @@ async function runVadRequest({ requestId, samples, sampleRate }) {
   const scores = new Float32Array(nChunks);
   const times = new Float32Array(nChunks);
   _vadState = new Float32Array(2 * 1 * 128);
+  _vadContext = new Float32Array(SILERO_CONTEXT);
 
   for (let c = 0; c < nChunks; c++) {
     checkCancelled(requestId);
@@ -1977,7 +2009,10 @@ async function runVadRequest({ requestId, samples, sampleRate }) {
         chunk[i] = pcm[j];
       }
     }
-    const inputTensor = new ort.Tensor('float32', chunk, [1, SILERO_CHUNK]);
+    const framed = new Float32Array(SILERO_CONTEXT + SILERO_CHUNK);
+    framed.set(_vadContext, 0); framed.set(chunk, SILERO_CONTEXT);
+    _vadContext = chunk.slice(SILERO_CHUNK - SILERO_CONTEXT);
+    const inputTensor = new ort.Tensor('float32', framed, [1, SILERO_CONTEXT + SILERO_CHUNK]);
     const stateTensor = new ort.Tensor('float32', _vadState, [2, 1, 128]);
     const srData = typeof BigInt64Array !== 'undefined'
       ? BigInt64Array.from([BigInt(SILERO_SR)])
@@ -2212,15 +2247,80 @@ function validateStandardBlock(standard, processingConfig) {
   }
 }
 
+
+// ─── Best-workers phase 2: ina gate, HTD attempted lane, GTCRN, VAD trim ───
+async function runInaGate(channelData, sampleRate, requestId) {
+  const entry = MANIFEST.ina_smn;
+  if (!entry || !self.vipIna) return { htdGate: 'abstain', reason: 'ina unavailable', fractions: null };
+  _wasmSessionKeys.ina_smn = true;
+  const session = await getSessionForRequest(entry, requestId);
+  const seg = new self.vipIna.InaSegmenter({
+    createSession: async () => ({ run: (f) => queuedSessionRun('ina_smn', session, f, requestId), outputNames: ['output'] }),
+    Tensor: ort.Tensor, model: entry.url });
+  const r = await seg.analyze(channelData, sampleRate, { maxWindows: 3, windowSec: 4 });
+  // Gate only: fractions/verdict logged in route; segments never delete audio.
+  return { htdGate: r.htdGate, reason: r.reason, fractions: r.fractions,
+    meanPosterior: r.meanPosterior, analyzedSec: r.analyzedSec, windows: r.windows };
+}
+async function runHtdAttempt(modelInput, sampleRate, requestId, onProgress) {
+  const entry = MANIFEST.htd_11k;
+  if (!entry) throw new Error('HTD manifest entry missing');
+  if (!self.vipHtd11k) throw new Error('HTD worker core not loaded');
+  const session = await getSessionForRequest(entry, requestId);
+  const runChunk = async (packed) => {
+    const r = await queuedSessionRun('htd_11k', session,
+      { input: new ort.Tensor('float32', packed, [1, 4, 1024, 336]) }, requestId);
+    return r.output.data;
+  };
+  const r = await self.vipHtd11k.separateHtd11k({ channelData: modelInput, sampleRate, runChunk,
+    resample: (s, f, t) => resampleBandlimited(s, f, t),
+    checkCancelled: () => checkCancelled(requestId),
+    onProgress: (p) => onProgress(p * 0.9) });
+  return r.vocals;
+}
+async function runGtcrnCascade(clean, sampleRate, requestId, onProgress) {
+  const entry = MANIFEST.gtcrn;
+  if (!entry || !self.vipGtcrn) throw new Error('GTCRN unavailable');
+  _wasmSessionKeys.gtcrn = true;
+  const session = await getSessionForRequest(entry, requestId);
+  const enh = new self.vipGtcrn.GtcrnEnhancer({ ort,
+    session: { run: (f) => queuedSessionRun('gtcrn', session, f, requestId) },
+    resample: resampleBandlimited, fallback: 'throw',
+    yieldFn: () => cancellationPoint(requestId) });
+  const out = [];
+  for (let ch = 0; ch < clean.length; ch++) {
+    const r = await enh.enhanceWithReport(clean[ch], { sampleRate,
+      onProgress: (p) => onProgress((ch + p) / clean.length) });
+    if (!r.applied) throw new Error(r.reason || 'GTCRN not applied');
+    out.push(r.samples);
+  }
+  return out;
+}
+async function runVadTrimReport(clean, sampleRate, requestId) {
+  // Safe placement: post-separation, metadata only — stems untouched.
+  try {
+    const entry = MANIFEST.vad || MANIFEST.vad_int8;
+    if (!entry || !self.vipSileroVad) return { applied: false, reason: 'VAD unavailable', segments: [] };
+    const session = await getSessionForRequest(entry, requestId);
+    const wrapped = { run: (f) => queuedSessionRun(entry.id, session, f, requestId) };
+    const det = await self.vipSileroVad.detectSpeechSegments(
+      { ort, session: wrapped, pcm: clean[0], sampleRate });
+    if (det.source !== 'silero') return { applied: false, reason: `VAD source ${det.source}; trim refused`, segments: [] };
+    return { applied: true, source: det.source,
+      segments: det.segments.map((s) => ({ startSec: s.startSec, endSec: s.endSec })) };
+  } catch (err) {
+    if (err instanceof CancellationError) throw err;
+    return { applied: false, reason: err.message, segments: [] };
+  }
+}
+
 async function processRequest({ requestId, modelId, modelIds, channelData, sampleRate, processingConfig = null, route = null }) {
   // Hybrid lane: HTD_11k model is lazy/opt-in and not bundled. Until the
   // exact file is vendored same-origin + hash-pinned, the music lane falls
   // back to BSRNN loudly (progress + route in result), never silently.
-  if (route?.effectiveLane === 'htd11k') {
-    route = { ...route, effectiveLane: 'bsrnn',
-      reason: `${route.reason}; HTD model not vendored yet, BSRNN fallback` };
-    self.postMessage({ type: 'stage', requestId, stage: 'route', percent: 3,
-      label: 'Music lane: HTD model not downloaded yet — BSRNN fallback' });
+  let inaReport = null;
+  if (route?.effectiveLane === 'htd11k' && route.htdOptIn !== true) {
+    route = { ...route, effectiveLane: 'bsrnn', reason: `${route.reason}; HTD opt-in missing in route, BSRNN fallback` };
   }
   checkCancelled(requestId);
   assertInboundPcm(channelData, sampleRate);
@@ -2339,9 +2439,65 @@ async function processRequest({ requestId, modelId, modelIds, channelData, sampl
     : null;
   let pipelineMode = 'serial';
   let clean;
+  let gtcrnReport = route?.gtcrnEnabled
+    ? { requested: true, applied: false, reason: 'pending' }
+    : { requested: false, applied: false, reason: route?.gtcrnReason || 'not requested' };
+  let vadTrimReport = null;
+  let actualChain = [...chain];
 
   try {
-    if (canFuseSpectralChain(entries)) {
+    // ina gate (candidate-only, gate only — never deletes music) then HTD attempt.
+    if (route?.effectiveLane === 'htd11k') {
+      try {
+        postStage('ina-gate', 3, { modelId: 'ina_smn', label: 'ina router gate…' });
+        inaReport = await runInaGate(modelInput, sampleRate, requestId);
+        route = { ...route, ina: inaReport };
+        if (inaReport.htdGate !== 'allow' && route.mode !== 'music') {
+          route = { ...route, effectiveLane: 'bsrnn',
+            reason: `${route.reason}; ina gate ${inaReport.htdGate} (${inaReport.reason}), BSRNN lane` };
+          postStage('route', 4, { label: `ina gate ${inaReport.htdGate} — Speech/Noise lane (BSRNN)` });
+        }
+      } catch (err) {
+        if (err instanceof CancellationError) throw err;
+        inaReport = { htdGate: 'abstain', reason: err.message, fractions: null };
+        if (route.mode !== 'music') route = { ...route, effectiveLane: 'bsrnn', ina: inaReport,
+          reason: `${route.reason}; ina gate abstain (${err.message}), BSRNN lane` };
+      }
+    }
+    let htdClean = null;
+    if (route?.effectiveLane === 'htd11k' && chain.includes('bsrnn_vocals') && channelData.length === 2) {
+      try {
+        postStage('separate', 5, { modelId: 'htd_11k', label: 'Music lane: HTD_11k…' });
+        htdClean = await runHtdAttempt(modelInput, sampleRate, requestId, onProgress);
+        pipelineMode = 'htd11k-stereo';
+        actualChain = chain.map((id) => (id === 'bsrnn_vocals' ? 'htd_11k' : id));
+      } catch (err) {
+        if (err instanceof CancellationError) throw err;
+        route = { ...route, effectiveLane: 'bsrnn', fallbackReason: err.message,
+          reason: `${route.reason}; HTD unavailable (${err.message}), BSRNN fallback` };
+        postStage('route', 5, { label: `Music lane unavailable — BSRNN fallback: ${err.message}` });
+        htdClean = null;
+      }
+    } else if (route?.effectiveLane === 'htd11k') {
+      route = { ...route, effectiveLane: 'bsrnn', fallbackReason: 'HTD needs stereo + bsrnn chain slot',
+        reason: `${route.reason}; HTD not applicable, BSRNN fallback` };
+    }
+    if (htdClean) {
+      clean = htdClean;
+      // Remaining non-bsrnn stages run serially on HTD clean.
+      const rest = chain.filter((id) => id !== 'bsrnn_vocals');
+      for (const id of rest) {
+        const entry = MANIFEST[id];
+        const session = entry.strategy === 'deepfilternet'
+          ? await getCompositeSessions(entry, requestId) : await getSessionForRequest(entry, requestId);
+        clean = await Promise.all(clean.map(async (samples) => {
+          if (entry.strategy === 'spectral-mask') return runFusedSpectralMaskChain([{ entry, session }], samples, onProgress, processingConfig, sampleRate, requestId);
+          if (entry.strategy === 'waveform') return runWaveformMask(entry, session, samples, sampleRate, onProgress, requestId);
+          if (entry.strategy === 'deepfilternet') return runDeepFilterNetEntry(entry, session, samples, onProgress, requestId, processingConfig);
+          throw new Error(`[VIP][MLWorker] Unsupported strategy '${entry.strategy}' for '${entry.id}'.`);
+        }));
+      }
+    } else if (canFuseSpectralChain(entries)) {
       checkCancelled(requestId);
       // ── Production shipping path: fused spectral-mask chain ───────────
       pipelineMode = 'fused-spectral-single-stft';
@@ -2407,6 +2563,24 @@ async function processRequest({ requestId, modelId, modelIds, channelData, sampl
       }
       clean = current;
     }
+    // GTCRN cascade post-pass (speech/noise lane only; skip double-denoise).
+    if (route?.gtcrnEnabled && route.effectiveLane !== 'htd11k'
+        && !chain.some((id) => ['deepfilternet3', 'rnnoise', 'gtcrn'].includes(id))) {
+      try {
+        postStage('gtcrn', 92, { modelId: 'gtcrn', label: 'GTCRN cascade…' });
+        clean = await runGtcrnCascade(clean, sampleRate, requestId,
+          (p) => postStage('gtcrn', 92 + Math.round(p * 7), { modelId: 'gtcrn', label: 'GTCRN cascade…' }));
+        gtcrnReport = { requested: true, applied: true, reason: 'applied', backend: sessionBackend('gtcrn') };
+        if (!actualChain.includes('gtcrn')) actualChain = [...actualChain, 'gtcrn'];
+      } catch (err) {
+        if (err instanceof CancellationError) throw err;
+        gtcrnReport = { requested: true, applied: false, reason: err.message };
+        postStage('gtcrn', 99, { modelId: 'gtcrn', label: `GTCRN cascade unavailable — BSRNN stem unchanged: ${err.message}` });
+      }
+    } else if (route?.gtcrnEnabled) {
+      gtcrnReport = { requested: true, applied: false, reason: 'skipped: denoise already in chain or music lane' };
+    }
+    vadTrimReport = await runVadTrimReport(clean, sampleRate, requestId);
   } finally {
     ACTIVE_REQUEST_ID = null;
   }
@@ -2438,13 +2612,16 @@ async function processRequest({ requestId, modelId, modelIds, channelData, sampl
       passthrough: false,
       pipelineMode,
       route,
-      modelChain: chain,
+      gtcrn: gtcrnReport,
+      ina: inaReport,
+      vadTrim: vadTrimReport,
+      modelChain: actualChain,
       humRemoved,
       stftCounts: stft,
       appliedProcessingConfigRevision: entries.some((entry) => entry.strategy === 'spectral-mask')
         ? requestedProcessingRevision
         : null,
-      ...actualBackendsFor(chain),
+      ...actualBackendsFor(actualChain),
     },
     transfers,
   );

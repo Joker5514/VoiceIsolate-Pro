@@ -70,7 +70,7 @@ export const ASR_MANIFEST = Object.freeze({
     id: 'moonshine-tiny-en',
     label: 'Moonshine Tiny (English)',
     family: 'moonshine-v1',
-    status: 'ready', // decode loop verified locally 2026-12-22
+    status: 'pinned-not-hosted', hosted: false, shipped: false, delivery: 'lazy-optin-not-hosted', // decode verified locally, files NOT hosted
     license: 'MIT',
     attribution: 'Moonshine by UsefulSensors / Moonshine AI (MIT); ONNX export by onnx-community',
     sourceRepo: 'onnx-community/moonshine-tiny-ONNX',
@@ -87,7 +87,7 @@ export const ASR_MANIFEST = Object.freeze({
     id: 'moonshine-base-en',
     label: 'Moonshine Base (English) — recommended quality tier',
     family: 'moonshine-v1',
-    status: 'ready', // same graph contract as tiny; hashes from HF LFS ETags
+    status: 'pinned-not-hosted', hosted: false, shipped: false, delivery: 'lazy-optin-not-hosted',
     license: 'MIT',
     attribution: 'Moonshine by UsefulSensors / Moonshine AI (MIT); ONNX export by onnx-community',
     sourceRepo: 'onnx-community/moonshine-base-ONNX',
@@ -144,7 +144,11 @@ export const ASR_MANIFEST = Object.freeze({
   }),
 });
 
-export const DEFAULT_ASR_MODEL = 'moonshine-base-en';
+export const DEFAULT_ASR_MODEL = 'moonshine-tiny-en';
+export const ASR_OPT_IN_KEY = 'vip-asr-transcription';
+export function asrEnabled(env = globalThis) {
+  try { return env.localStorage?.getItem?.(ASR_OPT_IN_KEY) === '1'; } catch { return false; }
+}
 export const ASR_MODEL_BASE_PATH = '/app/models/asr'; // same-origin mirror
 
 export function manifestTotalBytes(entry) {
@@ -488,18 +492,19 @@ export function mergeBranchTranscripts(branchSegments, { similarityThreshold = 0
  * unavailable state from status()/transcribe* instead of throwing
  * into UI code or inventing a transcript.
  */
-export function createAsrEngine({ ort, modelId = DEFAULT_ASR_MODEL, fetchFn, basePath, vadSession, vadModel } = {}) {
+export function createAsrEngine({ ort, modelId = DEFAULT_ASR_MODEL, fetchFn, basePath, vadSession, vadModel, enabled = false } = {}) {
   let state = { status: 'not-loaded', modelId, reason: null };
   let sessions = null;
   let tokenizer = null;
   let entry = ASR_MANIFEST[modelId] || null;
 
   async function init(onProgress) {
+    if (!enabled) { state = { status: 'disabled', modelId, reason: 'ASR opt-in flag off (vip-asr-transcription)' }; return state; }
     if (!entry) {
       state = { status: 'unavailable', modelId, reason: `Unknown ASR model: ${modelId}` };
       return state;
     }
-    if (entry.status !== 'ready') {
+    if (entry.status === 'deferred') {
       state = { status: 'unavailable', modelId, reason: entry.deferredReason };
       return state;
     }
@@ -621,7 +626,7 @@ export function installAsrWorker(scope, { ort, ...engineOpts } = {}) {
     const msg = event.data || {};
     try {
       if (msg.type === 'asr:init') {
-        engine = createAsrEngine({ ort, modelId: msg.modelId || DEFAULT_ASR_MODEL, ...engineOpts });
+        engine = createAsrEngine({ ort, modelId: msg.modelId || DEFAULT_ASR_MODEL, enabled: msg.enabled === true, ...engineOpts });
         const status = await engine.init((p) => scope.postMessage({ type: 'asr:progress', ...p }));
         scope.postMessage({ type: 'asr:status', status });
       } else if (msg.type === 'asr:transcribe') {
