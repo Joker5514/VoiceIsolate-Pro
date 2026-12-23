@@ -13,7 +13,9 @@ This document describes what is **published**, what is **current in source**, an
 | Sync verdict | **Published release `v25.0.2`. These artifacts predate current `main`; do not claim they contain post-publish fixes without rebuilding and updating provenance.** |
 | Latest GitHub release | [`v25.0.3`](https://github.com/Joker5514/VoiceIsolate-Pro/releases/tag/v25.0.3) (published 2026-09-09) |
 | Release-note source | `038b3104e659be4c3914bd5ecd763e6141b98f16` (ancestor of reviewed source; not an embedded binary manifest) |
-| Android asset | `VoiceIsolate-Pro-android-debug.apk` · 101,650,376 bytes · SHA-256 `70317aaa84c3f2ca286115a878fd79978de80e8df0a2cc9538201bf9bf7dc626` · updated `2026-09-09T23:31:41Z` |
+| Android asset (v25.0.3, historical) | `VoiceIsolate-Pro-android-debug.apk` · 101,650,376 bytes · SHA-256 `70317aaa84c3f2ca286115a878fd79978de80e8df0a2cc9538201bf9bf7dc626` · updated `2026-09-09T23:31:41Z` |
+| Current Android debug asset | `app-debug.apk` (`v25.0.2-debug-20261219`) · 147,592,950 bytes · SHA-256 `753d30f3508187bd243bf8c9678510651758931d04ecf699ee0201d03fa41c7e` · updated `2026-12-19T20:20:39Z` |
+| Current Android URL | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk |
 | Windows asset | `VoiceIsolate-Pro-25.0.2-win-x64.exe` · 144,667,075 bytes · SHA-256 `926cab42ff8453f812de52bd66368553f708c2747556ed191dabaca66f2ce4c8` · updated `2026-09-09T23:31:43Z` |
 | Pinned Android URL | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.3/VoiceIsolate-Pro-android-debug.apk |
 | Pinned Windows URL | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.3/VoiceIsolate-Pro-25.0.2-win-x64.exe |
@@ -86,6 +88,6 @@ pnpm downloads:validate
 For manual inspection only:
 
 ```bash
-curl -sI "https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest/download/VoiceIsolate-Pro-android-debug.apk"
+curl -sI "https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk"
 curl -sI "https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest/download/VoiceIsolate-Pro-25.0.2-win-x64.exe"
 ```

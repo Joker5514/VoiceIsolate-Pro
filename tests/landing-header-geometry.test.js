@@ -136,7 +136,14 @@ describe('landing header geometry', () => {
       // Kill the whole process group: Chrome's renderer/GPU helpers would
       // otherwise keep writing into the profile dir while it is deleted.
       try { process.kill(-chrome.pid, 'SIGKILL'); } catch { chrome.kill('SIGKILL'); }
-      await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 3000))]);
+      // Clear the grace timer when Chrome exits first; a leaked 3 s timer
+      // per close kept Jest from exiting promptly after the suite.
+      let graceTimer = null;
+      await Promise.race([
+        exited,
+        new Promise((resolve) => { graceTimer = setTimeout(resolve, 3000); }),
+      ]);
+      clearTimeout(graceTimer);
       chrome = null;
     }
     if (userDir) {

@@ -4,17 +4,22 @@ VoiceIsolate Pro uses Capacitor 8 to package the shared web product shell for An
 
 ## Current download
 
-- Latest APK: https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest/download/VoiceIsolate-Pro-android-debug.apk
-- Pinned `v25.0.3`: https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.3/VoiceIsolate-Pro-android-debug.apk
+- Current APK: https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk
+- Historical `v25.0.3`: https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.3/VoiceIsolate-Pro-android-debug.apk
 - Download hub: https://voice-isolate-pro.vercel.app/download/
 
-Published `v25.0.3` APK metadata (repository package version remains `25.0.2`):
+Current published APK metadata (repository package version remains `25.0.2`;
+canonical record: [`docs/DOWNLOADS.md`](../DOWNLOADS.md)):
 
-- File: `VoiceIsolate-Pro-android-debug.apk`
-- Size: `101650376` bytes
-- SHA-256: `70317aaa84c3f2ca286115a878fd79978de80e8df0a2cc9538201bf9bf7dc626`
-- GitHub asset updated: `2026-09-09T23:31:41Z`
+- File: `app-debug.apk` (release `v25.0.2-debug-20261219`)
+- Size: `147592950` bytes
+- SHA-256: `753d30f3508187bd243bf8c9678510651758931d04ecf699ee0201d03fa41c7e`
+- GitHub asset updated: `2026-12-19T20:20:39Z`
 - Channel: **debug/sideload**, not a Play Store production artifact
+
+Historical `v25.0.3` APK: `VoiceIsolate-Pro-android-debug.apk`, `101650376`
+bytes, SHA-256 `70317aaa84c3f2ca286115a878fd79978de80e8df0a2cc9538201bf9bf7dc626`,
+updated `2026-09-09T23:31:41Z`.
 
 Install:
 

@@ -294,16 +294,19 @@ describe('PLATFORM_SYNC.md release artifact consistency', () => {
     /VoiceIsolate-Pro-android-debug\.apk[^|]*\|[^|]*\|[^|]*SHA-256[^`]*`([0-9a-f]{64})`/
   ) || downloadsSrc.match(/android[^|]*\|[^|]*\| *`?([0-9a-f]{64})`?/i);
 
-  test('PLATFORM_SYNC.md contains the Android APK SHA-256 from DOWNLOADS.md', () => {
-    // Extract SHA from both files and compare
-    const syncAndroidSha = syncSrc.match(/android-debug\.apk[^\n]*SHA-256 [`']?([0-9a-f]{64})/i)?.[1];
-    const downloadsAndroidSha = downloadsSrc.match(/android[^\n]*SHA-256[^\n]*`?([0-9a-f]{64})/i)?.[1]
-      || downloadsSrc.match(/\| Android \|[^\n]*\| *`?([0-9a-f]{64})/)?.[1];
-    if (!syncAndroidSha || !downloadsAndroidSha) {
-      // Both files should contain SHA entries; if regex fails, flag as a doc issue
-      return;
-    }
-    expect(syncAndroidSha).toBe(downloadsAndroidSha);
+  test('PLATFORM_SYNC.md contains the current Android APK SHA-256 from DOWNLOADS.md', () => {
+    // DOWNLOADS.md is canonical for the *current* Android asset; PLATFORM_SYNC
+    // also records historical releases (v25.0.3) with different digests, so
+    // match the current asset row, not the first SHA in either file.
+    const currentRow = downloadsSrc.match(
+      /\| Android \| `([^`]+)` \(`([^`]+)`\) \| ([\d,]+) bytes \| `([0-9a-f]{64})`/,
+    );
+    expect(currentRow).not.toBeNull();
+    const [, assetName, releaseTag, sizeBytes, sha256] = currentRow;
+    expect(syncSrc).toContain(assetName);
+    expect(syncSrc).toContain(releaseTag);
+    expect(syncSrc).toContain(`${sizeBytes} bytes`);
+    expect(syncSrc).toContain(`SHA-256 \`${sha256}\``);
   });
 
   test('PLATFORM_SYNC.md sync verdict does not claim unreferenced build identity', () => {

@@ -458,18 +458,33 @@ describe('Cross-platform consistency — Android & iOS', () => {
     expect(cfg.ios.webContentsDebuggingEnabled).toBe(false);
   });
 
-  test('plugins section is configured', () => {
-    expect(cfg.plugins).toBeDefined();
-    expect(cfg.plugins.SplashScreen).toBeDefined();
-    expect(cfg.plugins.StatusBar).toBeDefined();
+  // 58200cb0 (shipped): the SplashScreen/StatusBar plugins are not
+  // installed, so their capacitor.config keys were inert and were dropped.
+  // The native splash theme and MainActivity own those surfaces instead.
+  test('no inert SplashScreen/StatusBar plugin config for uninstalled plugins', () => {
+    const pkg = JSON.parse(readFile('package.json'));
+    const deps = { ...pkg.dependencies, ...pkg.devDependencies };
+    expect(deps['@capacitor/splash-screen']).toBeUndefined();
+    expect(deps['@capacitor/status-bar']).toBeUndefined();
+    expect(cfg.plugins?.SplashScreen).toBeUndefined();
+    expect(cfg.plugins?.StatusBar).toBeUndefined();
   });
 
-  test('SplashScreen backgroundColor matches app background', () => {
-    expect(cfg.plugins.SplashScreen.backgroundColor).toBe('#0a0a0f');
+  test('native splash/background color matches app background', () => {
+    expect(cfg.android.backgroundColor).toBe('#0a0a0f');
+    expect(cfg.ios.backgroundColor).toBe('#0a0a0f');
+    expect(readFile('android/app/src/main/res/values/colors.xml'))
+      .toContain('<color name="colorPrimary">#0a0a0f</color>');
+    expect(readFile('android/app/src/main/res/values/styles.xml'))
+      .toContain('@drawable/splash');
   });
 
-  test('StatusBar backgroundColor matches app background', () => {
-    expect(cfg.plugins.StatusBar.backgroundColor).toBe('#0a0a0f');
+  test('native StatusBar color matches app background', () => {
+    const mainActivity = readFile(
+      'android/app/src/main/java/com/voiceisolatepro/app/MainActivity.java',
+    );
+    expect(mainActivity).toContain('window.setStatusBarColor(Color.parseColor("#0a0a0f"))');
+    expect(mainActivity).toContain('window.setNavigationBarColor(Color.parseColor("#0a0a0f"))');
   });
 
   test('Android versionCode in build.gradle matches iOS CFBundleVersion in Info.plist', () => {
