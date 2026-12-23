@@ -48,6 +48,9 @@ function shippedPresenceMap() {
     dfn3_enc: true,
     dfn3_erb_dec: true,
     dfn3_df_dec: true,
+    ina_smn: true,
+    gtcrn: true,
+    htd_11k: true,
     demucs: false,
     ecapa_tdnn: false,
   };

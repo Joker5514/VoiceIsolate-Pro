@@ -2266,6 +2266,10 @@ async function runHtdAttempt(modelInput, sampleRate, requestId, onProgress) {
   const entry = MANIFEST.htd_11k;
   if (!entry) throw new Error('HTD manifest entry missing');
   if (!self.vipHtd11k) throw new Error('HTD worker core not loaded');
+  // WASM HTD segment inference exceeds the 45 s no-progress watchdog
+  // (verified prod Dec 22: killed ~256-271 s, no fallback). Only attempt
+  // HTD on WebGPU; WASM devices get the loud BSRNN fallback instead.
+  if (BACKEND !== 'webgpu') throw new Error('HTD needs WebGPU (WASM too slow), BSRNN fallback');
   const session = await getSessionForRequest(entry, requestId);
   const runChunk = async (packed) => {
     const r = await queuedSessionRun('htd_11k', session,

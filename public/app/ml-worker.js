@@ -55,7 +55,7 @@ let vadModelMissing = false;
 let vadMissingWarned = false;
 let speechConfidence = 0;
 let speechStreak = 0;
-let _vadState = null; _vadContext = new Float32Array(SILERO_CONTEXT); // silero VAD recurrent state [2, 1, 128]
+let _vadState = null; // silero VAD recurrent state [2, 1, 128]; _vadContext declared with SILERO_* consts below
 let noiseProfile = null;
 let noiseFrames = 0;
 let warmupComplete = false;
