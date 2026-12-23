@@ -114,6 +114,7 @@ import {
 } from '/src/pipeline/ui-yield.js';
 import { sliceAudioBuffer } from '/src/core/audio-slice.js';
 import { clearStemCache } from '/src/pipeline/MLStemCache.js';
+import { acquireProcessingGate } from '/src/pipeline/ProcessingGate.js';
 import { captureProcessTiming, resetTimings, stageEnd, stageStart } from '/src/pipeline/PipelineTiming.js';
 import { paintSeekFill, wireTransportRegion } from '/src/presentation/TransportRegionControls.js';
 import { formatTransportSelection } from '/src/presentation/PremiumAudioControl.js';
@@ -5714,6 +5715,8 @@ class VoiceIsolatePro {
     }
     if (this.isProcessing) return;
     this.isProcessing = true;
+    // Park import analysis/speaker/visual work for the whole extraction.
+    const releaseGate = acquireProcessingGate();
     this._updateProcessButtonsState?.();
     const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     this._chunkAbort = ctrl;
@@ -5765,6 +5768,7 @@ class VoiceIsolatePro {
       this.setStatus?.('ERROR');
       this.showNotification?.(err?.message || 'Chunked extraction failed. The partial output was discarded.', 'error');
     } finally {
+      releaseGate();
       this.isProcessing = false;
       this._chunkAbort = null;
       this._updateProcessButtonsState?.();
@@ -5832,6 +5836,10 @@ class VoiceIsolatePro {
     if (!this.origBuffer && !this.inputBuffer) return;
 
     this.isProcessing = true;
+    // Park import auto-analysis, speaker detection and decorative visuals
+    // until stems are ready (ProcessingGate.js); released in finally below.
+    this._releaseProcessingGate?.();
+    this._releaseProcessingGate = acquireProcessingGate();
     this.abortFlag = false;
     // Mirror JobController signal when available (overlay cancel / supersede).
     try {
@@ -6136,6 +6144,9 @@ class VoiceIsolatePro {
           .catch(() => {});
       }
     } finally {
+      // Stems ready / failed / cancelled: parked metadata work may resume.
+      this._releaseProcessingGate?.();
+      this._releaseProcessingGate = null;
       // Always unlock the UI — never leave the bar stuck mid-process.
       this.isProcessing = false;
       // Restore transport controls; restore playhead if we paused — never auto-resume.

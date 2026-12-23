@@ -5,6 +5,7 @@
 
 import { diarizeChannel, speakerLabel, summarizeSpeakers } from '../core/diarization.js';
 import { copyFloat32Channel, createAbortableYield } from './ui-yield.js';
+import { waitForProcessingGate } from './ProcessingGate.js';
 import { __resetOrtSessionsForTests, createOrtSession, forgetOrtSession, loadOrtRuntime } from './OrtRuntime.js';
 import { sortformerEnabled, SORTFORMER } from '../core/SortformerDiarization.js';
 import {
@@ -357,6 +358,11 @@ function timelineToPlaybackSegments(timeline) {
 export async function detectSpeakers(clean, sampleRate, { signal = null } = {}) {
   const mono = clean?.[0];
   if (!mono?.length) return { segments: [], speakers: [], method: 'none', status: 'ok' };
+  // Speaker labels are metadata: never start the k-means worker / ONNX
+  // sessions while a Process run holds the gate. (An attempt already running
+  // when Process starts is aborted by the caller's signal — Landing aborts
+  // speakerDetectAbort on Process, AutoAnalysis abort-retries its hook.)
+  await waitForProcessingGate(signal);
 
   const throwIfAborted = () => { if (signal?.aborted) throw abortError(); };
   let onnxReason = sortformerEnabled() ? `Sortformer opt-in on but ${SORTFORMER.file} (492MB) not installed locally; falling back` : 'onnxruntime-web not loaded';

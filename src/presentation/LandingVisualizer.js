@@ -14,6 +14,7 @@
 'use strict';
 
 import { createYieldBudget } from '../pipeline/ui-yield.js';
+import { isProcessingGateHeld, onProcessingGateChange, waitForProcessingGate } from '../pipeline/ProcessingGate.js';
 
 const ACCENT = '#2ed5e5';
 const NOISE_COLOR = 'rgba(155, 108, 255, 0.55)';
@@ -50,6 +51,22 @@ export class LandingVisualizer {
     this._loadGeneration = 0;
     this._waveDirty = true;
     this._spectrumDirty = true;
+    // Decorative rendering pauses while Process holds the gate; the loop
+    // resumes (and repaints dirty canvases) when stems are ready.
+    this._gateHeld = isProcessingGateHeld();
+    this._unsubscribeGate = onProcessingGateChange((held) => {
+      this._gateHeld = held;
+      if (held) {
+        if (this._rafId !== null) cancelAnimationFrame(this._rafId);
+        if (this._idleTimer !== null) clearTimeout(this._idleTimer);
+        this._rafId = null;
+        this._idleTimer = null;
+      } else if (this._running) {
+        this._waveDirty = true;
+        this._spectrumDirty = true;
+        this._scheduleNextFrame(0);
+      }
+    });
 
     this._onResize = () => this._resize();
     window.addEventListener('resize', this._onResize);
@@ -143,7 +160,8 @@ export class LandingVisualizer {
     this._spectrumDirty = true;
 
     const columns = Math.max(200, Math.ceil(this.waveCanvas.clientWidth || 600));
-    const maybeYield = createYieldBudget();
+    const budgetYield = createYieldBudget();
+    const maybeYield = async () => { await waitForProcessingGate(); await budgetYield(); };
     const isCurrent = () => generation === this._loadGeneration;
 
     const clean = await envelopeOfAsync(cleanSamples, columns, { maybeYield, isCurrent });
@@ -165,7 +183,7 @@ export class LandingVisualizer {
   }
 
   _scheduleNextFrame(delayMs) {
-    if (!this._running || this._rafId !== null || this._idleTimer !== null) return;
+    if (!this._running || this._gateHeld || this._rafId !== null || this._idleTimer !== null) return;
     const request = () => {
       if (!this._running) return;
       this._rafId = requestAnimationFrame(() => {
@@ -214,6 +232,8 @@ export class LandingVisualizer {
 
   dispose() {
     ++this._loadGeneration;
+    this._unsubscribeGate?.();
+    this._unsubscribeGate = null;
     this.stop();
     if (this._resizeObserver) {
       try { this._resizeObserver.disconnect(); } catch { /* already disconnected */ }

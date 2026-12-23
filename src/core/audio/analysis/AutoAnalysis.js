@@ -267,31 +267,64 @@ function mergeSegments(segments, gap = 0.1) {
  *
  * @returns {Promise<{speakers: object[], regions: object[], warnings: string[], method: string}>}
  */
-async function runSpeakerHook(channelData, sampleRate, { signal = null, hook = null, timeoutMs = 60_000, duration = 0 } = {}) {
+async function runSpeakerHook(channelData, sampleRate, { signal = null, hook = null, timeoutMs = 60_000, duration = 0, pauseGate = null } = {}) {
   const empty = { speakers: [], regions: [], warnings: [], method: 'none' };
   if (typeof hook !== 'function') return empty;
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
+  // The speaker hook cannot park mid-flight (k-means runs in a Worker, the
+  // ONNX path in ORT sessions), so while Process holds the pause gate it is
+  // deferred before starting, and an attempt already running when Process
+  // starts is aborted (terminating its worker) and retried once the gate
+  // opens — speaker labels are metadata, stems are the critical path. The
+  // timeout is per attempt, so paused time never eats the hook's budget.
+  // Retries are bounded; the final attempt runs ungated so analysis always
+  // completes even if Process is pressed repeatedly.
+  const MAX_PAUSE_RETRIES = 8;
   let raw;
-  let timeoutTimer = null;
-  try {
-    const pending = Promise.resolve(hook(channelData, sampleRate, { signal }));
-    raw = await (Number.isFinite(timeoutMs) && timeoutMs > 0
-      ? Promise.race([
-        pending,
-        new Promise((_, reject) => {
-          timeoutTimer = setTimeout(() => reject(new Error('speaker detection timeout')), timeoutMs);
-        }),
-      ])
-      : pending);
-  } catch (err) {
-    if (err?.name === 'AbortError' || signal?.aborted) {
-      throw new DOMException('Aborted', 'AbortError');
+  for (let attempt = 0; ; attempt++) {
+    if (pauseGate && attempt < MAX_PAUSE_RETRIES) await pauseGate.wait(signal);
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    const gated = Boolean(pauseGate) && attempt < MAX_PAUSE_RETRIES;
+    const attemptCtl = gated ? new AbortController() : null;
+    let pausedMidFlight = false;
+    let unsubscribe = null;
+    const onParentAbort = () => attemptCtl?.abort();
+    if (gated) {
+      if (signal) {
+        if (signal.aborted) attemptCtl.abort();
+        else signal.addEventListener('abort', onParentAbort, { once: true });
+      }
+      unsubscribe = pauseGate.subscribe((held) => {
+        if (held) { pausedMidFlight = true; attemptCtl.abort(); }
+      });
+      // Gate may have closed between wait() resolving and subscribing.
+      if (pauseGate.isHeld()) { pausedMidFlight = true; attemptCtl.abort(); }
     }
-    console.warn('[AutoAnalysis] speaker detection unavailable:', err?.message || err);
-    return { ...empty, warnings: [`speaker detection unavailable: ${err?.message || err}`], method: 'failed' };
-  } finally {
-    clearTimeout(timeoutTimer);
+    let timeoutTimer = null;
+    try {
+      const pending = Promise.resolve(hook(channelData, sampleRate, { signal: attemptCtl ? attemptCtl.signal : signal }));
+      raw = await (Number.isFinite(timeoutMs) && timeoutMs > 0
+        ? Promise.race([
+          pending,
+          new Promise((_, reject) => {
+            timeoutTimer = setTimeout(() => reject(new Error('speaker detection timeout')), timeoutMs);
+          }),
+        ])
+        : pending);
+      break;
+    } catch (err) {
+      if (pausedMidFlight && !signal?.aborted) continue; // retry after the gate opens
+      if (err?.name === 'AbortError' || signal?.aborted) {
+        throw new DOMException('Aborted', 'AbortError');
+      }
+      console.warn('[AutoAnalysis] speaker detection unavailable:', err?.message || err);
+      return { ...empty, warnings: [`speaker detection unavailable: ${err?.message || err}`], method: 'failed' };
+    } finally {
+      clearTimeout(timeoutTimer);
+      unsubscribe?.();
+      signal?.removeEventListener?.('abort', onParentAbort);
+    }
   }
 
   const rawSegments = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.segments)) ? raw.segments : [];
@@ -371,8 +404,15 @@ export async function runAutoAnalysis(channelData, sampleRate = SAMPLE_RATE, opt
   // Main-thread callers pass a time-budgeted yield (ui-yield createYieldBudget):
   // run as one task this was 1.2 s per 5 min of audio on a 4x-throttled phone.
   const workYield = typeof options.maybeYield === 'function' ? options.maybeYield : noYield;
+  // While Process holds the pause gate, analysis parks at its existing
+  // cooperative yield points and resumes exactly where it stopped — same
+  // slices, same arithmetic, same result, just off the critical path.
+  const pauseGate = options.pauseGate && typeof options.pauseGate.wait === 'function'
+    ? options.pauseGate
+    : null;
   // An abort stops the run at its next slice, not at the end of a pass.
   const maybeYield = async () => {
+    if (pauseGate) await pauseGate.wait(signal);
     await workYield();
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
   };
@@ -385,26 +425,34 @@ export async function runAutoAnalysis(channelData, sampleRate = SAMPLE_RATE, opt
     if (onProgress) onProgress(pct, extra);
   };
 
+  if (pauseGate) await pauseGate.wait(signal);
   emit(5, { stage: 'noise_floor' });
   const noiseFloor = await estimateNoiseFloor(primary, sampleRate, maybeYield);
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
+  if (pauseGate) await pauseGate.wait(signal);
   emit(20, { stage: 'vad' });
   const speechSegments = await detectSpeech(primary, sampleRate, noiseFloor, maybeYield);
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
+  if (pauseGate) await pauseGate.wait(signal);
   emit(40, { stage: 'whisper' });
   const whisperCandidates = await detectWhisper(primary, sampleRate, noiseFloor, speechSegments, maybeYield);
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
   emit(60, { stage: 'hum' });
+  // detectHum is one synchronous Goertzel pass with no yield points, so it
+  // must not start while Process holds the gate.
+  if (pauseGate) await pauseGate.wait(signal);
   const humSegments = detectHum(primary, sampleRate);
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
+  if (pauseGate) await pauseGate.wait(signal);
   emit(75, { stage: 'noise' });
   const noiseSegments = detectNoise(primary, sampleRate, noiseFloor, speechSegments);
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
+  if (pauseGate) await pauseGate.wait(signal);
   emit(85, { stage: 'speakers' });
   // Speaker detection (VIP-007): the caller wires the existing diarization
   // path (src/pipeline/SpeakerDetection.js → DiarizationWorker →
@@ -419,15 +467,18 @@ export async function runAutoAnalysis(channelData, sampleRate = SAMPLE_RATE, opt
     hook: options.detectSpeakers,
     timeoutMs: options.speakerTimeoutMs,
     duration,
+    pauseGate,
   });
   const speakers = speakerResult.speakers;
 
+  if (pauseGate) await pauseGate.wait(signal);
   emit(90, { stage: 'metrics' });
   const { rms, peak } = await computeLevels(primary, maybeYield);
   if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
   const snrDb = dbFromLinear(rms) - noiseFloor.floorDb;
   const speechRatio = speechSegments.reduce((sum, s) => sum + (s.end - s.start), 0) / Math.max(0.001, duration);
 
+  if (pauseGate) await pauseGate.wait(signal);
   emit(95, { stage: 'regions' });
   // Build unified deterministic regions list (no Math.random so identical audio
   // yields identical region IDs and canonical AnalysisSnapshot output).
