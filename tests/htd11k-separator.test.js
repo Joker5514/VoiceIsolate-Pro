@@ -6,7 +6,9 @@ test('default off, opt-in key, vendored same-origin contract', () => {
   expect(HTD11K.defaultEnabled).toBe(false);
   expect(HTD11K.license).toBe('MIT');
   expect(HTD11K.url.startsWith('/app/models/')).toBe(true); // same-origin lazy only
-  expect(HTD11K.sha256).toBe('dc60fc212d2ccc0d086113f8daaa306c726816d7c41f8c95eb15c130dfecabd4');
+  expect(HTD11K.sha256).toBe('9e679e5b752f111ccb65410568702a594636b29575283d1d3bae9888abfa9902');
+  expect(HTD11K.sizeBytes).toBe(25962411);
+  expect(HTD11K.source).toContain('KTibow/HTD_11k_Fast');
   expect(HTD11K.shipped).toBe(true); expect(HTD11K.defaultEnabled).toBe(false);
 });
 

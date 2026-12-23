@@ -2159,7 +2159,7 @@ async function onProcess() {
       source._route = route;
       const routeRevision = `${processPlan.processingConfig?.revision || ''}|route:${route.effectiveLane}:${route.mode}`
         + `|gtcrn:${route.gtcrnEnabled ? 'v1:b4718df6228e:mix1:hf-residual' : 'off'}`
-        + `|htd:${route.effectiveLane === 'htd11k' ? 'dc60fc212d2ccc0d:overlap0' : 'off'}`;
+        + `|htd:${route.effectiveLane === 'htd11k' ? '9e679e5b752f111c:overlap0' : 'off'}`;
       cacheKey = await stemCacheKeyAsync(source.channelData, source.sampleRate, modelIds,
         source.sourceName, routeRevision, { maybeYield: yieldBudget, signal: job.controller.signal });
     } catch (err) {

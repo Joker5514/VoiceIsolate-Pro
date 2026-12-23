@@ -134,11 +134,11 @@ export function analyzeHybridRoute(channelData, sampleRate = 48000, options = {}
   else reason = 'stereo but music score low: safe BSRNN lane';
 
   const optIn = options.htdOptIn ?? htd11kEnabled(options.env);
-  // HTD vendored same-origin 2026-12-22 (32.6 MB, Randy approved hosting).
+  // HTD vendored same-origin 2026-12-22 (26.0 MB, Randy approved hosting).
   // effectiveLane='htd11k' means ATTEMPTED lane: worker runs it only if
   // the exact pinned file is present same-origin, else loud BSRNN fallback
   // and result route reports the actual lane. Never claim it ran pre-result.
-  const htdPinned = /^[0-9a-f]{64}$/.test(HTD11K.sha256 || '') && HTD11K.sizeBytes === 32603672;
+  const htdPinned = /^[0-9a-f]{64}$/.test(HTD11K.sha256 || '') && HTD11K.sizeBytes === 25962411;
   const effectiveLane = lane === 'htd11k' && optIn && htdPinned ? 'htd11k' : 'bsrnn';
   if (lane === 'htd11k' && !optIn) reason += '; HTD opt-in off, running BSRNN';
   else if (effectiveLane === 'htd11k') reason += '; HTD attempted if pinned model present same-origin, else BSRNN fallback';

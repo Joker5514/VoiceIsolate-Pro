@@ -1,16 +1,17 @@
 'use strict';
 /**
- * HTD_11k (KTibow/Dichroic, MIT) — OPT-IN vocal separator prototype adapter.
+ * HTD_11k_Fast (KTibow/Dichroic, MIT) — OPT-IN vocal separator prototype adapter.
  *
- * Evaluation (2026-12-22, model card https://huggingface.co/KTibow/HTD_11k):
- * - model_fp16.onnx 33 MB (fp16 weights, fp32 I/O) — 8.5x the shipped
- *   bsrnn_vocals.onnx (3.9 MB). Vendored same-origin 2026-12-22 (Randy approved), never default-on. Lazy
- *   asset only (repo policy: no browser runtime fallback URLs; see
- *   docs/guides/MODEL_DELIVERY.md), so it must be hosted at HTD11K.url and
- *   hash-pinned before any session is created. sha256 is null until the exact
- *   file is vendored and measured — do not invent one.
- * - Claims (author-measured, Vega 8 iGPU WebGPU): 8.3x HTDemucs speed,
- *   vocal SDR 8.89 dB vs HTDemucs 9.22 dB, 3.5-min song in ~7 s.
+ * Staged 2026-12-23 replacing HTD_11k behind the same opt-in (model card
+ *   https://huggingface.co/KTibow/HTD_11k_Fast, rev
+ *   19eb58484e36a2eb838a755381b35f398ff95f7b, MIT):
+ * - model_fp16.onnx 25,962,411 B (fp16 weights, fp32 I/O), -20.4% vs the
+ *   previous 32,603,672 B HTD_11k file, identical [1,4,1024,336] contract.
+ *   Vendored same-origin at HTD11K.url (docs/guides/MODEL_DELIVERY.md),
+ *   hash-pinned, never default-on, WebGPU-only in MLWorker with loud
+ *   BSRNN fallback; mono never routes here.
+ * - Claims (author-measured, Vega 8 iGPU WebGPU): 9.6x HTDemucs speed,
+ *   vocal SDR 8.74 dB vs HTDemucs 9.22 dB, 3.5-min song in ~7 s.
  *   Distilled from UVR-MDX-NET Voc_FT; no waveform half; stops at 11 kHz
  *   (treble above stays in the instrumental = mix - vocals).
  * - Contract: 44.1 kHz STEREO, non-overlapping 343,040-sample (7.8 s) chunks;
@@ -20,23 +21,23 @@
  * - Gap vs current pipeline: shipped chain is 48 kHz spectral-mask
  *   (bsrnn_vocals [batch,2049] magnitude -> mask). HTD_11k needs resample
  *   48k->44.1k, stereo preservation, complex-STFT pack/unpack (below), and a
- *   worker session with webgpu->wasm fallback. Mono sources duplicate to L/R
- *   and lose the stereo cue the model was trained with — expect less gain
- *   on mono voice recordings than on music; A/B must prove it (docs/HTD11K_EVAL.md).
+ *   worker session (WebGPU only; WASM gets the loud BSRNN fallback).
+ *   Mono never routes here (HTD can erase mono speech).
  */
 export const HTD11K = Object.freeze({
   id: 'htd_11k',
-  name: 'HTD_11k vocal separator (Dichroic)',
+  name: 'HTD_11k_Fast vocal separator (Dichroic)',
   task: 'vocal-separation',
   file: 'htd_11k_fp16.onnx',
-  url: '/app/models/htd_11k_fp16.onnx', // lazy same-origin, vendored 2026-12-22
-  sizeBytes: 32603672, // exact, measured 2026-12-22 swarm lane
-  sha256: 'dc60fc212d2ccc0d086113f8daaa306c726816d7c41f8c95eb15c130dfecabd4',
+  url: '/app/models/htd_11k_fp16.onnx', // lazy same-origin, Fast bytes vendored 2026-12-23
+  sizeBytes: 25962411, // exact, verified from HF bytes 2026-12-23
+  sha256: '9e679e5b752f111ccb65410568702a594636b29575283d1d3bae9888abfa9902',
   shipped: true, // lazy-optin: vendored same-origin, never default-on
   delivery: 'lazy-optin',
   quantization: 'fp16-weights-fp32-io',
   license: 'MIT',
-  source: 'https://huggingface.co/KTibow/HTD_11k',
+  source: 'https://huggingface.co/KTibow/HTD_11k_Fast',
+  sourceRevision: '19eb58484e36a2eb838a755381b35f398ff95f7b',
   sampleRate: 44100,
   channels: 2,
   chunkSamples: 343040,

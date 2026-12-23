@@ -258,7 +258,7 @@ export async function separateStems(channelData, sampleRate, options = {}) {
     { mode: options.routeMode, gtcrnOptIn: options.gtcrnOptIn, gtcrn: options.gtcrn, htdOptIn: options.htdOptIn });
   const routeRevision = `${processingRevision}|route:${route.effectiveLane}:${route.mode}`
     + `|gtcrn:${route.gtcrnEnabled ? 'v1:b4718df6228e:mix1:hf-residual' : 'off'}`
-    + `|htd:${route.effectiveLane === 'htd11k' ? 'dc60fc212d2ccc0d:overlap0' : 'off'}`;
+    + `|htd:${route.effectiveLane === 'htd11k' ? '9e679e5b752f111c:overlap0' : 'off'}`;
   safeOnProgress(options, { type: 'stage', stage: 'route', percent: 2,
     label: route.effectiveLane === 'htd11k' ? 'Music lane (HTD_11k if available)…'
       : `Speech/Noise lane (BSRNN${route.gtcrnEnabled ? ' + GTCRN cascade' : ''}) — ${route.reason}` });

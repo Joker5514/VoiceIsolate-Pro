@@ -3,18 +3,18 @@
 (function(scope){
 'use strict';
 /**
- * Htd11kWorkerCore.js — HTD_11k (KTibow/Dichroic, MIT) worker inference core.
+ * Htd11kWorkerCore.js — HTD_11k_Fast (KTibow/Dichroic, MIT) worker inference core.
  *
- * Pure DSP + chunk orchestration for the HTD_11k vocal separator. No DOM, no
+ * Pure DSP + chunk orchestration for the HTD_11k_Fast vocal separator. No DOM, no
  * fetch, no ORT import: the caller injects `runChunk(packedTensor)` (one
  * session.run) and optionally a resampler, so this file is unit-testable in
  * Node and wrappable for the classic MLWorker (same pattern as
  * src/core/BandlimitedResampler.js -> src/workers/BandlimitedResampler.js).
  *
- * Verified contract (2026-12-22, model_fp16.onnx downloaded from
- * https://huggingface.co/KTibow/HTD_11k, HF rev 4ad2d022e9d6d8e06b99c9c7076d4495debb1c47):
- *   size   32,603,672 bytes
- *   sha256 dc60fc212d2ccc0d086113f8daaa306c726816d7c41f8c95eb15c130dfecabd4
+ * Verified contract (2026-12-23, model_fp16.onnx downloaded from
+ * https://huggingface.co/KTibow/HTD_11k_Fast, HF rev 19eb58484e36a2eb838a755381b35f398ff95f7b):
+ *   size   25,962,411 bytes
+ *   sha256 9e679e5b752f111ccb65410568702a594636b29575283d1d3bae9888abfa9902
  *   input  'input'  float32 [1,4,1024,336]  (fp16 weights, fp32 I/O)
  *   output 'output' float32 [1,4,1024,336]
  *   44.1 kHz STEREO, non-overlapping 343,040-sample (7.778 s) chunks;
@@ -36,11 +36,11 @@ const HTD11K_CORE = Object.freeze({
   id: 'htd_11k',
   file: 'htd_11k_fp16.onnx',
   url: '/app/models/htd_11k_fp16.onnx', // lazy same-origin only; never HF/CDN
-  sizeBytes: 32603672,
-  sha256: 'dc60fc212d2ccc0d086113f8daaa306c726816d7c41f8c95eb15c130dfecabd4',
+  sizeBytes: 25962411,
+  sha256: '9e679e5b752f111ccb65410568702a594636b29575283d1d3bae9888abfa9902',
   license: 'MIT',
-  source: 'https://huggingface.co/KTibow/HTD_11k',
-  sourceRevision: '4ad2d022e9d6d8e06b99c9c7076d4495debb1c47',
+  source: 'https://huggingface.co/KTibow/HTD_11k_Fast',
+  sourceRevision: '19eb58484e36a2eb838a755381b35f398ff95f7b',
   sampleRate: 44100,
   channels: 2,
   chunkSamples: 343040,
