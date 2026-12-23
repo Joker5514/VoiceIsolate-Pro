@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>VoiceIsolate Pro Privacy</title>
+    <meta name="description" content="How VoiceIsolate Pro handles audio and optional account features. Audio processing runs on your device." />
+    <link rel="icon" href="/icon.jpg" />
+    <link rel="stylesheet" href="/ps-shell.css" />
+  </head>
+  <body class="ps-shell">
+    <header class="ps-titlebar">
+      <div class="ps-titlebar-left">
+        <a class="ps-logo" href="/">VoiceIsolate Pro</a>
+        <span class="ps-chip">Privacy</span>
+      </div>
+      <p class="ps-meta">Draft for owner review<br>Not yet a final policy</p>
+    </header>
+    <main style="max-width:900px;margin:0 auto;padding:32px 28px 72px;">
+      <p class="ps-kicker">Privacy</p>
+      <h1>Your audio is processed on your device.</h1>
+      <p class="ps-hero__sub">
+        <strong>Draft — pending review by Randy Jordan before this page is
+        treated as the final privacy policy.</strong> It describes how the
+        current build behaves; it does not add legal commitments beyond that
+        behavior.
+      </p>
+
+      <section class="ps-card" style="margin-top:24px;">
+        <h2>Audio processing</h2>
+        <ul>
+          <li>Voice isolation, stem separation, analysis, playback mixing, and
+            export encoding run locally in your browser or app (WebGPU when
+            available, otherwise WASM/CPU). Audio is not uploaded to our
+            servers for processing, and there is no cloud inference.</li>
+          <li>The app is upload-only: it does not request microphone, camera,
+            or geolocation access.</li>
+          <li>Files you import, derived stems, library entries, settings, and
+            cached models may be stored on your device (for example in
+            browser storage such as IndexedDB/OPFS/localStorage) so the app
+            can reopen them and work offline. The in-app
+            <em>Clear Local Data</em> control removes the local library,
+            stems, embeddings, and model cache it manages.</li>
+        </ul>
+      </section>
+
+      <section class="ps-card" style="margin-top:24px;">
+        <h2>Downloads the app makes</h2>
+        <ul>
+          <li>The app itself, its scripts, and its machine-learning models are
+            downloaded from this site and/or its model-storage host, then
+            cached on your device. Model downloads are file downloads; your
+            audio is not sent with them. Optional models (for example the
+            HTD music-lane model) download only after you opt in.</li>
+          <li>Like any website, the hosting provider necessarily receives
+            standard request data (such as IP address and user agent) when
+            your browser fetches pages and files.</li>
+        </ul>
+      </section>
+
+      <section class="ps-card" style="margin-top:24px;">
+        <h2>Optional features that use a network service</h2>
+        <p>These run only if you choose to use them; none of them is needed
+          to process audio locally:</p>
+        <ul>
+          <li><strong>Google sign-in / Google Drive:</strong> if you sign in
+            or open/save a file through Drive, Google handles the sign-in and
+            the file transfer you requested. A file you explicitly save to
+            Drive is uploaded to your Drive; a file you open from Drive is
+            downloaded to your device and then processed locally.</li>
+          <li><strong>Accounts, billing, and entitlements:</strong> if you buy
+            or activate a paid plan, the payment/entitlement providers used
+            by that flow (for example Stripe or RevenueCat, where offered)
+            process the purchase and account details needed to provide it,
+            and a confirmation email may be sent.</li>
+          <li><strong>Cloud sync, where offered:</strong> only data you choose
+            to sync under a plan that includes it leaves the device, through
+            that feature.</li>
+        </ul>
+      </section>
+
+      <section class="ps-card" style="margin-top:24px;">
+        <h2>Telemetry</h2>
+        <p>Audio processing sends no telemetry. Any in-app usage counters in
+          the current build are stored locally on the device, not transmitted
+          for audio processing.</p>
+      </section>
+
+      <section class="ps-card" style="margin-top:24px;">
+        <h2>Changes and contact</h2>
+        <p>This draft will be updated and dated when the owner review is
+          complete, including a contact address for privacy questions. Until
+          then, treat the statements above as a description of current
+          behavior, not a final policy.</p>
+        <p><a href="/">Back to VoiceIsolate Pro</a></p>
+      </section>
+    </main>
+  </body>
+</html>

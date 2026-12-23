@@ -68,7 +68,7 @@
   ],
   "rewrites": [
     {
-      "source": "/((?!api(?:/|$)|health(?:/|$)|app/|blueprint/|docs/|download/|lib/|src/|.*\\.[a-zA-Z0-9]+$).*)",
+      "source": "/((?!api(?:/|$)|health(?:/|$)|app/|blueprint/|docs/|privacy/|download/|lib/|src/|.*\\.[a-zA-Z0-9]+$).*)",
       "destination": "/index.html"
     }
   ],
@@ -107,7 +107,7 @@
       ]
     },
     {
-      "source": "/((?!api/)(?!app(?:/|$))(?!blueprint(?:/|$))(?!docs(?:/|$)).*)",
+      "source": "/((?!api/)(?!app(?:/|$)).*)",
       "headers": [
         {
           "key": "Cross-Origin-Opener-Policy",
@@ -140,7 +140,7 @@
       ]
     },
     {
-      "source": "/((?:app|blueprint|docs)(?:/.*)?)",
+      "source": "/((?:app)(?:/.*)?)",
       "headers": [
         {
           "key": "Cross-Origin-Resource-Policy",

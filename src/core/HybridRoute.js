@@ -21,6 +21,27 @@ export function gtcrnCascadeEnabled(env = globalThis) {
 export function normalizeRouteMode(v) {
   return ROUTE_MODES.includes(v) ? v : 'auto';
 }
+
+/**
+ * Status-line label for the route toggle. `channels` is the loaded file's
+ * channel count when known (null before import): a mono file must never be
+ * labelled as running the Music/HTD lane, because mono never routes to HTD
+ * (see analyzeHybridRoute) even when Music is selected.
+ */
+export function routeModeLabel(mode, channels = null) {
+  const m = normalizeRouteMode(mode);
+  if (channels === 1 && m === 'music') {
+    return 'Route: Music selected \u2014 mono file, so Speech/Noise lane (BSRNN); HTD never runs on mono';
+  }
+  if (channels === 1 && m === 'auto') {
+    return 'Route: Auto \u2014 mono file, Speech/Noise lane (BSRNN); HTD never runs on mono';
+  }
+  if (m === 'music') {
+    return 'Route: Music \u2014 HTD_11k opt-in lane for stereo, BSRNN fallback; mono files stay on BSRNN';
+  }
+  if (m === 'speech-noise') return 'Route: Speech/Noise \u2014 BSRNN lane for camera/mono/white noise';
+  return 'Route: Auto \u2014 analyzes file, safe lane by default';
+}
 export function storedRouteMode(env = globalThis) {
   try { return normalizeRouteMode(env.localStorage?.getItem?.(ROUTE_MODE_KEY)); }
   catch { return 'auto'; }

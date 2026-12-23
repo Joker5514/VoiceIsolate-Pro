@@ -32,7 +32,10 @@
 
 /** Paths still allowed inline scripts during the legacy-UI migration.
  *  The landing page (/) is already inline-free and runs strict CSP. */
-const LEGACY_INLINE_PREFIXES = ['/app', '/blueprint', '/docs'];
+// Only /app still ships inline scripts (import map + boot blocks in
+// public/app/index.html). /blueprint and /docs contain no <script> at all
+// (verified Dec 23 2026), so they run the strict policy like the landing.
+const LEGACY_INLINE_PREFIXES = ['/app'];
 
 function isLegacyInlinePath(reqPath) {
   return LEGACY_INLINE_PREFIXES.some(

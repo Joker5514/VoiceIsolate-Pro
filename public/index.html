@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="description" content="VoiceIsolate Pro — Bring the voice forward. 100% on-device voice isolation, automatic audio isolation, whisper recovery, privacy / zero cloud. No cloud audio, no telemetry, no mic. Works offline once the app and its models have loaded.">
+  <meta name="description" content="VoiceIsolate Pro — Bring the voice forward. 100% on-device voice isolation, automatic audio isolation, whisper recovery, zero cloud audio. No cloud audio processing, no audio telemetry, no mic. Optional sign-in/Drive only if you choose it. Works offline once the app and its models have loaded.">
   <meta name="theme-color" content="#08090D">
   <meta name="color-scheme" content="dark">
   <meta property="og:title" content="VoiceIsolate Pro — Bring the voice forward">
@@ -684,18 +684,18 @@
     <div class="v3-wrap v3-close__grid">
       <details class="vip-trust" open aria-labelledby="trustLabel" id="trust">
         <summary class="v3-label" id="trustLabel">Trust · Privacy</summary>
-        <h2 class="v3-h2 v3-h2--sm">Local processing. <em>No cloud upload, no telemetry.</em></h2>
-        <p class="hint">100% local processing with WebGPU/WASM. No cloud upload required, no telemetry for audio processing, and you keep control of the original audio. Raw source is immutable; processed and removed are derived views. No fabricated customer counts or quality percentages.</p>
+        <h2 class="v3-h2 v3-h2--sm">Local processing. <em>No cloud audio upload.</em></h2>
+        <p class="hint">100% local audio processing with WebGPU/WASM. No cloud upload required and no telemetry for audio processing; optional sign-in, Drive transfer, or billing features only contact their services if you choose to use them. You keep control of the original audio. Raw source is immutable; processed and removed are derived views. No fabricated customer counts or quality percentages.</p>
         <div class="v3-badges">
           <span>On-device</span>
           <span>Private</span>
-          <span>Zero Cloud</span>
+          <span>Zero Cloud Audio</span>
           <span class="v3-badges__live">Offline after first use</span>
         </div>
       </details>
       <details class="privacy-panel" id="settings" open aria-labelledby="settingsLabel">
         <summary class="v3-label" id="settingsLabel">Settings · Privacy &amp; local processing</summary>
-        <p class="hint">Models run in a Web Worker on your device (WebGPU when available, WASM fallback). No microphone access, no audio upload to our servers, no telemetry.</p>
+        <p class="hint">Models run in a Web Worker on your device (WebGPU when available, WASM fallback). No microphone access and no audio upload to our servers for processing. <a href="/privacy/">Privacy details</a>.</p>
         <p class="hint" id="backendStatusLine" role="status" aria-live="polite">Backend: detecting…</p>
         <div class="privacy-actions">
           <button type="button" id="clearLocalDataBtn" class="btn btn-outline vip-tap" aria-label="Clear Local Data: library, stems, embeddings, model cache">Clear Local Data</button>

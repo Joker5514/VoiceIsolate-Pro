@@ -1015,7 +1015,7 @@ html body.v3 .vip-hoverbox-edge {
   min-width: 112px; min-height: 44px; padding: 4px 16px 8px; touch-action: manipulation;
   border-radius: 12px 12px 0 0; border: 1px solid rgba(214,174,101,.55);
   border-bottom: 0; background: rgba(23,24,32,.92); color: #F1D69A;
-  font-size: 12px; letter-spacing: .04em; cursor: pointer; opacity: .55;
+  font-size: 12px; letter-spacing: .04em; cursor: pointer; opacity: .92;
 }
 html body.v3 .vip-hoverbox-edge:hover,
 html body.v3 .vip-hoverbox-edge:focus-visible { opacity: 1; min-height: 44px; }
@@ -1079,3 +1079,9 @@ html body.v3 details#landingTransport .pac-label { color: var(--st-gold) !import
   }
   html body.v3 details#landingTransport summary.pac-bar .pac-process button { padding: 0 8px !important; letter-spacing: .04em !important; }
 }
+
+/* Lane5 Dec23 UI lows: primary actions meet 44px on desktop too (was 36px
+   in landing-v3.css); dense segmented/select controls stay compact (>24px
+   WCAG AA target) so the dock does not grow over Import. */
+html body.v3 #processBtn, html body.v3 #downloadBtn,
+html body.v3 .v3-drop__actions .btn { min-height: 44px; }
