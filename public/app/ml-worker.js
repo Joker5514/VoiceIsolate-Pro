@@ -55,7 +55,7 @@ let vadModelMissing = false;
 let vadMissingWarned = false;
 let speechConfidence = 0;
 let speechStreak = 0;
-let _vadState = null; // silero VAD recurrent state [2, 1, 128]
+let _vadState = null; _vadContext = new Float32Array(SILERO_CONTEXT); // silero VAD recurrent state [2, 1, 128]
 let noiseProfile = null;
 let noiseFrames = 0;
 let warmupComplete = false;
@@ -627,7 +627,7 @@ self.onmessage = async (ev) => {
       speechConfidence = 0;
       speechStreak = 0;
       latestPcmChunk = null;
-      _vadState = null;
+      _vadState = null; _vadContext = new Float32Array(SILERO_CONTEXT);
       demucsPcmMissingWarned = false;
       _lastPollFrame = 0;
       _pollInFlight  = false;
@@ -1249,6 +1249,8 @@ let _smoothBuffer = null;
 
 const SILERO_SR    = 16000;
 const SILERO_CHUNK = 512;
+const SILERO_CONTEXT = 64;
+let _vadContext = new Float32Array(SILERO_CONTEXT);
 
 // Run silero_vad.onnx with correct inputs: raw PCM + recurrent state + sr.
 // Silero VAD expects float32 PCM samples (not magnitudes). We downsample from
@@ -1274,7 +1276,10 @@ async function runSileroVAD(vadSess, pcmChunk, audioSrHz) {
     }
   }
   if (!_vadState) _vadState = new Float32Array(2 * 1 * 128); // zero-init h,c
-  const inputTensor = new ort.Tensor('float32', samples, [1, SILERO_CHUNK]);
+  const framed = new Float32Array(SILERO_CONTEXT + SILERO_CHUNK);
+  framed.set(_vadContext, 0); framed.set(samples, SILERO_CONTEXT);
+  _vadContext = samples.slice(SILERO_CHUNK - SILERO_CONTEXT);
+  const inputTensor = new ort.Tensor('float32', framed, [1, SILERO_CONTEXT + SILERO_CHUNK]);
   const stateTensor = new ort.Tensor('float32', _vadState, [2, 1, 128]);
   // BigInt64Array for the sr scalar — required by silero_vad.onnx opset
   const srData   = typeof BigInt64Array !== 'undefined'

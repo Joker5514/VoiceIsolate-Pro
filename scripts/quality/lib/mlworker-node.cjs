@@ -156,6 +156,7 @@ async function createMlWorker({ patchSource } = {}) {
       channelData: channelData.map((c) => new Float32Array(c)),
       sampleRate: opts.sampleRate || 48000,
       processingConfig: opts.processingConfig || null,
+      route: opts.route || null,
     } });
     const msg = await done;
     if (msg.type === 'error') throw new Error(msg.message);

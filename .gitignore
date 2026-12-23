@@ -141,3 +141,4 @@ scripts/quality/.raw-cache/
 *.keystore
 key.properties
 android/key.properties
+public/app/models/asr/

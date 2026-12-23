@@ -1,0 +1,461 @@
+// GENERATED classic-worker wrapper from src/core/GtcrnEnhancer.js — do not hand-edit DSP here.
+'use strict';
+(function(scope){
+/**
+ * GtcrnEnhancer.js — GTCRN streaming speech-enhancement post-pass (ESM).
+ *
+ * Model: gtcrn_simple.onnx from the official GTCRN repo (MIT, Rong Xiaobin),
+ *   https://github.com/Xiaobin-Rong/gtcrn  (stream/onnx_models/gtcrn_simple.onnx)
+ *   535,190 bytes, sha256 b4718df6228e7bdf1a8a435cf98f838636eb2fd331acabf86ba87c5192ebcb87
+ *   Exported in stream/gtcrn_stream.py from model_trained_on_dns3.tar (DNS3 weights).
+ *   ICASSP 2024: "GTCRN: A Speech Enhancement Model Requiring Ultralow
+ *   Computational Resources" (48.2K params incl. ERB, 33 MMACs/s).
+ *
+ * I/O contract (verified against the graph + upstream stream/gtcrn_stream.py):
+ *   16 kHz mono. STFT: n_fft=512, hop=256, sqrt(periodic Hann), center reflect
+ *   padding (torch.stft defaults), unnormalized spectrum.
+ *   Per frame (T=1, fixed):  mix [1,257,1,2] (real,imag per bin)
+ *     + conv_cache [2,1,16,16,33] + tra_cache [2,3,1,1,16]
+ *     + inter_cache [2,1,33,16]   (all zero-initialised, threaded frame to frame)
+ *     -> enh [1,257,1,2] + conv_cache_out / tra_cache_out / inter_cache_out.
+ *   The graph predicts a complex ratio mask internally and returns the enhanced
+ *   spectrum directly; iSTFT is overlap-add with the same sqrt-Hann window.
+ *
+ * Cascade role: run AFTER BSRNN vocal extraction (BSRNN -> GTCRN). GTCRN is a
+ * 16 kHz model, so 48 kHz stems are resampled down, enhanced, resampled back.
+ * Content above 8 kHz cannot be enhanced by the model; by default the >8 kHz
+ * residual of the input stem is added back (hfMode:'residual') so BSRNN's
+ * sibilance/air is not discarded. Use hfMode:'discard' for a strictly
+ * band-limited output.
+ *
+ * The ONNX runtime is INJECTED (no import of onnxruntime-web here) so this
+ * module works in the MLWorker classic-worker bundle (global `ort` from
+ * importScripts('/lib/ort.min.js')), in ESM hosts, and under Node tests with
+ * a fake. Session creation / hash verification / IndexedDB caching stay with
+ * the host (MLWorker fetchModelBytes + createSessionFromBytes); this module
+ * only needs a ready session. `GtcrnEnhancer.fromBytes()` is a convenience
+ * for hosts that do not have that machinery.
+ *
+ * Honest fallback: enhance() never silently pretends. On any failure it
+ * either throws (fallback:'throw') or returns an untouched copy of the input
+ * after calling onFallback(error) and console.warn (fallback:'passthrough',
+ * the default — a post-pass must not lose the BSRNN stem). Use
+ * enhanceWithReport() to get { samples, applied, reason } programmatically.
+ */
+
+const GTCRN = Object.freeze({
+  sampleRate: 16000,
+  nFft: 512,
+  hop: 256,
+  bins: 257,
+  modelFile: 'gtcrn_simple.onnx',
+  modelBytes: 535190,
+  modelSha256: 'b4718df6228e7bdf1a8a435cf98f838636eb2fd331acabf86ba87c5192ebcb87',
+  license: 'MIT',
+  cacheShapes: Object.freeze({
+    conv_cache: Object.freeze([2, 1, 16, 16, 33]),
+    tra_cache: Object.freeze([2, 3, 1, 1, 16]),
+    inter_cache: Object.freeze([2, 1, 33, 16]),
+  }),
+});
+
+const { nFft: N_FFT, hop: HOP, bins: BINS } = GTCRN;
+
+// sqrt(periodic Hann) — torch.hann_window(512) is periodic; upstream takes .pow(0.5).
+const WINDOW = (() => {
+  const w = new Float64Array(N_FFT);
+  for (let i = 0; i < N_FFT; i++) w[i] = Math.sqrt(0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N_FFT));
+  return w;
+})();
+
+// ── 512-point radix-2 FFT (iterative, precomputed rev + twiddles) ───────────
+const FFT_PLAN = (() => {
+  const rev = new Uint16Array(N_FFT);
+  for (let i = 0; i < N_FFT; i++) {
+    let r = 0;
+    for (let b = 0; b < 9; b++) if (i & (1 << b)) r |= 1 << (8 - b);
+    rev[i] = r;
+  }
+  const cos = new Float64Array(N_FFT / 2);
+  const sin = new Float64Array(N_FFT / 2);
+  for (let k = 0; k < N_FFT / 2; k++) {
+    cos[k] = Math.cos((-2 * Math.PI * k) / N_FFT);
+    sin[k] = Math.sin((-2 * Math.PI * k) / N_FFT);
+  }
+  return { rev, cos, sin };
+})();
+
+function fft512(re, im, inverse) {
+  const { rev, cos, sin } = FFT_PLAN;
+  for (let i = 0; i < N_FFT; i++) {
+    const j = rev[i];
+    if (j > i) {
+      [re[i], re[j]] = [re[j], re[i]];
+      [im[i], im[j]] = [im[j], im[i]];
+    }
+  }
+  for (let size = 2; size <= N_FFT; size *= 2) {
+    const half = size / 2;
+    const step = N_FFT / size;
+    for (let s = 0; s < N_FFT; s += size) {
+      for (let k = 0; k < half; k++) {
+        const wr = cos[k * step];
+        const wi = inverse ? -sin[k * step] : sin[k * step];
+        const a = s + k;
+        const b = a + half;
+        const xr = re[b] * wr - im[b] * wi;
+        const xi = re[b] * wi + im[b] * wr;
+        re[b] = re[a] - xr;
+        im[b] = im[a] - xi;
+        re[a] += xr;
+        im[a] += xi;
+      }
+    }
+  }
+  if (inverse) {
+    for (let i = 0; i < N_FFT; i++) { re[i] /= N_FFT; im[i] /= N_FFT; }
+  }
+}
+
+/** Reflect-pad index (torch center=True, pad_mode='reflect'; no edge repeat). */
+function reflectIndex(i, n) {
+  if (n <= 1) return 0;
+  const period = 2 * (n - 1);
+  let j = ((i % period) + period) % period;
+  if (j >= n) j = period - j;
+  return j;
+}
+
+/**
+ * STFT exactly as upstream: center reflect pad of n_fft/2, sqrt-Hann,
+ * unnormalized. Returns { re, im, frames } with re/im Float64Array(frames*257),
+ * frame-major. frames = 1 + floor(len/hop).
+ */
+function stft(samples) {
+  const n = samples.length;
+  const frames = 1 + Math.floor(n / HOP);
+  const re = new Float64Array(frames * BINS);
+  const im = new Float64Array(frames * BINS);
+  const fr = new Float64Array(N_FFT);
+  const fi = new Float64Array(N_FFT);
+  for (let t = 0; t < frames; t++) {
+    const start = t * HOP - N_FFT / 2;
+    for (let i = 0; i < N_FFT; i++) {
+      const idx = start + i;
+      const s = idx >= 0 && idx < n ? samples[idx] : samples[reflectIndex(idx, n)] || 0;
+      fr[i] = s * WINDOW[i];
+      fi[i] = 0;
+    }
+    fft512(fr, fi, false);
+    re.set(fr.subarray(0, BINS), t * BINS);
+    im.set(fi.subarray(0, BINS), t * BINS);
+  }
+  return { re, im, frames };
+}
+
+/** Inverse of stft(): overlap-add, window-envelope normalisation, trim to length. */
+function istft(re, im, frames, length) {
+  const total = (frames - 1) * HOP + N_FFT;
+  const out = new Float64Array(total);
+  const env = new Float64Array(total);
+  const fr = new Float64Array(N_FFT);
+  const fi = new Float64Array(N_FFT);
+  for (let t = 0; t < frames; t++) {
+    for (let k = 0; k < BINS; k++) {
+      fr[k] = re[t * BINS + k];
+      fi[k] = im[t * BINS + k];
+    }
+    for (let k = BINS; k < N_FFT; k++) {
+      fr[k] = re[t * BINS + (N_FFT - k)];
+      fi[k] = -im[t * BINS + (N_FFT - k)];
+    }
+    fi[0] = 0;
+    fi[N_FFT / 2] = 0;
+    fft512(fr, fi, true);
+    const o = t * HOP;
+    for (let i = 0; i < N_FFT; i++) {
+      out[o + i] += fr[i] * WINDOW[i];
+      env[o + i] += WINDOW[i] * WINDOW[i];
+    }
+  }
+  const y = new Float32Array(length);
+  const off = N_FFT / 2;
+  for (let i = 0; i < length; i++) {
+    const e = env[off + i];
+    y[i] = e > 1e-10 ? out[off + i] / e : 0;
+  }
+  return y;
+}
+
+// ── Resampling ───────────────────────────────────────────────────────────────
+/**
+ * Default resampler: Blackman windowed-sinc, cutoff at 0.95 * lower Nyquist.
+ * Adequate for the 48k<->16k cascade hop; hosts with a better resampler
+ * (e.g. VoiceIsolate's Kaiser BandlimitedResampler) should inject it via
+ * options.resample(samples, fromRate, toRate) -> Float32Array.
+ * Never linear interpolation: that folds >8 kHz bed content into the band
+ * GTCRN then has to fight.
+ */
+function resampleWindowedSinc(samples, fromRate, toRate) {
+  if (fromRate === toRate) return Float32Array.from(samples);
+  const ratio = toRate / fromRate;
+  const outLen = Math.max(1, Math.round(samples.length * ratio));
+  const out = new Float32Array(outLen);
+  const fc = (0.95 * Math.min(1, ratio)) / 2; // cycles per input sample
+  const radius = Math.ceil(32 / Math.min(1, ratio)); // input samples each side
+  const kernelAt = (d) => {
+    const x = d / radius;
+    const win = 0.42 - 0.5 * Math.cos(Math.PI * (x + 1)) + 0.08 * Math.cos(2 * Math.PI * (x + 1));
+    const sinc = Math.abs(d) < 1e-9 ? 1 : Math.sin(2 * Math.PI * fc * d) / (2 * Math.PI * fc * d);
+    return 2 * fc * sinc * win;
+  };
+  // Polyphase table for rational ratios (48k<->16k is 3:1 / 1:3): the direct
+  // form spends ~0.5 RTF in sin/cos per tap; the table is pure multiply-add.
+  const gcd = (a, b) => (b ? gcd(b, a % b) : a);
+  const g = gcd(Math.round(fromRate), Math.round(toRate));
+  const phases = Math.round(toRate) / g;
+  const stepDown = Math.round(fromRate) / g;
+  if (phases <= 64) {
+    const taps = 2 * radius + 1;
+    const table = new Float64Array(phases * taps);
+    const norms = new Float64Array(phases);
+    for (let p = 0; p < phases; p++) {
+      let norm = 0;
+      for (let j = 0; j < taps; j++) {
+        const h = kernelAt(p / phases - (j - radius));
+        table[p * taps + j] = h;
+        norm += h;
+      }
+      norms[p] = norm;
+    }
+    for (let n = 0; n < outLen; n++) {
+      const base = Math.floor((n * stepDown) / phases);
+      const p = (n * stepDown) % phases;
+      const lo = base - radius;
+      const row = p * taps;
+      let acc = 0;
+      const j0 = Math.max(0, -lo);
+      const j1 = Math.min(taps, samples.length - lo);
+      for (let j = j0; j < j1; j++) acc += samples[lo + j] * table[row + j];
+      out[n] = norms[p] !== 0 ? acc / norms[p] : 0;
+    }
+    return out;
+  }
+  for (let n = 0; n < outLen; n++) {
+    const center = n / ratio;
+    const lo = Math.max(0, Math.ceil(center - radius));
+    const hi = Math.min(samples.length - 1, Math.floor(center + radius));
+    let acc = 0;
+    let norm = 0;
+    for (let i = lo; i <= hi; i++) {
+      const h = kernelAt(center - i);
+      acc += samples[i] * h;
+      norm += h;
+    }
+    out[n] = norm !== 0 ? acc / norm : 0;
+  }
+  return out;
+}
+
+function rmsOf(samples) {
+  if (!samples.length) return 0;
+  let s = 0;
+  for (let i = 0; i < samples.length; i++) s += samples[i] * samples[i];
+  return Math.sqrt(s / samples.length);
+}
+
+class GtcrnEnhancer {
+  /**
+   * @param {object} opts
+   * @param {object} opts.ort       Injected onnxruntime namespace (Tensor, InferenceSession).
+   * @param {object} opts.session   Ready InferenceSession for gtcrn_simple.onnx.
+   * @param {(samples:Float32Array, from:number, to:number)=>Float32Array} [opts.resample]
+   * @param {'residual'|'discard'} [opts.hfMode='residual']  >8 kHz handling at 48 kHz.
+   * @param {number} [opts.mix=1]   Wet/dry: 1 = fully enhanced, 0 = input.
+   * @param {number} [opts.targetRms=0]  If >0, scale 16 kHz input to this RMS
+   *   before inference and restore gain after (gain clamped to [0.25, 4]).
+   *   GTCRN is level-sensitive; measure on real stems before enabling.
+   * @param {number} [opts.preRollSamples=0] Mirrored 16 kHz lead-in run first
+   *   and discarded, to settle recurrent caches. 0 = exact upstream behaviour.
+   * @param {'passthrough'|'throw'} [opts.fallback='passthrough']
+   * @param {(err:Error)=>void} [opts.onFallback]
+   * @param {number} [opts.yieldEveryFrames=250] Frames between yields (~4 s audio).
+   * @param {()=>Promise<void>} [opts.yieldFn]
+   */
+  constructor(opts = {}) {
+    if (!opts.ort || typeof opts.ort.Tensor !== 'function') {
+      throw new TypeError('[GtcrnEnhancer] injected `ort` with Tensor constructor is required');
+    }
+    if (!opts.session || typeof opts.session.run !== 'function') {
+      throw new TypeError('[GtcrnEnhancer] a ready ONNX `session` is required (host owns loading/hash-check)');
+    }
+    this.ort = opts.ort;
+    this.session = opts.session;
+    this.resample = typeof opts.resample === 'function' ? opts.resample : resampleWindowedSinc;
+    this.hfMode = opts.hfMode === 'discard' ? 'discard' : 'residual';
+    this.mix = Number.isFinite(opts.mix) ? Math.min(1, Math.max(0, opts.mix)) : 1;
+    this.targetRms = Number.isFinite(opts.targetRms) && opts.targetRms > 0 ? opts.targetRms : 0;
+    this.preRollSamples = Math.max(0, Math.floor(opts.preRollSamples || 0));
+    this.fallback = opts.fallback === 'throw' ? 'throw' : 'passthrough';
+    this.onFallback = typeof opts.onFallback === 'function' ? opts.onFallback : null;
+    this.yieldEveryFrames = Math.max(1, Math.floor(opts.yieldEveryFrames || 250));
+    this.yieldFn = typeof opts.yieldFn === 'function' ? opts.yieldFn : null;
+  }
+
+  /** Convenience for hosts without MLWorker session machinery. Bytes are NOT
+   *  hash-verified here — verify sha256 (GTCRN.modelSha256) before calling. */
+  static async fromBytes(ort, bytes, opts = {}) {
+    const session = await ort.InferenceSession.create(bytes, {
+      executionProviders: opts.executionProviders || ['wasm'],
+      graphOptimizationLevel: 'all',
+    });
+    return new GtcrnEnhancer({ ...opts, ort, session });
+  }
+
+  /** Fresh zero streaming state (upstream initialisation). */
+  createState() {
+    const mk = (shape) => new Float32Array(shape.reduce((a, b) => a * b, 1));
+    return {
+      conv_cache: mk(GTCRN.cacheShapes.conv_cache),
+      tra_cache: mk(GTCRN.cacheShapes.tra_cache),
+      inter_cache: mk(GTCRN.cacheShapes.inter_cache),
+      framesRun: 0,
+    };
+  }
+
+  /**
+   * Run one STFT frame through the graph, threading `state` in place.
+   * @param {object} state from createState()
+   * @param {Float64Array|Float32Array} frameRe 257 real parts
+   * @param {Float64Array|Float32Array} frameIm 257 imag parts
+   * @returns {Promise<{re:Float32Array, im:Float32Array}>} enhanced frame
+   */
+  async runFrame(state, frameRe, frameIm) {
+    const mix = new Float32Array(BINS * 2);
+    for (let k = 0; k < BINS; k++) {
+      mix[k * 2] = frameRe[k];
+      mix[k * 2 + 1] = frameIm[k];
+    }
+    const T = this.ort.Tensor;
+    const out = await this.session.run({
+      mix: new T('float32', mix, [1, BINS, 1, 2]),
+      conv_cache: new T('float32', state.conv_cache, [...GTCRN.cacheShapes.conv_cache]),
+      tra_cache: new T('float32', state.tra_cache, [...GTCRN.cacheShapes.tra_cache]),
+      inter_cache: new T('float32', state.inter_cache, [...GTCRN.cacheShapes.inter_cache]),
+    });
+    const enh = out.enh?.data;
+    if (!enh || enh.length !== BINS * 2) throw new Error('[GtcrnEnhancer] graph returned no enh[1,257,1,2]');
+    for (const name of ['conv_cache', 'tra_cache', 'inter_cache']) {
+      const next = out[`${name}_out`]?.data;
+      if (!next || next.length !== state[name].length) {
+        throw new Error(`[GtcrnEnhancer] graph returned bad ${name}_out`);
+      }
+      state[name] = Float32Array.from(next);
+    }
+    state.framesRun++;
+    const re = new Float32Array(BINS);
+    const im = new Float32Array(BINS);
+    for (let k = 0; k < BINS; k++) {
+      re[k] = enh[k * 2];
+      im[k] = enh[k * 2 + 1];
+    }
+    return { re, im };
+  }
+
+  /** Enhance mono 16 kHz samples. Same length out. Throws on failure. */
+  async enhance16k(samples, { onProgress } = {}) {
+    const input = samples instanceof Float32Array ? samples : Float32Array.from(samples);
+    if (input.length === 0) return new Float32Array(0);
+    let work = input;
+    let gain = 1;
+    if (this.targetRms > 0) {
+      const r = rmsOf(input);
+      if (r > 1e-9) {
+        gain = Math.min(4, Math.max(0.25, this.targetRms / r));
+        work = Float32Array.from(input, (v) => v * gain);
+      }
+    }
+    const pre = Math.min(this.preRollSamples, Math.max(0, work.length - 1));
+    let padded = work;
+    if (pre > 0) {
+      padded = new Float32Array(work.length + pre);
+      for (let i = 0; i < pre; i++) padded[i] = work[pre - i];
+      padded.set(work, pre);
+    }
+    const { re, im, frames } = stft(padded);
+    const outRe = new Float64Array(frames * BINS);
+    const outIm = new Float64Array(frames * BINS);
+    const state = this.createState();
+    for (let t = 0; t < frames; t++) {
+      const enh = await this.runFrame(
+        state,
+        re.subarray(t * BINS, (t + 1) * BINS),
+        im.subarray(t * BINS, (t + 1) * BINS),
+      );
+      outRe.set(enh.re, t * BINS);
+      outIm.set(enh.im, t * BINS);
+      if (onProgress && (t % 64 === 0 || t === frames - 1)) onProgress((t + 1) / frames);
+      if (this.yieldFn && t > 0 && t % this.yieldEveryFrames === 0) await this.yieldFn();
+    }
+    let y = istft(outRe, outIm, frames, padded.length);
+    if (pre > 0) y = y.slice(pre);
+    if (gain !== 1) for (let i = 0; i < y.length; i++) y[i] /= gain;
+    return y;
+  }
+
+  /**
+   * Cascade API: enhance mono samples at `sampleRate` (default 48 kHz),
+   * same length/rate out. Never throws unless fallback:'throw'; on failure
+   * returns an untouched copy and reports via onFallback + console.warn.
+   */
+  async enhance(samples, opts = {}) {
+    const { samples: out } = await this.enhanceWithReport(samples, opts);
+    return out;
+  }
+
+  /** Like enhance(), but reports whether the model actually ran. */
+  async enhanceWithReport(samples, { sampleRate = 48000, onProgress } = {}) {
+    const input = samples instanceof Float32Array ? samples : Float32Array.from(samples);
+    try {
+      if (input.length === 0) return { samples: new Float32Array(0), applied: false, reason: 'empty-input' };
+      if (!Number.isFinite(sampleRate) || sampleRate <= 0) throw new TypeError(`bad sampleRate ${sampleRate}`);
+      let out;
+      if (sampleRate === GTCRN.sampleRate) {
+        out = await this.enhance16k(input, { onProgress });
+      } else {
+        const down = this.resample(input, sampleRate, GTCRN.sampleRate);
+        const enh16 = await this.enhance16k(down, { onProgress });
+        const up = this.resample(enh16, GTCRN.sampleRate, sampleRate);
+        out = new Float32Array(input.length);
+        const n = Math.min(input.length, up.length);
+        if (this.hfMode === 'residual' && sampleRate > GTCRN.sampleRate) {
+          // Add back what the 16 kHz round-trip cannot represent (>8 kHz),
+          // taken from the input stem: residual = input - up(down(input)).
+          const roundTrip = this.resample(down, GTCRN.sampleRate, sampleRate);
+          for (let i = 0; i < n; i++) out[i] = up[i] + (input[i] - (roundTrip[i] || 0));
+          for (let i = n; i < input.length; i++) out[i] = input[i];
+        } else {
+          out.set(up.subarray(0, n));
+        }
+      }
+      if (out.length !== input.length) throw new Error('length mismatch after enhance');
+      for (let i = 0; i < out.length; i++) {
+        if (!Number.isFinite(out[i])) throw new Error('non-finite output sample');
+      }
+      if (this.mix < 1) {
+        for (let i = 0; i < out.length; i++) out[i] = input[i] * (1 - this.mix) + out[i] * this.mix;
+      }
+      return { samples: out, applied: true, reason: null };
+    } catch (err) {
+      if (this.fallback === 'throw') throw err;
+      console.warn('[GtcrnEnhancer] enhancement failed; returning input stem unchanged:', err);
+      this.onFallback?.(err);
+      return { samples: Float32Array.from(input), applied: false, reason: String(err?.message || err) };
+    }
+  }
+}
+
+
+
+scope.vipGtcrn={GtcrnEnhancer,GTCRN};
+})(typeof self!=='undefined'?self:globalThis);
