@@ -107,10 +107,15 @@ export const makeHannWindow = periodicHann;
  * @param {number} N
  * @returns {Float32Array}
  */
+const _hannSqCache = new Map();
+
 export function periodicHannSq(N) {
+  let sq = _hannSqCache.get(N);
+  if (sq) return sq;
   const w = periodicHann(N);
-  const sq = new Float32Array(N);
+  sq = new Float32Array(N);
   for (let i = 0; i < N; i++) sq[i] = w[i] * w[i];
+  _hannSqCache.set(N, sq);
   return sq;
 }
 

@@ -86,11 +86,51 @@ function readPcmSample(view, offset, meta) {
   return null;
 }
 
+const IS_LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
+
 /** Interleaved PCM payload → planar float. Throws on a bit depth we do not read. */
 export function decodeInterleavedPcm(view, frames, meta) {
   const channels = meta.channels;
   const container = meta.blockAlign / channels;
   const out = Array.from({ length: channels }, () => new Float32Array(frames));
+  // Fast paths for the common containers: a typed-array view over the payload
+  // (WAV payloads are little-endian; require a little-endian host and an
+  // aligned, in-bounds view) instead of a DataView call per sample. Scaling
+  // matches readPcmSample exactly, so output is bit-identical.
+  const total = frames * channels;
+  if (IS_LITTLE_ENDIAN && view.byteOffset % container === 0
+    && view.byteLength >= total * container) {
+    let src = null;
+    let scale = 1;
+    if (meta.format === 3 && container === 4) {
+      src = new Float32Array(view.buffer, view.byteOffset, total);
+    } else if (meta.format === 1 && container === 2 && meta.bitDepth === 16) {
+      src = new Int16Array(view.buffer, view.byteOffset, total);
+      scale = 1 / 32768;
+    } else if (meta.format === 1 && container === 4 && meta.bitDepth === 32) {
+      src = new Int32Array(view.buffer, view.byteOffset, total);
+      scale = 1 / 2147483648;
+    }
+    if (src) {
+      if (channels === 1) {
+        if (scale === 1) out[0].set(src);
+        else for (let i = 0; i < frames; i++) out[0][i] = src[i] * scale;
+      } else if (channels === 2) {
+        const [left, right] = out;
+        if (scale === 1) {
+          for (let i = 0, j = 0; i < frames; i++, j += 2) { left[i] = src[j]; right[i] = src[j + 1]; }
+        } else {
+          for (let i = 0, j = 0; i < frames; i++, j += 2) { left[i] = src[j] * scale; right[i] = src[j + 1] * scale; }
+        }
+      } else {
+        for (let i = 0; i < frames; i++) {
+          const base = i * channels;
+          for (let c = 0; c < channels; c++) out[c][i] = src[base + c] * scale;
+        }
+      }
+      return out;
+    }
+  }
   for (let i = 0; i < frames; i++) {
     for (let c = 0; c < channels; c++) {
       const sample = readPcmSample(view, (i * channels + c) * container, meta);
@@ -116,14 +156,12 @@ export function stitchEmit(core, prevTail, fade, isLast) {
   for (let c = 0; c < core.length; c++) {
     const src = core[c];
     const dst = written[c];
-    for (let i = 0; i < writeLen; i++) {
-      if (i < overlap) {
-        const t = overlap <= 1 ? 1 : i / (overlap - 1);
-        dst[i] = prevTail[c][i] * (1 - t) + src[i] * t;
-      } else {
-        dst[i] = src[i];
-      }
+    // Only the crossfade head needs per-sample math; the body is a bulk copy.
+    for (let i = 0; i < overlap; i++) {
+      const t = overlap <= 1 ? 1 : i / (overlap - 1);
+      dst[i] = prevTail[c][i] * (1 - t) + src[i] * t;
     }
+    if (writeLen > overlap) dst.set(src.subarray(overlap, writeLen), overlap);
   }
   const tail = hold > 0 ? core.map((ch) => ch.slice(n - hold)) : null;
   return { samples: written, emitted: writeLen, tail };
@@ -427,7 +465,11 @@ export async function runChunkedExtraction(file, plan, options = {}) {
       segment.state = 'processing';
       options.onSegment?.(segment);
       // Copy the core before the separator. transferOwned may detach `input`.
-      const coreSnapshot = input.map((ch) => ch.slice(coreOffset, coreOffset + emitLen));
+      // Only the noise stem needs the snapshot; a file-backed sink holds no
+      // noise stem, so skip the copy (and the noise math below) entirely.
+      const coreSnapshot = noiseSink
+        ? input.map((ch) => ch.slice(coreOffset, coreOffset + emitLen))
+        : null;
       let processed;
       try {
         const _it = Date.now(); processed = await processWindowWithBufferRetry(options.processWindow, input, SAMPLE_RATE, { index, emitStart, emitLen, coreOffset, signal: options.signal }, chunk.contextFrames); const _ims = Date.now() - _it; _inferMs += _ims; traceIngest('ingest.decode.chunk', { index, inferenceMs: _ims, windowFrames: readCount, coreFrames: emitLen });
@@ -444,13 +486,17 @@ export async function runChunkedExtraction(file, plan, options = {}) {
         const got = processed?.[shortChannel < 0 ? 0 : shortChannel]?.length ?? 0;
         throw fail('CHUNK_FAILED', `[VIP][ChunkedExtraction] Segment ${index} channel ${Math.max(0, shortChannel)} returned ${got} frames; expected ${readCount}. The recording was not marked complete.`, segment);
       }
-      const cleanCore = processed.slice(0, input.length).map((ch) => new Float32Array(ch.subarray(coreOffset, coreOffset + emitLen)));
-      const noiseCore = cleanCore.map((ch, c) => {
+      // Views, not copies: stitchEmit reads the core synchronously, copies
+      // what it emits, and slices the held-back tail, so the processed
+      // buffers are never retained past this iteration.
+      const cleanCore = processed.slice(0, input.length)
+        .map((ch) => ch.subarray(coreOffset, coreOffset + emitLen));
+      const noiseCore = noiseSink ? cleanCore.map((ch, c) => {
         const n = new Float32Array(emitLen);
         const src = coreSnapshot[c];
         for (let i = 0; i < emitLen; i++) n[i] = src[i] - ch[i];
         return n;
-      });
+      }) : null;
       const cleanPiece = stitchEmit(cleanCore, cleanTail, fade, isLast);
       await cleanSink.write(cleanPiece.samples);
       cleanTail = cleanPiece.tail;
