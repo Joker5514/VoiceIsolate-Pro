@@ -16,7 +16,7 @@
  *   (MLWorker ML-01 TOCTOU rule). Unpinned/mismatched bytes never run.
  * - Lazy: nothing here runs at import/boot. First explicit Music-lane
  *   Process (opt-in already checked by HybridRoute + rechecked by caller)
- *   triggers the 32.6 MB download; progress is reported per chunk read.
+ *   triggers the 26.0 MB download; progress is reported per chunk read.
  * - Honest fallback: every failure path returns/throws with a named reason;
  *   runHtd11kOrFallback() hands that reason to the BSRNN fallback and the
  *   result is labelled lane:'bsrnn' — never a silent substitution.
@@ -186,7 +186,7 @@ export async function runHtd11kOrFallback(opts) {
     if (!Array.isArray(opts.channelData) || opts.channelData.length < 2) {
       return fallback('mono source: HTD_11k never runs on mono');
     }
-    opts.onStage?.({ stage: 'load', lane: 'htd11k', label: 'Downloading HTD_11k model (32.6 MB, one time)…' });
+    opts.onStage?.({ stage: 'load', lane: 'htd11k', label: 'Downloading HTD_11k model (26.0 MB, one time)…' });
     const { bytes, source } = await loadHtd11kBytes({
       ...opts,
       onProgress: (p) => opts.onStage?.({ stage: 'load', lane: 'htd11k',

@@ -1,6 +1,6 @@
-HTD_11k model_fp16.onnx (vendored as htd_11k_fp16.onnx)
-Source: https://huggingface.co/KTibow/HTD_11k (revision 4ad2d022e9d6d8e06b99c9c7076d4495debb1c47)
+HTD_11k_Fast model_fp16.onnx (vendored as htd_11k_fp16.onnx)
+Source: https://huggingface.co/KTibow/HTD_11k_Fast (revision 19eb58484e36a2eb838a755381b35f398ff95f7b)
 License: MIT (per upstream model card)
-Size: 32603672 bytes
-SHA-256: dc60fc212d2ccc0d086113f8daaa306c726816d7c41f8c95eb15c130dfecabd4
-Lazy opt-in only; never downloaded unless the user enables HTD music separation.
+Size: 25962411 bytes
+SHA-256: 9e679e5b752f111ccb65410568702a594636b29575283d1d3bae9888abfa9902
+Lazy opt-in only (vip-htd11k-separation, default off); never downloaded unless the user enables HTD music separation.

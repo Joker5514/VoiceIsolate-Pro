@@ -155,8 +155,8 @@
     "htd_11k": {
       "modelId": "htd_11k",
       "filename": "htd_11k_fp16.onnx",
-      "sizeBytes": 32603672,
-      "sha256": "dc60fc212d2ccc0d086113f8daaa306c726816d7c41f8c95eb15c130dfecabd4",
+      "sizeBytes": 25962411,
+      "sha256": "9e679e5b752f111ccb65410568702a594636b29575283d1d3bae9888abfa9902",
       "eager": false,
       "optional": true,
       "shipped": true,

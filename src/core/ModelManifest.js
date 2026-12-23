@@ -395,16 +395,16 @@ export const MODEL_MANIFEST = Object.freeze({
     source: 'https://github.com/Xiaobin-Rong/gtcrn',
   }),
   htd_11k: Object.freeze({
-    id: 'htd_11k', name: 'HTD_11k vocal separator (lazy opt-in)',
+    id: 'htd_11k', name: 'HTD_11k_Fast vocal separator (lazy opt-in)',
     task: 'vocal-separation',
-    url: '/app/models/htd_11k_fp16.onnx', sizeBytes: 32603672,
+    url: '/app/models/htd_11k_fp16.onnx', sizeBytes: 25962411,
     quantization: 'fp16-weights-fp32-io',
-    sha256: 'dc60fc212d2ccc0d086113f8daaa306c726816d7c41f8c95eb15c130dfecabd4',
+    sha256: '9e679e5b752f111ccb65410568702a594636b29575283d1d3bae9888abfa9902',
     strategy: 'htd11k', sampleRate: 44100, license: 'MIT', io: Object.freeze({ input: 'input', output: 'output' }), fftSize: 4096, hopSize: 1024, bins: 1024, segmentSamples: 343040, channels: 2,
-    backend: 'onnxruntime-web (webgpu -> wasm)',
+    backend: 'onnxruntime-web (webgpu only; loud BSRNN fallback)',
     delivery: 'lazy-optin', optional: true, shipped: true,
     fallback: 'bsrnn_vocals (reported, never silent)',
-    source: 'https://huggingface.co/KTibow/HTD_11k',
+    source: 'https://huggingface.co/KTibow/HTD_11k_Fast',
   }),
 
   // ── Speaker embedding (optional ECAPA) ────────────────────────────────
