@@ -36,7 +36,7 @@ describe('model integrity validator', () => {
   test('uses ModelManifest.js shipped entries and passes the real source tree', () => {
     const result = integrity.validateModelIntegrity();
     expect(result.shippedIds.sort()).toEqual(
-      ['bsrnn_vocals', 'rnnoise', 'vad', 'vad_int8', 'dfn3_enc', 'dfn3_erb_dec', 'dfn3_df_dec'].sort(),
+      ['bsrnn_vocals', 'rnnoise', 'vad', 'vad_int8', 'dfn3_enc', 'dfn3_erb_dec', 'dfn3_df_dec', 'ina_smn', 'gtcrn'].sort(),
     );
     expect(result.ok).toBe(true);
     expect(result.errors).toEqual([]);

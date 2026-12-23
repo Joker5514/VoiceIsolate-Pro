@@ -372,6 +372,41 @@ export const MODEL_MANIFEST = Object.freeze({
     }),
   }),
 
+
+  // ── Best-workers swarm 2026-12-22 ─────────────────────────────────────
+  ina_smn: Object.freeze({
+    id: 'ina_smn', name: 'inaSpeechSegmenter SMN (router gate)',
+    task: 'speech-music-noise-segmentation',
+    url: '/app/models/ina_smn.onnx', sizeBytes: 3160252, quantization: 'fp32',
+    sha256: '08ef663cf4164bce5018512df93acd564bb70dfeaa37995c09098cfcd214c8da',
+    strategy: 'ina-segmenter', sampleRate: 16000, license: 'MIT',
+    backend: 'onnxruntime-web (wasm)', delivery: 'repo_committed', shipped: true,
+    fallback: 'HybridRoute spectral analysis (gate abstains)',
+    source: 'https://github.com/ina-foss/inaSpeechSegmenter',
+  }),
+  gtcrn: Object.freeze({
+    id: 'gtcrn', name: 'GTCRN cascade enhancer',
+    task: 'speech-enhancement',
+    url: '/app/models/gtcrn_simple.onnx', sizeBytes: 535190, quantization: 'fp32',
+    sha256: 'b4718df6228e7bdf1a8a435cf98f838636eb2fd331acabf86ba87c5192ebcb87',
+    strategy: 'gtcrn', sampleRate: 16000, license: 'MIT',
+    backend: 'onnxruntime-web (wasm)', delivery: 'repo_committed', shipped: true,
+    fallback: 'BSRNN stem unchanged (cascade passthrough, reported)',
+    source: 'https://github.com/Xiaobin-Rong/gtcrn',
+  }),
+  htd_11k: Object.freeze({
+    id: 'htd_11k', name: 'HTD_11k vocal separator (lazy opt-in)',
+    task: 'vocal-separation',
+    url: '/app/models/htd_11k_fp16.onnx', sizeBytes: 32603672,
+    quantization: 'fp16-weights-fp32-io',
+    sha256: 'dc60fc212d2ccc0d086113f8daaa306c726816d7c41f8c95eb15c130dfecabd4',
+    strategy: 'htd11k', sampleRate: 44100, license: 'MIT',
+    backend: 'onnxruntime-web (webgpu -> wasm)',
+    delivery: 'lazy-optin', optional: true, shipped: false,
+    fallback: 'bsrnn_vocals (reported, never silent)',
+    source: 'https://huggingface.co/KTibow/HTD_11k',
+  }),
+
   // ── Speaker embedding (optional ECAPA) ────────────────────────────────
   // WeSpeaker voxceleb ECAPA-TDNN (C=512, 192-D, Apache-2.0), pinned to the
   // Hub commit below; the sha256 equals the Hub's own LFS digest. Not bundled

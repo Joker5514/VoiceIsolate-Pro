@@ -30,8 +30,10 @@ export const HTD11K = Object.freeze({
   task: 'vocal-separation',
   file: 'htd_11k_fp16.onnx',
   url: '/app/models/htd_11k_fp16.onnx', // lazy same-origin; not shipped
-  sizeBytes: 33000000, // model card rounded 33 MB; pin exact on vendoring
-  sha256: null,
+  sizeBytes: 32603672, // exact, measured 2026-12-22 swarm lane
+  sha256: 'dc60fc212d2ccc0d086113f8daaa306c726816d7c41f8c95eb15c130dfecabd4',
+  shipped: false, // lazy-optin: pinned but not vendored/wired yet
+  delivery: 'lazy-optin',
   quantization: 'fp16-weights-fp32-io',
   license: 'MIT',
   source: 'https://huggingface.co/KTibow/HTD_11k',
