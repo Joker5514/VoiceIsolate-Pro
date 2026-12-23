@@ -25,6 +25,8 @@ let _activeCancel = null;
 let _activeReject = null;
 /** @type {Set<string>} */
 const _warmedModels = new Set();
+/** Models whose bytes were requested via prefetchModels (dedup, per worker). */
+const _prefetchedModels = new Set();
 /** @type {Array<{ resolve: Function, reject: Function, timer: *, ids: string[] }>} */
 let _warmupWaiters = [];
 let _warmupHookedWorker = null;
@@ -78,6 +80,7 @@ function recycleWorker(worker, error) {
   _warmupHookedWorker = null;
   _warmupListeners = null;
   _warmedModels.clear();
+  _prefetchedModels.clear();
   rejectWarmupWaiters(resetError);
 }
 
@@ -167,12 +170,13 @@ function ensureReady() {
       return;
     }
     if (msg.type === 'ready') {
-      try {
-        w.postMessage({ type: 'warmup', modelIds: [...DEFAULT_ML_MODEL_IDS] });
-        succeed(msg.backend || 'wasm');
-      } catch (error) {
-        fail(error);
-      }
+      // Lazy by default: worker init alone must not download/compile any
+      // model. Callers that know the needed chain ask explicitly —
+      // warmupModels (compile, desktop/intent) or prefetchModels (bytes
+      // only, phone intent) — and separateStems compiles on demand.
+      // The old auto-warmup here also defeated the mobile no-compile rule:
+      // any ensureReady() (even a byte-prefetch) compiled the default chain.
+      succeed(msg.backend || 'wasm');
     } else if (msg.type === 'error') {
       fail(new Error(msg.message || 'MLWorker init failed'));
     }
@@ -201,14 +205,51 @@ function safeOnProgress(options, event) {
   try { options?.onProgress?.(event); } catch { /* render callback failed */ }
 }
 
-/** Prefetch + compile ONNX sessions while the user decodes a file. */
-export async function warmupModels(modelIds = DEFAULT_ML_MODEL_IDS) {
+/**
+ * Only chains a caller explicitly selected may be warmed/prefetched.
+ * HTD (strategy 'htd11k', opt-in) and ASR are deliberately absent: they
+ * load only on their own explicit opt-in path, never on intent preload.
+ */
+function validateWarmableIds(modelIds) {
   const ids = (Array.isArray(modelIds) ? modelIds : []).filter((id) => typeof id === 'string' && id);
   const invalid = ids.filter((id) => !MODEL_MANIFEST[id]
     || !['spectral-mask', 'waveform', 'vad', 'universal-query', 'deepfilternet', 'gtcrn', 'ina-segmenter'].includes(MODEL_MANIFEST[id].strategy));
   if (invalid.length) {
     throw new Error(`[VIP][StemSeparation] Unknown or unsupported model ID(s): ${invalid.join(', ')}`);
   }
+  return ids;
+}
+
+/**
+ * Byte-prefetch only (download + SHA-256 verify + model-cache persist, no
+ * ONNX session compile). Phone-browser intent path: file accepted, so the
+ * default chain's bytes leave the Process critical path while compile —
+ * the freeze/memory risk on mobile — still waits for Process.
+ * Fire-and-forget after the post; deduped per worker lifetime. A failed
+ * prefetch is non-fatal: Process fetches/verifies exactly as before.
+ */
+export async function prefetchModels(modelIds = DEFAULT_ML_MODEL_IDS) {
+  const ids = validateWarmableIds(modelIds);
+  const missing = ids.filter((id) => !_prefetchedModels.has(id) && !_warmedModels.has(id));
+  if (missing.length === 0) return { modelIds: ids, prefetched: [] };
+  await ensureReady();
+  // Re-check after init: a concurrent warmup may have covered these.
+  const stillMissing = missing.filter((id) => !_prefetchedModels.has(id) && !_warmedModels.has(id));
+  if (stillMissing.length === 0) return { modelIds: ids, prefetched: [] };
+  for (const id of stillMissing) _prefetchedModels.add(id);
+  const w = getWorker();
+  try {
+    w.postMessage({ type: 'prefetch', modelIds: stillMissing });
+  } catch (error) {
+    recycleWorker(w, error);
+    throw error;
+  }
+  return { modelIds: ids, prefetched: stillMissing };
+}
+
+/** Prefetch + compile ONNX sessions while the user decodes a file. */
+export async function warmupModels(modelIds = DEFAULT_ML_MODEL_IDS) {
+  const ids = validateWarmableIds(modelIds);
   await ensureReady();
   const missing = ids.filter((id) => !_warmedModels.has(id));
   if (missing.length === 0) return { modelIds: ids };
@@ -581,6 +622,7 @@ export { clearStemCache };
 export default {
   ensureReady,
   warmupModels,
+  prefetchModels,
   separateStems,
   stemsToAudioBuffer,
   stemsToAudioBufferAsync,

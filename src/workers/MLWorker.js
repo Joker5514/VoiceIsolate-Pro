@@ -36,6 +36,8 @@
  *       sampleRate, passthrough: boolean }
  *   → { type: 'warmup', modelIds: string[] }
  *   ← { type: 'warmed', modelIds: string[] }
+ *   → { type: 'prefetch', modelIds: string[] }  (bytes only, no compile)
+ *   ← { type: 'prefetched', modelIds: string[] }
  *   → { type: 'vad', requestId, samples: Float32Array, sampleRate }
  *   ← { type: 'vad-result', requestId, scores: Float32Array, times: Float32Array,
  *       hopSec, source: 'silero'|'unavailable' }
@@ -931,32 +933,89 @@ async function localCachePut(cacheKey, bytes) {
   });
 }
 
+/**
+ * In-flight byte fetches, keyed like the IDB cache (`id:sha256`). A mobile
+ * byte-prefetch racing the first Process (or a warmup racing either) must
+ * share one download + one SHA-256 verification, never fetch the same model
+ * twice. Entries are dropped on settle, so a later session compile re-reads
+ * (and re-verifies) the IDB copy exactly as before.
+ */
+const _fetchInflight = Object.create(null);
+/** Cache writes started by fetchModelBytes, for prefetch to await. */
+const _cachePutInflight = Object.create(null);
+
 async function fetchModelBytes(entry) {
   const cacheKey = `${entry.id}:${entry.sha256 || 'unpinned'}`;
-  const cacheGet = USE_DESKTOP_CACHE ? bridgedCacheGet : localCacheGet;
-  const cachePut = USE_DESKTOP_CACHE ? bridgedCachePut : localCachePut;
+  if (_fetchInflight[cacheKey]) return _fetchInflight[cacheKey];
+  const pending = (async () => {
+    const cacheGet = USE_DESKTOP_CACHE ? bridgedCacheGet : localCacheGet;
+    const cachePut = USE_DESKTOP_CACHE ? bridgedCachePut : localCachePut;
 
-  const cached = await cacheGet(cacheKey);
-  if (cached) {
-    // The key identifies the expected hash; it is not evidence of byte integrity.
-    // Verify cached bytes before creating a new session, just like fetched bytes.
+    const cached = await cacheGet(cacheKey);
+    if (cached) {
+      // The key identifies the expected hash; it is not evidence of byte integrity.
+      // Verify cached bytes before creating a new session, just like fetched bytes.
+      try {
+        await verifyIntegrity(entry, cached);
+        return cached;
+      } catch (err) {
+        console.warn(`[VIP][MLWorker] Cached bytes for '${entry.id}' failed verification; refetching.`, err);
+      }
+    }
+
+    const res = await fetch(entry.url);
+    if (!res.ok) {
+      throw new Error(`[VIP][MLWorker] Fetch failed for ${entry.url}: HTTP ${res.status}`);
+    }
+    const bytes = await res.arrayBuffer();
+    await verifyIntegrity(entry, bytes);
+    // Fire-and-forget cache write — do not block compile/process on IDB put.
+    // Tracked so a byte-prefetch can await durability before reporting done.
+    const put = Promise.resolve()
+      .then(() => cachePut(cacheKey, bytes))
+      .catch((err) => {
+        console.warn(`[VIP][MLWorker] Model cache write failed for '${entry.id}' (non-fatal):`, err);
+      })
+      .finally(() => {
+        if (_cachePutInflight[cacheKey] === put) delete _cachePutInflight[cacheKey];
+      });
+    _cachePutInflight[cacheKey] = put;
+    return bytes;
+  })().finally(() => {
+    if (_fetchInflight[cacheKey] === pending) delete _fetchInflight[cacheKey];
+  });
+  _fetchInflight[cacheKey] = pending;
+  return pending;
+}
+
+/**
+ * Byte-prefetch only: download + SHA-256 verify + persist to the model
+ * cache, WITHOUT compiling an ONNX session. This is the phone-browser
+ * intent path — session compile on mobile stays deferred until Process
+ * (freeze/memory), but the network fetch no longer sits on the Process
+ * critical path. Never prefetches HTD (opt-in, 32 MB) or unknown ids.
+ * Sequential so at most one model's bytes are resident at a time.
+ */
+async function prefetchModelBytes(modelIds) {
+  const ids = (Array.isArray(modelIds) ? modelIds : [])
+    .filter((id) => typeof id === 'string' && MANIFEST[id] && MANIFEST[id].strategy !== 'htd11k');
+  const done = [];
+  for (const id of ids) {
+    const entry = MANIFEST[id];
     try {
-      await verifyIntegrity(entry, cached);
-      return cached;
+      const parts = entry.parts ? Object.values(entry.parts).map((p) => MANIFEST[p]) : [entry];
+      for (const part of parts) {
+        if (!part || part.strategy === 'htd11k') continue;
+        await fetchModelBytes(part);
+        const put = _cachePutInflight[`${part.id}:${part.sha256 || 'unpinned'}`];
+        if (put) await put;
+      }
+      done.push(id);
     } catch (err) {
-      console.warn(`[VIP][MLWorker] Cached bytes for '${entry.id}' failed verification; refetching.`, err);
+      console.warn(`[VIP][MLWorker] Prefetch failed for '${id}':`, err?.message || err);
     }
   }
-
-  const res = await fetch(entry.url);
-  if (!res.ok) {
-    throw new Error(`[VIP][MLWorker] Fetch failed for ${entry.url}: HTTP ${res.status}`);
-  }
-  const bytes = await res.arrayBuffer();
-  await verifyIntegrity(entry, bytes);
-  // Fire-and-forget cache write — do not block compile/process on IDB put.
-  void cachePut(cacheKey, bytes);
-  return bytes;
+  self.postMessage({ type: 'prefetched', modelIds: done });
 }
 
 async function resolveBackend() {
@@ -2831,6 +2890,12 @@ self.onmessage = async (event) => {
         // Non-blocking — process messages must not queue behind a long compile.
         void warmupModels(msg.modelIds).catch((err) => {
           console.warn('[VIP][MLWorker] Warmup failed:', err?.message || err);
+        });
+        break;
+      case 'prefetch':
+        // Bytes only (no session compile) — phone intent path. Non-blocking.
+        void prefetchModelBytes(msg.modelIds).catch((err) => {
+          console.warn('[VIP][MLWorker] Prefetch failed:', err?.message || err);
         });
         break;
       case 'vad': {
