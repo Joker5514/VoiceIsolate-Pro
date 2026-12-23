@@ -9,7 +9,7 @@
  * Analysis is sampled (bounded frames) so import/Process never scans a whole
  * long file on the main thread.
  */
-import { htd11kEnabled } from './Htd11kSeparator.js';
+import { HTD11K, htd11kEnabled } from './Htd11kSeparator.js';
 
 export const ROUTE_MODES = Object.freeze(['auto', 'music', 'speech-noise']);
 export const ROUTE_MODE_KEY = 'vip-route-mode';
@@ -121,7 +121,8 @@ export function analyzeHybridRoute(channelData, sampleRate = 48000, options = {}
 
   let lane = 'bsrnn', reason;
   if (mode === 'speech-noise') reason = 'override: Speech/Noise lane';
-  else if (mode === 'music') { lane = 'htd11k'; reason = 'override: Music lane'; }
+  else if (mode === 'music' && trueStereo) { lane = 'htd11k'; reason = 'override: Music lane'; }
+  else if (mode === 'music') reason = 'override Music ignored: mono/dual-mono never routes to HTD (can erase speech)';
   else if (!trueStereo) reason = channels > 1 ? 'dual-mono: HTD can erase mono speech' : 'mono/camera: HTD can erase speech';
   else if (rms < 0.01) reason = 'quiet stereo: safe BSRNN lane';
   else if (flatness > 0.35) reason = 'noisy spectrum: safe BSRNN lane';
@@ -129,8 +130,13 @@ export function analyzeHybridRoute(channelData, sampleRate = 48000, options = {}
   else reason = 'stereo but music score low: safe BSRNN lane';
 
   const optIn = options.htdOptIn ?? htd11kEnabled(options.env);
-  const effectiveLane = lane === 'htd11k' && optIn ? 'htd11k' : 'bsrnn';
-  if (lane === 'htd11k' && !optIn) reason += '; HTD opt-in off, running BSRNN (33 MB model not bundled)';
+  // Effective lane must claim only what will actually run: HTD requires
+  // opt-in AND a pinned, shipped model. Until vendored+worker-wired,
+  // HTD is a candidate and BSRNN runs — reported, never silent.
+  const htdReady = HTD11K.shipped === true && /^[0-9a-f]{64}$/.test(HTD11K.sha256 || '');
+  const effectiveLane = lane === 'htd11k' && optIn && htdReady ? 'htd11k' : 'bsrnn';
+  if (lane === 'htd11k' && !optIn) reason += '; HTD opt-in off, running BSRNN';
+  else if (lane === 'htd11k' && !htdReady) reason += '; HTD model not yet shipped/wired, running BSRNN';
   return { mode, lane, effectiveLane, htdCandidate: lane === 'htd11k', htdOptIn: !!optIn, reason, features };
 }
 export default analyzeHybridRoute;

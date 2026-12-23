@@ -122,6 +122,51 @@
         }
       ]
     },
+    "ina_smn": {
+      "modelId": "ina_smn",
+      "filename": "ina_smn.onnx",
+      "sizeBytes": 3160252,
+      "sha256": "08ef663cf4164bce5018512df93acd564bb70dfeaa37995c09098cfcd214c8da",
+      "eager": false,
+      "optional": false,
+      "shipped": true,
+      "sources": [
+        {
+          "provider": "same-origin",
+          "url": "/app/models/ina_smn.onnx"
+        }
+      ]
+    },
+    "gtcrn": {
+      "modelId": "gtcrn",
+      "filename": "gtcrn_simple.onnx",
+      "sizeBytes": 535190,
+      "sha256": "b4718df6228e7bdf1a8a435cf98f838636eb2fd331acabf86ba87c5192ebcb87",
+      "eager": false,
+      "optional": false,
+      "shipped": true,
+      "sources": [
+        {
+          "provider": "same-origin",
+          "url": "/app/models/gtcrn_simple.onnx"
+        }
+      ]
+    },
+    "htd_11k": {
+      "modelId": "htd_11k",
+      "filename": "htd_11k_fp16.onnx",
+      "sizeBytes": 32603672,
+      "sha256": "dc60fc212d2ccc0d086113f8daaa306c726816d7c41f8c95eb15c130dfecabd4",
+      "eager": false,
+      "optional": true,
+      "shipped": false,
+      "sources": [
+        {
+          "provider": "same-origin",
+          "url": "/app/models/htd_11k_fp16.onnx"
+        }
+      ]
+    },
     "ecapa_tdnn": {
       "modelId": "ecapa_tdnn",
       "filename": "ecapa_tdnn.onnx",

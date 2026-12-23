@@ -15,7 +15,7 @@ test('stereo music -> HTD candidate, effective only with opt-in', () => {
   expect(r.features.stereoCorr).toBeLessThan(0.98);
   expect(r.lane).toBe('htd11k');
   expect(r.effectiveLane).toBe('bsrnn'); // model not bundled / opt-in off
-  expect(analyzeHybridRoute([L, R], SR, { mode: 'auto', htdOptIn: true }).effectiveLane).toBe('htd11k');
+  expect(analyzeHybridRoute([L, R], SR, { mode: 'auto', htdOptIn: true }).effectiveLane).toBe('bsrnn'); // candidate only until HTD shipped/wired
 });
 test('mono camera speech never auto-routes to HTD', () => {
   const r = analyzeHybridRoute([mix(tone(200, .05), noise(.02))], SR, { mode: 'auto', htdOptIn: true });
@@ -29,7 +29,7 @@ test('dual-mono and quiet noisy stereo stay safe', () => {
 });
 test('overrides: music forces candidate, speech-noise forces safe, bad mode = auto', () => {
   const m = tone(200, .1);
-  expect(analyzeHybridRoute([m], SR, { mode: 'music', htdOptIn: true }).effectiveLane).toBe('htd11k');
+  expect(analyzeHybridRoute([m], SR, { mode: 'music', htdOptIn: true }).effectiveLane).toBe('bsrnn'); // mono never HTD, even override
   expect(analyzeHybridRoute([tone(110, .2), tone(165, .2)], SR,
     { mode: 'speech-noise', htdOptIn: true }).lane).toBe('bsrnn');
   expect(normalizeRouteMode('bogus')).toBe('auto');
