@@ -4,7 +4,7 @@
  *
  * Evaluation (2026-12-22, model card https://huggingface.co/KTibow/HTD_11k):
  * - model_fp16.onnx 33 MB (fp16 weights, fp32 I/O) — 8.5x the shipped
- *   bsrnn_vocals.onnx (3.9 MB). NOT bundled, never default-on. Lazy same-origin
+ *   bsrnn_vocals.onnx (3.9 MB). Vendored same-origin 2026-12-22 (Randy approved), never default-on. Lazy
  *   asset only (repo policy: no browser runtime fallback URLs; see
  *   docs/guides/MODEL_DELIVERY.md), so it must be hosted at HTD11K.url and
  *   hash-pinned before any session is created. sha256 is null until the exact
@@ -29,10 +29,10 @@ export const HTD11K = Object.freeze({
   name: 'HTD_11k vocal separator (Dichroic)',
   task: 'vocal-separation',
   file: 'htd_11k_fp16.onnx',
-  url: '/app/models/htd_11k_fp16.onnx', // lazy same-origin; not shipped
+  url: '/app/models/htd_11k_fp16.onnx', // lazy same-origin, vendored 2026-12-22
   sizeBytes: 32603672, // exact, measured 2026-12-22 swarm lane
   sha256: 'dc60fc212d2ccc0d086113f8daaa306c726816d7c41f8c95eb15c130dfecabd4',
-  shipped: false, // lazy-optin: pinned but not vendored/wired yet
+  shipped: true, // lazy-optin: vendored same-origin, never default-on
   delivery: 'lazy-optin',
   quantization: 'fp16-weights-fp32-io',
   license: 'MIT',

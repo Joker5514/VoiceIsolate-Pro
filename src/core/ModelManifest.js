@@ -402,7 +402,7 @@ export const MODEL_MANIFEST = Object.freeze({
     sha256: 'dc60fc212d2ccc0d086113f8daaa306c726816d7c41f8c95eb15c130dfecabd4',
     strategy: 'htd11k', sampleRate: 44100, license: 'MIT', io: Object.freeze({ input: 'input', output: 'output' }), fftSize: 4096, hopSize: 1024, bins: 1024, segmentSamples: 343040, channels: 2,
     backend: 'onnxruntime-web (webgpu -> wasm)',
-    delivery: 'lazy-optin', optional: true, shipped: false,
+    delivery: 'lazy-optin', optional: true, shipped: true,
     fallback: 'bsrnn_vocals (reported, never silent)',
     source: 'https://huggingface.co/KTibow/HTD_11k',
   }),

@@ -159,7 +159,7 @@
       "sha256": "dc60fc212d2ccc0d086113f8daaa306c726816d7c41f8c95eb15c130dfecabd4",
       "eager": false,
       "optional": true,
-      "shipped": false,
+      "shipped": true,
       "sources": [
         {
           "provider": "same-origin",

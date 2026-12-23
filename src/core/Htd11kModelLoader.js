@@ -87,7 +87,7 @@ export async function loadHtd11kBytes(opts = {}) {
   const fetchImpl = opts.fetchImpl ?? globalThis.fetch;
   if (typeof fetchImpl !== 'function') throw new Error('[HTD11K] fetch unavailable');
   const res = await fetchImpl(url);
-  if (!res?.ok) throw new Error(`[HTD11K] model fetch failed: HTTP ${res?.status ?? '?' } for ${url} (not vendored/hosted yet?)`);
+  if (!res?.ok) throw new Error(`[HTD11K] model fetch failed: HTTP ${res?.status ?? '?' } for ${url}`);
   let bytes;
   if (res.body?.getReader) {
     const reader = res.body.getReader();
