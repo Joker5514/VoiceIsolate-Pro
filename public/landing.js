@@ -16,7 +16,7 @@ import { runChunkedExtraction } from '/src/pipeline/ChunkedExtraction.js';
 import { formatIngestionPlan, resolveIngestionPlan } from '/src/core/IngestionBudget.js';
 import { describeTransferredChannels, ingestDecodedDetail } from '/src/core/DecodedAudio.js';
 import { explainProviderReady, planStartupProviderFailure, providerLogLevel } from '/src/core/ProviderHandshake.js';
-import { separateStems } from '/src/pipeline/StemSeparation.js';
+import { separateStems, warmupModels, prefetchModels } from '/src/pipeline/StemSeparation.js';
 import { analyzeHybridRoute, routeModeLabel } from '/src/core/HybridRoute.js';
 import { createMediaTransport } from '/src/presentation/MediaTransport.js';
 import { mountExplainBullets, foldParagraph, INGESTION_EXPLAINS } from '/src/presentation/ExplainBullets.js';
@@ -1664,6 +1664,8 @@ async function ingestFrom(file) {
       .then((meta) => { window.__vipLandingLibraryId = meta.id; })
       .catch((libErr) => console.warn('[VIP][landing] library persist failed:', libErr?.message || libErr));
   });
+  // Overlap selected-model load with decode (bytes-only on phones).
+  intentLoadSelectedModels();
   try {
     showSpinner('Decoding…', { indeterminate: true });
     setStatus(`Decoding “${file.name}”…`, 'warn');
@@ -1947,6 +1949,29 @@ function landingModelIds() {
   if (id === 'rnnoise') return ['rnnoise'];
   if (id === 'enhance_speech') return ['deepfilternet3'];
   return ['bsrnn_vocals'];
+}
+
+/**
+ * Import = intent: overlap model loading with decode. Only the chain the
+ * user actually selected (landingModelIds) is touched — never HTD/ASR.
+ * Phone browsers get byte-prefetch only (compile waits for Process, the
+ * mobile freeze/memory rule); desktop compiles. Save-Data/2G skips the
+ * phone prefetch. Best-effort: Process loads/verifies exactly as before.
+ */
+function intentLoadSelectedModels() {
+  try {
+    const ua = navigator.userAgent || '';
+    const mobile = /Android|iPhone|iPad|Mobile|Capacitor/i.test(ua)
+      || (navigator.deviceMemory > 0 && navigator.deviceMemory <= 4);
+    const ids = landingModelIds();
+    if (mobile) {
+      const conn = navigator.connection;
+      if (conn && (conn.saveData || /^(slow-)?2g$/.test(conn.effectiveType || ''))) return;
+      void prefetchModels(ids).catch(() => {});
+    } else {
+      void warmupModels(ids).catch(() => {});
+    }
+  } catch { /* intent preload is best-effort */ }
 }
 
 function showIngestionPlan(plan, name) {

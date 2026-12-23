@@ -1127,7 +1127,7 @@ class VoiceIsolatePro {
     // Model status UI
     this._modelStatusUI = null;
     this._mlWarmupPromise = null;
-    this._mlWarmupDone = false;
+    this._mlPrefetchPromise = null;
     this._stopWorkletStatus = null;
 
     // DOM cache (populated in cacheDom / init)
@@ -3961,17 +3961,42 @@ class VoiceIsolatePro {
 
   /** Prefetch + compile ONNX sessions off the hot path (deduped). */
   async _warmupMLModels(modelIds = DEFAULT_ML_CHAIN) {
-    if (this._mlWarmupDone) return;
     if (this._mlWarmupPromise) return this._mlWarmupPromise;
     this._mlWarmupPromise = (async () => {
       const { warmupModels } = await this._loadStemSeparationModule();
       await warmupModels(modelIds);
-      this._mlWarmupDone = true;
     })().catch((err) => {
       structuredLog('warn', '[VIP] ML warmup failed', { err: err?.message });
+    }).finally(() => {
+      // No permanent "done" latch here: StemSeparation dedupes per worker
+      // lifetime, and a recycled worker (stall/cancel) must be re-warmable
+      // on the next intent instead of paying full compile inside Process.
       this._mlWarmupPromise = null;
     });
     return this._mlWarmupPromise;
+  }
+
+  /**
+   * Phone intent path: fetch + verify + cache the default chain's model
+   * bytes only — no ONNX compile (mobile freeze/memory rule stays intact;
+   * compile still starts at Process, overlapping decode). Skipped on
+   * Save-Data / 2G so intent preload never spends a metered trickle.
+   */
+  async _prefetchMLModels(modelIds = DEFAULT_ML_CHAIN) {
+    try {
+      const conn = typeof navigator !== 'undefined' ? navigator.connection : null;
+      if (conn && (conn.saveData || /^(slow-)?2g$/.test(conn.effectiveType || ''))) return;
+    } catch { /* connection API is advisory only */ }
+    if (this._mlPrefetchPromise) return this._mlPrefetchPromise;
+    this._mlPrefetchPromise = (async () => {
+      const { prefetchModels } = await this._loadStemSeparationModule();
+      await prefetchModels(modelIds);
+    })().catch((err) => {
+      structuredLog('warn', '[VIP] ML byte-prefetch failed', { err: err?.message });
+    }).finally(() => {
+      this._mlPrefetchPromise = null;
+    });
+    return this._mlPrefetchPromise;
   }
 
   // ── File handling ─────────────────────────────────────────────────────────
@@ -4494,16 +4519,20 @@ class VoiceIsolatePro {
     );
 
     // Idle ML warmup only (no decode) so first process is faster.
-    // Skip on mobile + large files — compile competes with UI/decode and freezes WebView.
+    // Desktop: compile warmup. Mobile: byte-prefetch only — compile competes
+    // with UI/decode and freezes WebView, but the model download/verify/
+    // cache-write no longer has to wait for Process on a phone browser.
+    // Large files skip both (memory headroom for decode comes first).
     const tooLargeForWarmup = (file.size || 0) > 40 * 1024 * 1024;
     const mobileSkipWarm = this._isMobileEngineer?.();
-    if (!skipMlWarmup && !tooLargeForWarmup && !mobileSkipWarm && typeof this._warmupMLModels === 'function') {
+    if (!skipMlWarmup && !tooLargeForWarmup && typeof this._warmupMLModels === 'function') {
       const scheduleIdle = globalThis.requestIdleCallback
         ? (cb) => requestIdleCallback(cb, { timeout: 4000 })
         : (cb) => setTimeout(cb, 200);
       scheduleIdle(() => {
         if (fileSeq !== this._fileSeq) return;
-        this._warmupMLModels().catch((err) => {
+        const intent = mobileSkipWarm ? this._prefetchMLModels() : this._warmupMLModels();
+        intent.catch((err) => {
           structuredLog('warn', '[VIP] ML warmup (idle) failed', { err: err?.message });
         });
       });
@@ -5782,6 +5811,16 @@ class VoiceIsolatePro {
       return;
     }
     if (fileSeq !== this._fileSeq) return;
+
+    // Process pressed = explicit intent on every platform, phones included:
+    // start model fetch/compile NOW so it overlaps decode instead of
+    // starting after decode + durable-cache checks. Skipped when retained
+    // stems for this exact file make a cache-hit reprocess likely, so a
+    // no-inference reprocess never pays compile/memory for nothing.
+    // Deduped in StemSeparation; a warm worker makes this a no-op.
+    if (this._stemFileSeq !== fileSeq || !this._cleanStemChannels) {
+      void this._warmupMLModels().catch(() => {});
+    }
 
     // Decode only when processing starts (not at upload).
     const decoded = await this.ensureDecoded(fileSeq);

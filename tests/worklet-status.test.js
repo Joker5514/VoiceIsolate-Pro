@@ -46,7 +46,10 @@ describe('Engineer Mode worklet wiring', () => {
   test('app.js starts WorkletStatus driver and dedupes ML warmup', () => {
     expect(appJs).toContain("from '/src/presentation/WorkletStatus.js'");
     expect(appJs).toContain('startWorkletStatusDriver');
-    expect(appJs).toContain('_mlWarmupDone');
+    // Warmup dedupes on the in-flight promise (no permanent done-latch, so a
+    // recycled worker can re-warm); StemSeparation dedupes per worker.
+    expect(appJs).toContain('_mlWarmupPromise');
+    expect(appJs).not.toContain('_mlWarmupDone');
     expect(appJs).toContain('workletsReady');
   });
 });
