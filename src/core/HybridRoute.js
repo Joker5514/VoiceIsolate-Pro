@@ -134,7 +134,7 @@ export function analyzeHybridRoute(channelData, sampleRate = 48000, options = {}
   else reason = 'stereo but music score low: safe BSRNN lane';
 
   const optIn = options.htdOptIn ?? htd11kEnabled(options.env);
-  // HTD is pinned but NOT vendored (32.6 MB, Randy decision pending).
+  // HTD vendored same-origin 2026-12-22 (32.6 MB, Randy approved hosting).
   // effectiveLane='htd11k' means ATTEMPTED lane: worker runs it only if
   // the exact pinned file is present same-origin, else loud BSRNN fallback
   // and result route reports the actual lane. Never claim it ran pre-result.

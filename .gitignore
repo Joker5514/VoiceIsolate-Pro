@@ -84,7 +84,6 @@ public/src/
 # are committed and served as same-origin static files (see docs/guides/MODEL_DELIVERY.md).
 public/app/models/demucs_v4_*.onnx
 public/app/models/ecapa_tdnn.onnx
-public/app/models/htd_11k_fp16.onnx
 public/app/models/moonshine_*.onnx
 public/app/models/whisper_*.onnx
 public/models/*.onnx

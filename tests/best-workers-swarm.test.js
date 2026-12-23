@@ -40,8 +40,8 @@ test('vad segments + asr dual-branch merge keeps residual-only flagged', () => {
   expect(merged.some((s) => /whispered/.test(s.text))).toBe(true);
   expect(manifestTotalBytes(ASR_MANIFEST['moonshine-tiny-en'])).toBeGreaterThan(40e6);
 });
-test('manifest pins match vendored ina/gtcrn bytes; HTD pinned unshipped', () => {
-  for (const id of ['ina_smn', 'gtcrn']) {
+test('manifest pins match vendored ina/gtcrn/htd bytes; HTD shipped lazy-optin', () => {
+  for (const id of ['ina_smn', 'gtcrn', 'htd_11k']) {
     const e = MODEL_MANIFEST[id];
     const file = path.join(__dirname, '..', 'public', e.url);
     const bytes = fs.readFileSync(file);
@@ -49,7 +49,7 @@ test('manifest pins match vendored ina/gtcrn bytes; HTD pinned unshipped', () =>
     expect(crypto.createHash('sha256').update(bytes).digest('hex')).toBe(e.sha256);
     expect(e.shipped).toBe(true);
   }
-  expect(MODEL_MANIFEST.htd_11k.shipped).toBe(false);
+  expect(MODEL_MANIFEST.htd_11k.optional).toBe(true);
   expect(MODEL_MANIFEST.htd_11k.delivery).toBe('lazy-optin');
   expect(MODEL_MANIFEST.htd_11k.sha256).toMatch(/^[0-9a-f]{64}$/);
 });

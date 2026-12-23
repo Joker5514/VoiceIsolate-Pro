@@ -1,12 +1,13 @@
 const { HTD11K, htd11kEnabled, htd11kChunkPlan, htd11kPackSpectrogram, htd11kUnpackSpectrogram } = require('../src/core/Htd11kSeparator.js');
 
-test('default off, opt-in key, not bundled contract', () => {
+test('default off, opt-in key, vendored same-origin contract', () => {
   expect(htd11kEnabled({ localStorage: { getItem: () => null } })).toBe(false);
   expect(htd11kEnabled({ localStorage: { getItem: (k) => (k === 'vip-htd11k-separation' ? '1' : null) } })).toBe(true);
   expect(HTD11K.defaultEnabled).toBe(false);
   expect(HTD11K.license).toBe('MIT');
   expect(HTD11K.url.startsWith('/app/models/')).toBe(true); // same-origin lazy only
-  expect(HTD11K.sha256).toBeNull(); // pin only after vendoring exact file
+  expect(HTD11K.sha256).toBe('dc60fc212d2ccc0d086113f8daaa306c726816d7c41f8c95eb15c130dfecabd4');
+  expect(HTD11K.shipped).toBe(true); expect(HTD11K.defaultEnabled).toBe(false);
 });
 
 test('chunk plan: 7.8s non-overlapping, last padded', () => {

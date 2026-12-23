@@ -1,0 +1,6 @@
+HTD_11k model_fp16.onnx (vendored as htd_11k_fp16.onnx)
+Source: https://huggingface.co/KTibow/HTD_11k (revision 4ad2d022e9d6d8e06b99c9c7076d4495debb1c47)
+License: MIT (per upstream model card)
+Size: 32603672 bytes
+SHA-256: dc60fc212d2ccc0d086113f8daaa306c726816d7c41f8c95eb15c130dfecabd4
+Lazy opt-in only; never downloaded unless the user enables HTD music separation.
