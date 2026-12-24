@@ -233,6 +233,12 @@
   inset: -16px;
 }
 
+:is(body.eng-console, body.v3) details.transport-card.pac,
+:is(body.eng-console, body.v3) details.transport-card.pac > summary.pac-bar {
+  overflow-x: clip;
+  max-width: 100%;
+}
+
 :is(body.eng-console, body.v3) details.transport-card.pac[open] > summary.pac-bar .pac-chevron {
   transform: rotate(45deg);
 }
@@ -606,6 +612,8 @@ body.v3 > details.v3-transport.pac {
   right: 0;
   bottom: 0;
   z-index: 180;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 /* Isolate stays on the collapsed bar. The same node moves into the

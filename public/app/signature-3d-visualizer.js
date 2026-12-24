@@ -53,7 +53,8 @@
     return Boolean(
       app.rawBuffer || app.origBuffer || app.inputBuffer ||
       app.outputBuffer || app.procBuffer || app.audioBuffer ||
-      app._chunkSession
+      app._chunkSession || app._sourceFile || app._sourceName ||
+      app._pendingLibraryHydrate
     );
   }
 

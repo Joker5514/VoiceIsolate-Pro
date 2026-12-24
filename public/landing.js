@@ -875,6 +875,9 @@ function updateDownloadButton() {
     ui.downloadBtn.disabled = !ready || downloadInFlight || processingInFlight;
     ui.downloadBtn.textContent = 'Export mix as WAV';
   }
+  if (ready && !ui.exportRow?.hidden && window.matchMedia?.('(max-width: 480px)')?.matches) {
+    ui.downloadBtn?.scrollIntoView({ block: 'center', inline: 'nearest' });
+  }
   const videoButton = $('downloadVideoBtn');
   if (videoButton) {
     videoButton.hidden = !sourceFile || !isVideoFile(sourceFile);
@@ -1660,6 +1663,7 @@ async function ingestFrom(file) {
   lastProvenance = null;
   if (globalThis.__vipDiagnostics) globalThis.__vipDiagnostics.lastProvenance = null;
   sourceFile = file;
+  window.__vipLandingLibraryId = null;
   refreshProcessAvailability({ disabled: true });
   ui.fileInput.disabled = true;
   if (ui.downloadBtn) ui.downloadBtn.disabled = true;
@@ -1673,15 +1677,28 @@ async function ingestFrom(file) {
   // Avoid loading the preview <video> during decode — demuxing the same file twice
   // (preview + hidden capture element) stalls progress on large uploads.
   clearVideo();
-  // Library persist off the critical path — never block decode/listen.
+  // Persist immediately so Stems → Engineer can restore the same file.
+  // Decode still starts without waiting. Idle retry covers a missed write.
+  // Files over 200 MB stay session-only.
+  let persistStarted = false;
+  const persistLibrary = () => {
+    if ((file.size || 0) > 200 * 1024 * 1024) return;
+    if (persistStarted || window.__vipLandingLibraryId) return;
+    persistStarted = true;
+    FileLibrary.importFile(file, { mode: 'library' })
+      .then((meta) => {
+        if (seq !== ingestSeq) return;
+        window.__vipLandingLibraryId = meta.id;
+      })
+      .catch((libErr) => {
+        persistStarted = false;
+        console.warn('[VIP][landing] library persist failed:', libErr?.message || libErr);
+      });
+  };
+  persistLibrary();
   const scheduleLib = globalThis.requestIdleCallback
     || ((cb) => setTimeout(cb, 400));
-  scheduleLib(() => {
-    if ((file.size || 0) > 200 * 1024 * 1024) return;
-    FileLibrary.importFile(file, { mode: 'library' })
-      .then((meta) => { window.__vipLandingLibraryId = meta.id; })
-      .catch((libErr) => console.warn('[VIP][landing] library persist failed:', libErr?.message || libErr));
-  });
+  scheduleLib(persistLibrary);
   // Overlap selected-model load with decode (bytes-only on phones).
   intentLoadSelectedModels();
   try {

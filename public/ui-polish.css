@@ -20,7 +20,7 @@ body.v3 .v3-console:hover .v3-console__cta { background: #b5021f; color: #fff; }
 /* ── 5. Landing transport dock never covers content ───────────────────── */
 body.v3 { padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px)) !important; }
 @media (max-width: 600px) {
-  body.v3 { padding-bottom: calc(140px + env(safe-area-inset-bottom, 0px)) !important; }
+  body.v3 { padding-bottom: calc(196px + env(safe-area-inset-bottom, 0px)) !important; }
   body.v3 #landingTransport > summary.pac-bar { flex-wrap: wrap; row-gap: 6px; column-gap: 10px; }
   body.v3 #landingTransport #playSlot { order: 1; }
   body.v3 #landingTransport #timeReadout { order: 2; }
