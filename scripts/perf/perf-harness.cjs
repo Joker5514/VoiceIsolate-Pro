@@ -9,9 +9,10 @@
  * (constructor/terminate/close are wrapped before any app script runs), JS heap
  * after a forced GC, and Chromium process-tree RSS.
  *
- * It asserts only stability (no hang, no crash, no page error, bounded workers
- * and contexts). Timings are recorded, never thresholded: they are machine
- * specific. Output: output/performance/perf-<surface>-<stamp>.json
+ * It asserts stability (no hang, no crash, no page error, bounded workers
+ * and contexts). Fixture WAVs are synthetic. Timings are labeled synthetic.
+ * Pass --thresholds to fail on the generous limits in perf-thresholds.cjs.
+ * Output: output/performance/perf-<surface>-<stamp>.json
  *
  * Usage:
  *   node scripts/perf/perf-harness.cjs --surface engineer --secs 10,60 --cycles 3
@@ -33,6 +34,7 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 const { launchChromium } = require('../lib/launch-chromium.cjs');
+const { evaluateThresholds, DEFAULT_THRESHOLDS } = require('./perf-thresholds.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
 const argv = process.argv.slice(2);
@@ -56,6 +58,7 @@ const MARKER = `vip-perf-${process.pid}-${Date.now()}`;
 const SETTLE = Number(arg('settle', '0'));
 const IMPORT_SETTLE = Number(arg('import-settle', '0'));
 const MOBILE = has('mobile');
+const THRESHOLDS = has('thresholds');
 const CPU_THROTTLE = Number(arg('cpu-throttle', MOBILE ? '4' : '1'));
 {
   const bad = [];
@@ -546,6 +549,10 @@ async function main() {
   const report = {
     surface: SURFACE, sr: SR, channels: CH, cancel: DO_CANCEL, cycles: CYCLES, headed: HEADED,
     mobile: MOBILE, cpuThrottle: CPU_THROTTLE,
+    timingKind: 'synthetic',
+    fixture: 'generated-harmonic-wav',
+    thresholdsEnabled: THRESHOLDS,
+    thresholds: THRESHOLDS ? DEFAULT_THRESHOLDS : null,
     commit: (() => { try { return execSync('git rev-parse --short HEAD', { cwd: ROOT, encoding: 'utf8' }).trim(); } catch { return null; } })(),
     crashed, fatal: fatal ? String(fatal.stack || fatal) : null, baseline, runs, workerUrls, probe, errors: errors.slice(0, 50),
   };
@@ -584,6 +591,7 @@ async function main() {
   }
   const pageErrors = errors.filter((e) => e.startsWith('pageerror'));
   if (pageErrors.length) failures.push(`${pageErrors.length} uncaught page error(s): ${pageErrors[0]}`);
+  if (THRESHOLDS) failures.push(...evaluateThresholds(runs));
   if (failures.length) {
     console.error('FAIL\n  ' + failures.join('\n  '));
     process.exit(1);
