@@ -52,6 +52,7 @@
     "version:check": "node scripts/check-version-sync.cjs",
     "provenance:validate": "node scripts/validate-release-provenance.mjs",
     "provenance:validate:strict": "node scripts/validate-release-provenance.mjs --strict",
+    "assets:hash-parity": "node scripts/hash-platform-assets.mjs",
     "downloads:validate": "node scripts/validate-download-links.mjs",
     "worklets:hash": "node scripts/hash-worklets.js",
     "worklets:verify": "node scripts/verify-worklets.js",
