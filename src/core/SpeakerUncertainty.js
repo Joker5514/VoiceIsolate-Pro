@@ -54,9 +54,12 @@ export function classifySpeakerEvidence(input = {}) {
     reasons.push('embedding-method-still-uncalibrated');
   }
 
-  const confidences = segments
-    .map((segment) => Number(segment?.confidence))
-    .filter((value) => Number.isFinite(value));
+  const confidences = [];
+  for (const segment of segments) {
+    const raw = segment?.confidence;
+    if (typeof raw !== 'number' || !Number.isFinite(raw)) continue;
+    confidences.push(raw);
+  }
   const meanEnergyConfidence = confidences.length
     ? confidences.reduce((sum, value) => sum + value, 0) / confidences.length
     : null;

@@ -67,4 +67,10 @@ describe('Issue #886 triage', () => {
     expect(triage).toContain('Issue [#886]');
     expect(triage).toMatch(/still \*\*OPEN\*\*/);
   });
+
+  test('records the dated source snapshot the remaining-item list was taken from', () => {
+    expect(triage).toContain('Source snapshot used for this list (verified 2026-12-25 against the live issue');
+    expect(triage).toContain('last body edit 2026-11-04');
+    expect(triage).toContain('29 unchecked items');
+  });
 });

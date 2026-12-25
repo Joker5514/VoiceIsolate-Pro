@@ -7,6 +7,11 @@ unchecked / 113 boxes**. Later work landed on `main` without rewriting those
 checkboxes. This file records remaining work against current code, not against
 the stale November comments.
 
+Source snapshot used for this list (verified 2026-12-25 against the live issue
+body): 29 unchecked items, last body edit 2026-11-04. `tests/issue-886-triage.test.js`
+pins this dated snapshot. Refreshing the list requires re-reading the issue,
+not only editing the copied table.
+
 Classification:
 
 - **Medusa-doable** — can proceed in this repo/VM without owner secrets, billing,

@@ -55,6 +55,21 @@ describe('classifySpeakerEvidence', () => {
     expect(result.reasons).toContain('low-energy-confidence');
     expect(result.reasons).toContain('single-cluster-unverified');
   });
+
+  test('null and empty confidence values are ignored, not treated as zero', () => {
+    const result = classifySpeakerEvidence({
+      speakers: [{ speakerId: 'S1' }, { speakerId: 'S2' }],
+      segments: [
+        { speakerId: 'S1', confidence: 0.96 },
+        { speakerId: 'S1', confidence: null },
+        { speakerId: 'S2', confidence: '' },
+        { speakerId: 'S2' },
+      ],
+      method: 'kmeans',
+    });
+    expect(result.meanEnergyConfidence).toBeCloseTo(0.96);
+    expect(result.reasons).not.toContain('low-energy-confidence');
+  });
 });
 
 describe('speaker uncertainty is visible on both shells', () => {
