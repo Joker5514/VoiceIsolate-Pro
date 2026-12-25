@@ -10,13 +10,16 @@ const ROOT = path.join(__dirname, '..');
 const html = fs.readFileSync(path.join(ROOT, 'public/app/index.html'), 'utf8');
 const css = fs.readFileSync(path.join(ROOT, 'public/app/engineer-console.css'), 'utf8');
 const js = fs.readFileSync(path.join(ROOT, 'public/app/engineer-console.js'), 'utf8');
+const boot = fs.readFileSync(path.join(ROOT, 'public/app/engineer-boot.js'), 'utf8');
 const app = fs.readFileSync(path.join(ROOT, 'public/app/app.js'), 'utf8');
 const aw = fs.readFileSync(path.join(ROOT, 'public/app/lib/analysis-workspace.js'), 'utf8');
 
 describe('Engineer Console skin', () => {
   test('index loads console CSS/JS', () => {
     expect(html).toMatch(/engineer-console\.css/);
-    expect(html).toMatch(/engineer-console\.js/);
+    // CSP extraction: console JS is imported by engineer-boot.js, which index loads.
+    expect(html).toMatch(/engineer-boot\.js/);
+    expect(boot).toMatch(/import\('\.\/engineer-console\.js'\)/);
     expect(html).toMatch(/neural-console\.css/);
   });
 

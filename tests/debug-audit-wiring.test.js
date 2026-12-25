@@ -20,17 +20,21 @@ const INDEX_HTML = path.join(__dirname, '..', 'public', 'app', 'index.html');
 const DEBUG_AUDIT_JS = path.join(__dirname, '..', 'public', 'app', 'debug-audit.js');
 
 const html = fs.readFileSync(INDEX_HTML, 'utf8');
+// CSP extraction: the module boot block moved to engineer-boot.js.
+const boot = fs.readFileSync(path.join(__dirname, '..', 'public', 'app', 'engineer-boot.js'), 'utf8');
 const auditSrc = fs.readFileSync(DEBUG_AUDIT_JS, 'utf8');
 
 describe('debug-audit.js wiring', () => {
   test('DA-01: debug-audit.js is imported in public/app/index.html', () => {
-    // The import must appear in the module boot block.
-    expect(html).toContain("import('./debug-audit.js')");
+    // The import must appear in the module boot block (engineer-boot.js,
+    // loaded by index.html since the CSP inline-script extraction).
+    expect(html).toContain('src="./engineer-boot.js"');
+    expect(boot).toContain("import('./debug-audit.js')");
   });
 
   test('DA-02: debug-audit.js import appears after debug-menu.js import', () => {
-    const menuIdx  = html.indexOf("import('./debug-menu.js')");
-    const auditIdx = html.indexOf("import('./debug-audit.js')");
+    const menuIdx  = boot.indexOf("import('./debug-menu.js')");
+    const auditIdx = boot.indexOf("import('./debug-audit.js')");
     expect(menuIdx).toBeGreaterThan(-1);
     expect(auditIdx).toBeGreaterThan(-1);
     // debug-audit.js must come AFTER debug-menu.js so VIP_runAudit is defined

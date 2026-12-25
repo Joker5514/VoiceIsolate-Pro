@@ -5,6 +5,8 @@ const path = require('path');
 
 const appJs = fs.readFileSync(path.join(__dirname, '../public/app/app.js'), 'utf8');
 const indexHtml = fs.readFileSync(path.join(__dirname, '../public/app/index.html'), 'utf8');
+// CSP extraction: the inline module boot block now lives in engineer-boot.js.
+const bootJs = fs.readFileSync(path.join(__dirname, '../public/app/engineer-boot.js'), 'utf8');
 const howItWorksHtml = fs.readFileSync(path.join(__dirname, '../public/app/how-it-works.html'), 'utf8');
 const styleCss = fs.readFileSync(path.join(__dirname, '../public/app/style.css'), 'utf8');
 
@@ -38,7 +40,8 @@ describe('Engineer Mode completion wiring', () => {
     // converted to a deferred/dynamic module. processing-overlay.js, by contrast,
     // is pulled in as a dynamic ES module.
     expect(indexHtml).toContain('src="./visuals.js"');
-    expect(indexHtml).toContain("'./processing-overlay.js'");
+    expect(indexHtml).toContain('src="./engineer-boot.js"');
+    expect(bootJs).toContain("'./processing-overlay.js'");
   });
 
   test('index.html includes reset controls button and VU panel hook', () => {

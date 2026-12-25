@@ -12,6 +12,7 @@ const host = fs.readFileSync(path.join(ROOT, 'src/pipeline/FullAnalysisHost.js')
 const prompt = fs.readFileSync(path.join(ROOT, 'src/pipeline/PromptedIsolation.js'), 'utf8');
 const overlay = fs.readFileSync(path.join(ROOT, 'public/app/processing-overlay.js'), 'utf8');
 const indexHtml = fs.readFileSync(path.join(ROOT, 'public/app/index.html'), 'utf8');
+const bootJs = fs.readFileSync(path.join(ROOT, 'public/app/engineer-boot.js'), 'utf8');
 const selectProv = fs.readFileSync(path.join(ROOT, 'src/core/providers/selectProvider.js'), 'utf8');
 const mlWorker = fs.readFileSync(path.join(ROOT, 'src/workers/MLWorker.js'), 'utf8');
 const faWorker = fs.readFileSync(path.join(ROOT, 'src/workers/FullAnalysisWorker.js'), 'utf8');
@@ -39,7 +40,8 @@ describe('MOPE responsiveness + cancel plumbing', () => {
   test('MLWorker uses request-scoped cancellation state', () => {
     expect(mlWorker).toMatch(/_cancelledRequests = new Set/);
     expect(mlWorker).toMatch(/class CancellationError/);
-    expect(mlWorker).toMatch(/finally\(\(\) => \{\s*_cancelledRequests\.delete/);
+    // Deferred VAD finally-block clears the request-scoped cancel entry.
+    expect(mlWorker).toMatch(/finally \{[\s\S]{0,200}_cancelledRequests\.delete\(requestId\)/);
   });
 
   test('PromptedIsolation passes signal into provider isolate', () => {
@@ -56,6 +58,8 @@ describe('MOPE responsiveness + cancel plumbing', () => {
     expect(overlay).toMatch(/__VIP_JOBS__/);
     expect(overlay).toMatch(/beginJob|cancelCurrent/);
     expect(indexHtml).toMatch(/procCancelBtn/);
-    expect(indexHtml).toMatch(/JobController\.js/);
+    // CSP extraction: JobController is imported first by engineer-boot.js.
+    expect(indexHtml).toMatch(/engineer-boot\.js/);
+    expect(bootJs).toMatch(/JobController\.js/);
   });
 });
