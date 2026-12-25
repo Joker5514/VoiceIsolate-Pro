@@ -71,6 +71,46 @@ async function head(url) {
   return { url, status: response.status, ok: response.ok };
 }
 
+async function getText(url) {
+  const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(15000) });
+  const text = response.ok ? await response.text() : '';
+  return { url, status: response.status, ok: response.ok, text };
+}
+
+async function inspectPublishedFeed() {
+  const latestYmlUrl = githubLatestYmlUrl(OWNER, REPO, provenance.tag);
+  const latestYml = await getText(latestYmlUrl);
+  const exe = await head(`https://github.com/${OWNER}/${REPO}/releases/download/${provenance.tag}/${PUBLISHED_EXE_NAME}`);
+  const blockmap = await head(githubBlockmapUrl(OWNER, REPO, provenance.tag, PUBLISHED_EXE_NAME));
+  let manifest = { ok: false, error: latestYml.ok ? null : `latest.yml HTTP ${latestYml.status}` };
+  if (latestYml.ok) {
+    try {
+      const doc = validateLatestYml(parseLatestYml(latestYml.text), { artifactName: PUBLISHED_EXE_NAME });
+      const referenced = [];
+      for (const file of doc.files) {
+        const assetUrl = `https://github.com/${OWNER}/${REPO}/releases/download/${provenance.tag}/${file.url}`;
+        referenced.push(await head(assetUrl));
+      }
+      manifest = {
+        ok: referenced.every((entry) => entry.ok),
+        version: doc.version,
+        files: doc.files.map((file) => file.url),
+        referenced,
+        error: referenced.every((entry) => entry.ok) ? null : 'latest.yml references a missing release asset',
+      };
+    } catch (error) {
+      manifest = { ok: false, error: error?.message || String(error) };
+    }
+  }
+  return {
+    latestYml: { url: latestYml.url, status: latestYml.status, ok: latestYml.ok },
+    blockmap,
+    exe,
+    manifest,
+    ready: latestYml.ok && manifest.ok && blockmap.ok && exe.ok,
+  };
+}
+
 function startFeed(files) {
   const server = http.createServer((req, res) => {
     const name = decodeURIComponent((req.url || '/').split('?')[0].replace(/^\//, ''));
@@ -185,11 +225,7 @@ async function main() {
     fs.rmSync(probeDir, { recursive: true, force: true });
   }
 
-  const published = {
-    latestYml: await head(githubLatestYmlUrl(OWNER, REPO, provenance.tag)),
-    blockmap: await head(githubBlockmapUrl(OWNER, REPO, provenance.tag, PUBLISHED_EXE_NAME)),
-    exe: await head(`https://github.com/${OWNER}/${REPO}/releases/download/${provenance.tag}/${PUBLISHED_EXE_NAME}`),
-  };
+  const published = await inspectPublishedFeed();
 
   const summary = {
     packageVersion: pkg.version,
@@ -199,7 +235,7 @@ async function main() {
     probe: probe.report,
     probeStatus: probe.status,
     published,
-    publishedUpdaterReady: published.latestYml.ok && published.blockmap.ok && published.exe.ok,
+    publishedUpdaterReady: published.ready,
   };
   console.log(JSON.stringify(summary, null, 2));
 

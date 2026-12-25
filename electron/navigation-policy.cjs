@@ -36,6 +36,16 @@ function isAppUrl(url, { isDev = false, devUrl = '' } = {}) {
   return false;
 }
 
+const ALLOWED_APP_PERMISSIONS = new Set(['clipboard-sanitized-write', 'fullscreen']);
+
+/**
+ * Clipboard write and fullscreen are allowed only for the trusted app
+ * document. Auth popups and any other origin are denied.
+ */
+function isAllowedAppPermission(permission, url, opts = {}) {
+  return ALLOWED_APP_PERMISSIONS.has(permission) && isAppUrl(url, opts);
+}
+
 /**
  * `shell.openExternal` hands a URL to the OS; a `file:` or registered custom
  * scheme there can launch local programs. Only web and mail links qualify.
@@ -124,5 +134,5 @@ async function resolveInsideReal(fsp, dir, relativePath) {
 }
 
 module.exports = {
-  authDomain, isAppUrl, isSafeExternalUrl, isAllowedAuthPopup, isAllowedAuthNavigation, resolveInside, resolveInsideReal,
+  authDomain, isAppUrl, isAllowedAppPermission, isSafeExternalUrl, isAllowedAuthPopup, isAllowedAuthNavigation, resolveInside, resolveInsideReal,
 };

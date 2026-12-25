@@ -136,6 +136,8 @@ describe('desktop update wiring', () => {
     expect(read('scripts/electron-update-harness.mjs')).toContain("latest-mac.yml");
     expect(read('scripts/electron-update-harness.mjs')).toContain("'electron', 'cli.js'");
     expect(read('scripts/electron-update-harness.mjs')).toContain('linkProbeNodeModules');
+    expect(read('scripts/electron-update-harness.mjs')).toContain('inspectPublishedFeed');
+    expect(read('scripts/electron-update-harness.mjs')).toContain('validateLatestYml(parseLatestYml(latestYml.text)');
   });
 
   test('launches Electron through Node and uses Xvfb only for headless Linux unless forced', () => {

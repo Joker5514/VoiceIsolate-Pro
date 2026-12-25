@@ -28,7 +28,7 @@ const { autoUpdater } = require('electron-updater');
 const { IPC } = require('./ipc-channels.cjs');
 const { createSamProxy, isValidWorkerPort } = require('./sam-proxy.cjs');
 const {
-  authDomain, isAppUrl, isSafeExternalUrl, isAllowedAuthPopup, isAllowedAuthNavigation, resolveInsideReal,
+  authDomain, isAppUrl, isAllowedAppPermission, isSafeExternalUrl, isAllowedAuthPopup, isAllowedAuthNavigation, resolveInsideReal,
 } = require('./navigation-policy.cjs');
 
 const ROOT = path.join(__dirname, '..');
@@ -709,13 +709,17 @@ app.whenReady().then(async () => {
   // Deny device permissions by default: live-microphone ingestion is
   // architecturally forbidden, and no shipped flow needs camera, geolocation
   // or notifications. Clipboard write stays (copy-log buttons); fullscreen
-  // stays (visualizer). Everything else is refused, including for the
-  // auth popup.
-  const allowedPermissions = new Set(['clipboard-sanitized-write', 'fullscreen']);
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(allowedPermissions.has(permission));
+  // stays (visualizer). Those two are granted only to the trusted app
+  // window/origin. Auth popups and any other page are refused.
+  const permissionAllowed = (wc, permission) => {
+    const trustedWindow = Boolean(mainWindow) && wc === mainWindow.webContents;
+    const url = typeof wc?.getURL === 'function' ? wc.getURL() : '';
+    return trustedWindow && isAllowedAppPermission(permission, url, { isDev, devUrl: DEV_URL });
+  };
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
+    callback(permissionAllowed(wc, permission));
   });
-  session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowedPermissions.has(permission));
+  session.defaultSession.setPermissionCheckHandler((wc, permission) => permissionAllowed(wc, permission));
   registerVipProtocol();
   setupAutoUpdater();
   registerIpc();

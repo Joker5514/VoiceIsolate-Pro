@@ -4,10 +4,19 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const {
-  authDomain, isAppUrl, isSafeExternalUrl, isAllowedAuthPopup, isAllowedAuthNavigation, resolveInside, resolveInsideReal,
+  authDomain, isAppUrl, isAllowedAppPermission, isSafeExternalUrl, isAllowedAuthPopup, isAllowedAuthNavigation, resolveInside, resolveInsideReal,
 } = require('../electron/navigation-policy.cjs');
 
 describe('Electron navigation policy', () => {
+  test('clipboard and fullscreen are allowed only on the trusted app origin', () => {
+    expect(isAllowedAppPermission('clipboard-sanitized-write', 'vip://app/index.html')).toBe(true);
+    expect(isAllowedAppPermission('fullscreen', 'vip://app/app/index.html')).toBe(true);
+    expect(isAllowedAppPermission('clipboard-sanitized-write', 'https://accounts.google.com/o/oauth2')).toBe(false);
+    expect(isAllowedAppPermission('fullscreen', 'https://voiceisolate-pro.firebaseapp.com/__/auth/handler')).toBe(false);
+    expect(isAllowedAppPermission('media', 'vip://app/index.html')).toBe(false);
+    expect(isAllowedAppPermission('geolocation', 'vip://app/index.html')).toBe(false);
+  });
+
   test('only the packaged app origin is trusted in production', () => {
     expect(isAppUrl('vip://app/index.html')).toBe(true);
     expect(isAppUrl('vip://app/app/index.html')).toBe(true);
