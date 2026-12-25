@@ -13,10 +13,11 @@ let parseLatestYml;
 let validateLatestYml;
 let githubLatestYmlUrl;
 let resolveElectronLaunch;
+let linkProbeNodeModules;
 
 beforeAll(async () => {
   ({ parseLatestYml, validateLatestYml, githubLatestYmlUrl } = await import('../scripts/lib/electron-update-feed.mjs'));
-  ({ resolveElectronLaunch } = await import('../scripts/lib/electron-update-launch.mjs'));
+  ({ resolveElectronLaunch, linkProbeNodeModules } = await import('../scripts/lib/electron-update-launch.mjs'));
 });
 
 const FIXTURE = `version: 25.0.3
@@ -46,6 +47,16 @@ describe('latest.yml contract', () => {
     expect(() => validateLatestYml(parseLatestYml(FIXTURE), { version: '25.0.2' })).toThrow(/does not match/);
   });
 
+  test('rejects a matching legacy path when files[].url names a different artifact', () => {
+    const mismatched = FIXTURE.replace(
+      'url: VoiceIsolate-Pro-25.0.2-win-x64.exe',
+      'url: other-installer.exe',
+    );
+    expect(() => validateLatestYml(parseLatestYml(mismatched), {
+      artifactName: 'VoiceIsolate-Pro-25.0.2-win-x64.exe',
+    })).toThrow(/files\[0\]\.url/);
+  });
+
   test('GitHub updater URL is the release asset, not a website redirect', () => {
     expect(githubLatestYmlUrl('Joker5514', 'VoiceIsolate-Pro', 'v25.0.3'))
       .toBe('https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.3/latest.yml');
@@ -66,21 +77,31 @@ describe('desktop update wiring', () => {
     expect(read('scripts/electron-update-probe.cjs')).toContain("autoUpdater.channel = 'latest'");
     expect(read('scripts/electron-update-harness.mjs')).toContain('SYNTHETIC_OK_PUBLISHED_NOT_READY');
     expect(read('scripts/electron-update-harness.mjs')).toContain('fs.rmSync(probeDir');
+    expect(read('scripts/electron-update-harness.mjs')).toContain("latest-mac.yml");
+    expect(read('scripts/electron-update-harness.mjs')).toContain("'electron', 'cli.js'");
+    expect(read('scripts/electron-update-harness.mjs')).toContain('linkProbeNodeModules');
   });
 
-  test('Xvfb is used only for headless Linux unless forced', () => {
-    const electronBin = '/tmp/electron';
-    expect(resolveElectronLaunch({ platform: 'win32', env: {}, electronBin }))
-      .toEqual({ command: electronBin, args: [] });
-    expect(resolveElectronLaunch({ platform: 'darwin', env: {}, electronBin }))
-      .toEqual({ command: electronBin, args: [] });
-    expect(resolveElectronLaunch({ platform: 'linux', env: { DISPLAY: ':0' }, electronBin }))
-      .toEqual({ command: electronBin, args: [] });
-    expect(resolveElectronLaunch({ platform: 'linux', env: {}, electronBin }))
-      .toEqual({ command: 'xvfb-run', args: ['-a', electronBin] });
-    expect(resolveElectronLaunch({ platform: 'linux', env: { VIP_XVFB: '0' }, electronBin }))
-      .toEqual({ command: electronBin, args: [] });
-    expect(resolveElectronLaunch({ platform: 'win32', env: { VIP_XVFB: '1' }, electronBin }))
-      .toEqual({ command: 'xvfb-run', args: ['-a', electronBin] });
+  test('launches Electron through Node and uses Xvfb only for headless Linux unless forced', () => {
+    const electronCli = '/tmp/electron/cli.js';
+    const execPath = '/usr/bin/node';
+    expect(resolveElectronLaunch({ platform: 'win32', env: {}, execPath, electronCli }))
+      .toEqual({ command: execPath, args: [electronCli] });
+    expect(resolveElectronLaunch({ platform: 'darwin', env: {}, execPath, electronCli }))
+      .toEqual({ command: execPath, args: [electronCli] });
+    expect(resolveElectronLaunch({ platform: 'linux', env: { DISPLAY: ':0' }, execPath, electronCli }))
+      .toEqual({ command: execPath, args: [electronCli] });
+    expect(resolveElectronLaunch({ platform: 'linux', env: {}, execPath, electronCli }))
+      .toEqual({ command: 'xvfb-run', args: ['-a', execPath, electronCli] });
+    expect(resolveElectronLaunch({ platform: 'linux', env: { VIP_XVFB: '0' }, execPath, electronCli }))
+      .toEqual({ command: execPath, args: [electronCli] });
+    expect(resolveElectronLaunch({ platform: 'win32', env: { VIP_XVFB: '1' }, execPath, electronCli }))
+      .toEqual({ command: 'xvfb-run', args: ['-a', execPath, electronCli] });
+  });
+
+  test('Windows probe node_modules uses a junction instead of a directory symlink', () => {
+    const src = read('scripts/lib/electron-update-launch.mjs');
+    expect(src).toContain("platform === 'win32' ? 'junction' : 'dir'");
+    expect(typeof linkProbeNodeModules).toBe('function');
   });
 });

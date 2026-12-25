@@ -24,7 +24,7 @@ import {
   parseLatestYml,
   validateLatestYml,
 } from './lib/electron-update-feed.mjs';
-import { resolveElectronLaunch } from './lib/electron-update-launch.mjs';
+import { linkProbeNodeModules, resolveElectronLaunch } from './lib/electron-update-launch.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
@@ -89,7 +89,7 @@ function startFeed(files) {
 }
 
 function runElectronProbe(feedUrl, probeDir) {
-  const electronBin = path.join(ROOT, 'node_modules', '.bin', 'electron');
+  const electronCli = path.join(ROOT, 'node_modules', 'electron', 'cli.js');
   const outPath = path.join(probeDir, 'probe-result.json');
   const env = {
     ...process.env,
@@ -97,7 +97,7 @@ function runElectronProbe(feedUrl, probeDir) {
     VIP_UPDATE_PROBE_OUT: outPath,
     ELECTRON_DISABLE_SECURITY_WARNINGS: '1',
   };
-  const launch = resolveElectronLaunch({ electronBin });
+  const launch = resolveElectronLaunch({ electronCli });
   const command = launch.command;
   const args = [...launch.args, probeDir];
   // spawn, not spawnSync: the local feed lives in this process and must keep
@@ -150,6 +150,7 @@ async function main() {
   const { server, url } = await startFeed(new Map([
     ['latest.yml', ymlBytes],
     ['latest-linux.yml', ymlBytes],
+    ['latest-mac.yml', ymlBytes],
     [EXE_NAME, installer],
   ]));
 
@@ -168,7 +169,7 @@ async function main() {
       '',
     ].join('\n'));
     // electron-updater resolves from the probe app; point it at the repo install.
-    fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(probeDir, 'node_modules'));
+    linkProbeNodeModules(path.join(ROOT, 'node_modules'), path.join(probeDir, 'node_modules'));
     probe = await runElectronProbe(url, probeDir);
   } finally {
     server.close();

@@ -82,8 +82,8 @@ export function validateLatestYml(doc, expect = {}) {
     if (typeof file.sha512 !== 'string' || file.sha512.length < 16) {
       fail(`latest.yml files[${index}].sha512 is missing or too short`);
     }
-    if (expect.artifactName && file.url !== expect.artifactName && doc.path !== expect.artifactName) {
-      fail(`latest.yml does not name expected artifact ${expect.artifactName}`);
+    if (expect.artifactName && file.url !== expect.artifactName) {
+      fail(`latest.yml files[${index}].url ${file.url} does not match expected artifact ${expect.artifactName}`);
     }
   }
   return doc;
