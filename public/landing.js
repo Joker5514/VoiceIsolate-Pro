@@ -26,6 +26,7 @@ import { PlaybackMixer } from '/src/pipeline/PlaybackMixer.js';
 import { SliderUI } from '/src/presentation/SliderUI.js';
 import { LANDING_PRESETS, RT_SLIDER_DEFAULTS } from '/src/core/MixCalibration.js';
 import { SpeakerControls } from '/src/presentation/SpeakerControls.js';
+import { mountDesktopUpdateBanner } from '/src/presentation/DesktopUpdateBanner.js';
 import { LandingVisualizer } from '/src/presentation/LandingVisualizer.js';
 import { QuickCleanUI } from '/src/presentation/QuickCleanUI.js';
 import { AnalysisInsightsUI } from '/src/presentation/AnalysisInsightsUI.js';
@@ -2984,4 +2985,5 @@ function wireClearLocalData() {
     }
   });
 }
+mountDesktopUpdateBanner();
 window.addEventListener('pagehide', () => { clearProcessWatch(); levelMatchAbort?.abort(); clearTimeout(levelMatchTimer); worker?.terminate(); analysisInsights?.dispose(); });

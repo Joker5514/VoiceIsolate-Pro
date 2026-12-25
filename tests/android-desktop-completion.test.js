@@ -22,5 +22,7 @@ describe('android/desktop completion', () => {
     expect(read('electron/electron-builder.yml')).toMatch(/nsis/);
     expect(read('electron/electron-builder.yml')).toMatch(/provider: github/);
     expect(read('electron/main.cjs')).toMatch(/autoUpdater\.checkForUpdates/);
+    expect(read('public/landing.js')).toMatch(/mountDesktopUpdateBanner/);
+    expect(read('public/app/engineer-console.js')).toMatch(/mountDesktopUpdateBanner/);
   });
 });

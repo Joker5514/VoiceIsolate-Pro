@@ -119,6 +119,7 @@
     "electron:start": "electron .",
     "build:electron": "node scripts/electron-build-win.mjs",
     "build:electron:dir": "node scripts/electron-build-win.mjs --dir",
+    "electron:update-harness": "node scripts/electron-update-harness.mjs",
     "sam:worker": "node scripts/run-sam-worker.mjs",
     "check:cloud-audio": "node scripts/check-no-cloud-audio.js",
     "check:privacy": "node scripts/check-privacy-invariants.js && node scripts/check-no-cloud-audio.js",

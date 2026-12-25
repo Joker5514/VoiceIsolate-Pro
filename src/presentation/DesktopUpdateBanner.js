@@ -1,0 +1,115 @@
+/**
+ * Desktop auto-update banner (Layer 4).
+ *
+ * Uses the preload bridge only. Hidden in the browser. Never downloads unless
+ * the user asks, matching electron-updater autoDownload=false in main.cjs.
+ */
+'use strict';
+
+const STYLE_ID = 'vip-desktop-update-style';
+
+function desktopApi() {
+  const api = globalThis.vipDesktop;
+  if (!api || typeof api.checkForUpdates !== 'function') return null;
+  return api;
+}
+
+function ensureStyle(doc) {
+  if (doc.getElementById(STYLE_ID)) return;
+  const style = doc.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = `
+    .vip-update-banner{position:fixed;right:12px;bottom:12px;z-index:40;max-width:min(420px,calc(100vw - 24px));
+      background:var(--surface-panel,#141114);color:var(--text,#f4f7fa);border:1px solid var(--border,#3a3336);
+      border-radius:12px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.35);font:500 13px/1.45 var(--font-ui,sans-serif)}
+    .vip-update-banner[hidden]{display:none !important}
+    .vip-update-banner p{margin:0 0 8px}
+    .vip-update-actions{display:flex;flex-wrap:wrap;gap:8px}
+    .vip-update-actions button{min-height:36px}
+  `;
+  doc.head.appendChild(style);
+}
+
+/**
+ * @param {{ document?: Document }} [opts]
+ * @returns {{ unmount: () => void } | null}
+ */
+export function mountDesktopUpdateBanner(opts = {}) {
+  const api = desktopApi();
+  if (!api) return null;
+  const doc = opts.document || globalThis.document;
+  if (!doc?.body) return null;
+  ensureStyle(doc);
+
+  const banner = doc.createElement('aside');
+  banner.className = 'vip-update-banner';
+  banner.hidden = true;
+  banner.setAttribute('role', 'status');
+  banner.setAttribute('aria-live', 'polite');
+  const text = doc.createElement('p');
+  const actions = doc.createElement('div');
+  actions.className = 'vip-update-actions';
+  const checkBtn = doc.createElement('button');
+  checkBtn.type = 'button';
+  checkBtn.textContent = 'Check for updates';
+  const downloadBtn = doc.createElement('button');
+  downloadBtn.type = 'button';
+  downloadBtn.textContent = 'Download update';
+  downloadBtn.hidden = true;
+  const installBtn = doc.createElement('button');
+  installBtn.type = 'button';
+  installBtn.textContent = 'Restart to install';
+  installBtn.hidden = true;
+  actions.append(checkBtn, downloadBtn, installBtn);
+  banner.append(text, actions);
+  doc.body.appendChild(banner);
+
+  const paint = (status) => {
+    const state = status?.state || 'idle';
+    banner.hidden = false;
+    downloadBtn.hidden = state !== 'available';
+    installBtn.hidden = state !== 'downloaded';
+    if (state === 'checking') text.textContent = 'Checking for a desktop update…';
+    else if (state === 'available') text.textContent = `Desktop update ${status.version || ''} is available. Download stays on this machine.`.trim();
+    else if (state === 'not-available') text.textContent = 'This desktop build is current for the published update feed.';
+    else if (state === 'downloading') text.textContent = `Downloading update${Number.isFinite(status.percent) ? ` (${Math.round(status.percent)}%)` : ''}…`;
+    else if (state === 'downloaded') text.textContent = `Update ${status.version || ''} downloaded. Restart to install.`.trim();
+    else if (state === 'error') text.textContent = `Update check failed: ${status.message || 'unknown error'}`;
+    else text.textContent = 'Desktop updates use the published GitHub release feed.';
+  };
+
+  checkBtn.addEventListener('click', async () => {
+    paint({ state: 'checking' });
+    try {
+      const result = await api.checkForUpdates();
+      if (!result?.ok) paint({ state: 'error', message: result?.reason || 'check refused' });
+    } catch (err) {
+      paint({ state: 'error', message: err?.message || String(err) });
+    }
+  });
+  downloadBtn.addEventListener('click', async () => {
+    try {
+      const result = await api.downloadUpdate();
+      if (!result?.ok) paint({ state: 'error', message: result?.reason || 'download refused' });
+    } catch (err) {
+      paint({ state: 'error', message: err?.message || String(err) });
+    }
+  });
+  installBtn.addEventListener('click', () => {
+    api.installUpdate();
+  });
+
+  const unsubscribe = typeof api.onUpdateStatus === 'function'
+    ? api.onUpdateStatus((status) => paint(status))
+    : () => {};
+
+  paint({ state: 'idle' });
+  return {
+    unmount() {
+      unsubscribe();
+      banner.remove();
+    },
+  };
+}
+
+export default mountDesktopUpdateBanner;

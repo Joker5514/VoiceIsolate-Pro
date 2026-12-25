@@ -100,9 +100,17 @@ Desktop shares the same logical FileLibrary/project-pack concepts as the browser
 
 ## Auto-update
 
-Packaged builds can use `electron-updater` with GitHub Releases. Renderer actions are exposed through the preload allowlist rather than direct Node access.
+Packaged builds can use `electron-updater` with GitHub Releases. Renderer actions are exposed through the preload allowlist rather than direct Node access. Landing and Engineer mount `DesktopUpdateBanner` only when `window.vipDesktop.checkForUpdates` exists. Download stays user-initiated (`autoDownload = false`).
 
 Set `VIP_SKIP_AUTO_UPDATE=1` to disable startup update checks. Development mode must not behave like a production updater.
+
+Local feed check (no signing keys, no publish):
+
+```bash
+pnpm electron:update-harness
+```
+
+The harness serves a synthetic `latest.yml` on localhost and asks unpackaged Electron to read it. It also HEADs the published GitHub `latest.yml` and `.blockmap`. As of the `v25.0.3` release those updater assets are absent, so a packaged app cannot complete a GitHub update check until the EXE, `latest.yml`, and `.blockmap` are uploaded together.
 
 ## Code signing
 

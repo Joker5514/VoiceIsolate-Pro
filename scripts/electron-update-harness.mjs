@@ -1,0 +1,219 @@
+#!/usr/bin/env node
+/**
+ * Local Electron auto-update harness.
+ *
+ * 1. Validates the GitHub publish config and latest.yml contract.
+ * 2. Serves a synthetic latest.yml + installer bytes on 127.0.0.1.
+ * 3. Asks unpackaged Electron + electron-updater to check that feed.
+ * 4. Records whether the published GitHub release actually has latest.yml
+ *    and the Windows .blockmap. Missing published updater assets are a
+ *    reported gap, not a fake pass.
+ *
+ * No signing keys. No GitHub upload.
+ */
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import {
+  githubBlockmapUrl,
+  githubLatestYmlUrl,
+  parseLatestYml,
+  validateLatestYml,
+} from './lib/electron-update-feed.mjs';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+const provenance = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/releases/release-provenance.json'), 'utf8'));
+const EXE_NAME = `VoiceIsolate-Pro-${pkg.version}-win-x64.exe`;
+const OWNER = 'Joker5514';
+const REPO = 'VoiceIsolate-Pro';
+
+function read(rel) {
+  return fs.readFileSync(path.join(ROOT, rel), 'utf8');
+}
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function sha512Base64(buf) {
+  return crypto.createHash('sha512').update(buf).digest('base64');
+}
+
+function buildLatestYml({ version, fileName, bytes }) {
+  const sha512 = sha512Base64(bytes);
+  return [
+    `version: ${version}`,
+    'files:',
+    `  - url: ${fileName}`,
+    `    sha512: ${sha512}`,
+    `    size: ${bytes.length}`,
+    `path: ${fileName}`,
+    `sha512: ${sha512}`,
+    `releaseDate: '${new Date().toISOString()}'`,
+    '',
+  ].join('\n');
+}
+
+async function head(url) {
+  const response = await fetch(url, { method: 'HEAD', redirect: 'follow', signal: AbortSignal.timeout(15000) });
+  return { url, status: response.status, ok: response.ok };
+}
+
+function startFeed(files) {
+  const server = http.createServer((req, res) => {
+    const name = decodeURIComponent((req.url || '/').split('?')[0].replace(/^\//, ''));
+    const body = files.get(name);
+    if (!body) {
+      res.writeHead(404);
+      res.end('missing');
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': name.endsWith('.yml') ? 'text/yaml' : 'application/octet-stream',
+      'Content-Length': body.length,
+    });
+    res.end(body);
+  });
+  return new Promise((resolve) => {
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      resolve({ server, url: `http://127.0.0.1:${port}` });
+    });
+  });
+}
+
+function runElectronProbe(feedUrl, probeDir) {
+  const electronBin = path.join(ROOT, 'node_modules', '.bin', 'electron');
+  const outPath = path.join(probeDir, 'probe-result.json');
+  const env = {
+    ...process.env,
+    VIP_UPDATE_FEED_URL: feedUrl,
+    VIP_UPDATE_PROBE_OUT: outPath,
+    ELECTRON_DISABLE_SECURITY_WARNINGS: '1',
+  };
+  const command = process.env.VIP_XVFB === '0' ? electronBin : 'xvfb-run';
+  const args = process.env.VIP_XVFB === '0'
+    ? [probeDir]
+    : ['-a', electronBin, probeDir];
+  // spawn, not spawnSync: the local feed lives in this process and must keep
+  // answering while Electron checks latest.yml.
+  return new Promise((resolve) => {
+    const child = spawn(command, args, { cwd: ROOT, env });
+    let stdout = '';
+    let stderr = '';
+    const timer = setTimeout(() => {
+      child.kill('SIGTERM');
+    }, 60000);
+    child.stdout.on('data', (chunk) => { stdout += chunk; });
+    child.stderr.on('data', (chunk) => { stderr += chunk; });
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      resolve({ status: null, signal: null, error: String(error), stderr, stdout, report: null });
+    });
+    child.on('close', (status, signal) => {
+      clearTimeout(timer);
+      const report = fs.existsSync(outPath) ? JSON.parse(fs.readFileSync(outPath, 'utf8')) : null;
+      resolve({ status, signal, error: null, stderr, stdout, report });
+    });
+  });
+}
+
+async function main() {
+  const builder = read('electron/electron-builder.yml');
+  assert(builder.includes('provider: github'), 'electron-builder.yml must publish to GitHub');
+  assert(builder.includes('owner: Joker5514'), 'electron-builder.yml GitHub owner mismatch');
+  assert(builder.includes('repo: VoiceIsolate-Pro'), 'electron-builder.yml GitHub repo mismatch');
+  assert(read('electron/main.cjs').includes('autoUpdater.checkForUpdates'), 'main.cjs must check for updates');
+  assert(read('scripts/electron-build-win.mjs').includes("files.includes('latest.yml')"), 'Windows build must require latest.yml');
+
+  const localYml = path.join(ROOT, 'dist', 'electron', 'latest.yml');
+  let localBuild = { present: false };
+  if (fs.existsSync(localYml)) {
+    const parsed = validateLatestYml(parseLatestYml(fs.readFileSync(localYml, 'utf8')), {
+      version: pkg.version,
+      artifactName: EXE_NAME,
+    });
+    localBuild = { present: true, version: parsed.version, files: parsed.files.map((file) => file.url) };
+  }
+
+  const installer = Buffer.from('VIP synthetic updater fixture — not a real installer\n');
+  const feedVersion = '25.0.3';
+  const yml = buildLatestYml({ version: feedVersion, fileName: EXE_NAME, bytes: installer });
+  validateLatestYml(parseLatestYml(yml), { version: feedVersion, artifactName: EXE_NAME });
+
+  const ymlBytes = Buffer.from(yml);
+  const { server, url } = await startFeed(new Map([
+    ['latest.yml', ymlBytes],
+    ['latest-linux.yml', ymlBytes],
+    [EXE_NAME, installer],
+  ]));
+
+  const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vip-update-probe-'));
+  fs.writeFileSync(path.join(probeDir, 'package.json'), JSON.stringify({
+    name: 'vip-update-probe',
+    version: '25.0.2',
+    main: 'probe.cjs',
+  }));
+  fs.copyFileSync(path.join(ROOT, 'scripts/electron-update-probe.cjs'), path.join(probeDir, 'probe.cjs'));
+  fs.writeFileSync(path.join(probeDir, 'dev-app-update.yml'), [
+    'provider: generic',
+    `url: ${url}`,
+    '',
+  ].join('\n'));
+  // electron-updater resolves from the probe app; point it at the repo install.
+  fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(probeDir, 'node_modules'));
+
+  let probe;
+  try {
+    probe = await runElectronProbe(url, probeDir);
+  } finally {
+    server.close();
+  }
+
+  const published = {
+    latestYml: await head(githubLatestYmlUrl(OWNER, REPO, provenance.tag)),
+    blockmap: await head(githubBlockmapUrl(OWNER, REPO, provenance.tag, EXE_NAME)),
+    exe: await head(`https://github.com/${OWNER}/${REPO}/releases/download/${provenance.tag}/${EXE_NAME}`),
+  };
+
+  const summary = {
+    packageVersion: pkg.version,
+    publishedTag: provenance.tag,
+    localBuild,
+    localFeed: url,
+    probe: probe.report,
+    probeStatus: probe.status,
+    published,
+    publishedUpdaterReady: published.latestYml.ok && published.blockmap.ok && published.exe.ok,
+  };
+  console.log(JSON.stringify(summary, null, 2));
+
+  if (!probe.report?.ok) {
+    console.error('[update-harness] local electron-updater probe failed');
+    if (probe.error) console.error(probe.error);
+    if (probe.signal) console.error(`signal ${probe.signal}`);
+    if (probe.stderr) console.error(probe.stderr);
+    if (probe.stdout) console.error(probe.stdout);
+    process.exitCode = 1;
+    return;
+  }
+  if (probe.report.updateInfoVersion !== feedVersion && probe.report.availableVersion !== feedVersion) {
+    console.error('[update-harness] local feed version was not observed by electron-updater');
+    process.exitCode = 1;
+    return;
+  }
+  if (!summary.publishedUpdaterReady) {
+    console.error('[update-harness] published GitHub release is missing latest.yml and/or the Windows .blockmap; packaged auto-update cannot succeed until those assets are uploaded');
+  }
+  console.log('[update-harness] local latest.yml feed check: OK');
+}
+
+main().catch((error) => {
+  console.error(`[update-harness] FAIL: ${error?.stack || error}`);
+  process.exitCode = 1;
+});
