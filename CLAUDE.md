@@ -154,7 +154,7 @@ The studio-console skin is **layout/visual only**. Contributors must:
 | **Workstation shell** | At ≥1024×560 `engineer-console.js` adds `body.ws`: header → workspace tabs → `#vipHero` as a one-row session bar → stage \| rack \| inspector columns that scroll on their own (below 1280px the rack sits over the inspector in one right column) → `.transport-card` as the bottom bar. Nodes move (IDs kept) and every move is undone below the breakpoint. Paint (tokens, header, panels, red/neutral buttons) sits on `body.ec-skin`, set at every size, so narrower windows get the same look in the stacked layout. `<body>` must not clip overflow there: the lock audit treats a clipping body as hiding the rack. |
 | **Auto-analysis** | After successful `runPipeline`, idle-callback invokes `app.runFullAnalysis` (from `analysis-workspace.js`). Manual Analyze buttons remain for re-run. |
 | **Focus on one voice** | Shared `src/presentation/TargetSpeakerUI.js`; section + explain accordion **collapsed by default** in Engineer Console. |
-| **Android packaging** | `scripts/prepare-android-complete.mjs` + `verify-android-complete.mjs` **require** `app/engineer-console.css` and `app/engineer-console.js` in the offline bundle. |
+| **Android packaging** | `scripts/prepare-android-complete.mjs` + `verify-android-complete.mjs` **require** `app/engineer-console.css` and `app/engineer-console.js` in the offline bundle. Both merge `SHARED_ASSETS` (49 landing/Engineer/worklet/ORT/font files) from `scripts/hash-platform-assets.mjs`; `pnpm android:prepare` → `npx cap sync android` → `pnpm assets:hash-parity` → `pnpm android:verify` is the parity refresh (missing Electron tree fails closed; no signing/Play). |
 
 #### 1.3.1 Shell invariants (browser-verified — do not regress)
 

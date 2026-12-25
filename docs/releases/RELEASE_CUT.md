@@ -15,7 +15,15 @@ pnpm release:cut -- --changelog-out docs/releases/CHANGELOG_DRAFT.md
 1. `version:check` — package, Android, iOS, PWA, API, download page
 2. Provenance schema (`provenance:validate`)
 3. Provenance prep (`provenance:prep-report`) — strict; stale/unknown fails
-4. Asset hash parity (`assets:hash-parity`) — missing native trees fail
+4. Asset hash parity (`assets:hash-parity`) — SHA-256 over the 49 shared
+   shell files in `SHARED_ASSETS` (`scripts/hash-platform-assets.mjs`:
+   landing + Engineer shell, worklets, ORT, fonts) across web `build/`,
+   Android Capacitor assets, and a produced Electron unpack; missing
+   native trees fail, never match. Refresh order: `pnpm android:prepare`
+   (patches `build/index.html` offline) → `npx cap sync android` →
+   `pnpm assets:hash-parity` → `pnpm android:verify`. An Electron package
+   built from a pre-prepare `build/` mismatches `index.html` by that
+   offline patch alone. No signing/keystore/Play step is part of parity.
 5. Download-manifest honesty — Android prerelease and Windows tag stay named separately
 6. Changelog draft from merged PRs after the published tag (`gh`, first-parent git fallback)
 7. Optional `--network` live `downloads:validate`

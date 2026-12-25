@@ -7,6 +7,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { androidModelFiles } from './generate-model-manifests.mjs';
+import { SHARED_ASSETS } from './hash-platform-assets.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ASSETS = path.join(ROOT, 'android', 'app', 'src', 'main', 'assets', 'public');
@@ -52,6 +53,11 @@ const REQUIRED = [
   'src/workers/DeEsserProcessor.js',
   'src/workers/TruePeakLimiterProcessor.js',
   'src/presentation/DspSlider.js',
+  // Every asset-hash parity file must be present in the synced Android
+  // assets (landing-v3/ui-polish/mobile-fit/stems-overhaul, engineer-boot,
+  // style.css, models-manifest, JSEP ORT pair, react-mini, …), so
+  // `android:verify` and `assets:hash-parity` check the same shell.
+  ...SHARED_ASSETS,
   ...androidModelFiles().map((m) => m.url.replace(/^\//, '')),
 ];
 
