@@ -315,6 +315,29 @@ describe('render layers', () => {
     layer.dispose?.();
   }, 15_000 /* pyramid build on a loaded CI run can approach 5 s */);
 
+  test('render layers schedule and dispose without requestAnimationFrame', async () => {
+    // Regression: an async pyramid build finishing after the host deleted
+    // rAF threw ReferenceError into whichever suite reused the worker.
+    const { WaveformLayer } = await import('../src/ui/components/WaveformLayer/WaveformLayer.js');
+    const { SpectrogramLayer } = await import('../src/ui/components/SpectrogramLayer/SpectrogramLayer.js');
+    const savedRaf = global.requestAnimationFrame;
+    const savedCancel = global.cancelAnimationFrame;
+    delete global.requestAnimationFrame;
+    delete global.cancelAnimationFrame;
+    try {
+      const wave = new WaveformLayer(stubCanvas(64, 32).canvas);
+      wave.setData([new Float32Array(1024).fill(0.25)], 1024 / 48000);
+      const spec = new SpectrogramLayer(stubCanvas(64, 32).canvas);
+      spec.setViewRange(0, 1);
+      await new Promise((r) => setTimeout(r, 40)); // timer fallback renders
+      wave.dispose();
+      spec.dispose();
+    } finally {
+      global.requestAnimationFrame = savedRaf;
+      global.cancelAnimationFrame = savedCancel;
+    }
+  });
+
   test('SpectrogramLayer subsampling does not alias a periodic tone to silence', async () => {
     const { SpectrogramLayer } = await import('../src/ui/components/SpectrogramLayer/SpectrogramLayer.js');
     const { canvas } = stubCanvas(100, 8);
