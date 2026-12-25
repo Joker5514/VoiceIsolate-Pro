@@ -1,2 +1,32 @@
-.gitattributes text eol=lf
-*.sh text eol=lf
+# Pin LF for every text file so a Windows clone with core.autocrlf=true
+# cannot CRLF-convert JS sources: the generated classic-worker wrappers
+# (src/workers/{GtcrnEnhancer,InaSegmenter,Htd11kWorkerCore,SileroVadTrim}.js)
+# are byte-compared against renders of src/core/* by
+# scripts/generate-classic-worker-wrappers.mjs, and CRLF conversion made
+# all four read as stale, breaking the Electron build on fresh clones.
+# text=auto still auto-detects binary content; the explicit binary marks
+# below cover assets whose bytes might not trip that detection.
+* text=auto eol=lf
+
+# Windows batch files are the one text format that wants CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets: never line-ending-convert.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.mp4 binary
+*.webm binary
+*.wav binary
+*.woff binary
+*.woff2 binary
+*.pdf binary
+*.zip binary
+*.wasm binary
+*.onnx binary
+*.f32 binary
+*.f64 binary
