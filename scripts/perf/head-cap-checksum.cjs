@@ -5,6 +5,8 @@
  *   1. base SHA worker (flag absent)
  *   2. current worker, switch off
  *   3. current worker, switch on
+ * The default BSRNN chain has one head, so the cap is also proven on the
+ * Maximum Isolation chain (`bsrnn_vocals` + `rnnoise`), which has two heads.
  * Timings are synthetic. Audio hashes are the proof, not wall clocks.
  *
  * Usage: node scripts/perf/head-cap-checksum.cjs [--base SHA]
@@ -18,6 +20,8 @@ const path = require('node:path');
 const { createMlWorker } = require('../quality/lib/mlworker-node.cjs');
 
 const ROOT = path.join(__dirname, '..', '..');
+const DEFAULT_CHAIN = Object.freeze(['bsrnn_vocals']);
+const MULTI_HEAD_CHAIN = Object.freeze(['bsrnn_vocals', 'rnnoise']);
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -50,10 +54,10 @@ function hashChannels(channels) {
   return h.digest('hex');
 }
 
-async function runOnce(patchSource, processingConfig) {
+async function runOnce(patchSource, processingConfig, modelIds) {
   const worker = await createMlWorker(patchSource ? { patchSource } : {});
   const result = await worker.separate(fixtureInput(), {
-    modelIds: ['bsrnn_vocals'],
+    modelIds,
     processingConfig,
   });
   return {
@@ -61,6 +65,26 @@ async function runOnce(patchSource, processingConfig) {
     noiseSha256: hashChannels(result.noise),
     elapsedMs: Math.round(result.elapsedMs),
     timingKind: 'synthetic',
+    modelIds,
+  };
+}
+
+function hashesMatch(a, b) {
+  return a.cleanSha256 === b.cleanSha256 && a.noiseSha256 === b.noiseSha256;
+}
+
+async function proveChain(baseSource, modelIds) {
+  const baseline = await runOnce(() => baseSource, null, modelIds);
+  const flagOff = await runOnce(null, null, modelIds);
+  const flagOn = await runOnce(null, { phoneHeadCapSwitch: true, phoneHeadConcurrency: 1 }, modelIds);
+  return {
+    modelIds,
+    headCount: modelIds.length,
+    baseline,
+    flagOff,
+    flagOn,
+    flagOffMatchesBase: hashesMatch(flagOff, baseline),
+    flagOnMatchesFlagOff: hashesMatch(flagOn, flagOff),
   };
 }
 
@@ -73,23 +97,26 @@ async function main() {
     encoding: 'utf8',
     maxBuffer: 8 * 1024 * 1024,
   });
-  const baseline = await runOnce(() => baseSource, null);
-  const flagOff = await runOnce(null, null);
-  const flagOn = await runOnce(null, { phoneHeadCapSwitch: true, phoneHeadConcurrency: 1 });
+  const defaultChain = await proveChain(baseSource, DEFAULT_CHAIN);
+  const multiHeadChain = await proveChain(baseSource, MULTI_HEAD_CHAIN);
   const report = {
     timingKind: 'synthetic',
     fixture: '1s-48k-mono-synthetic',
-    modelIds: ['bsrnn_vocals'],
+    modelIds: DEFAULT_CHAIN,
+    multiHeadModelIds: MULTI_HEAD_CHAIN,
     baseSha,
-    baseline,
-    flagOff,
-    flagOn,
-    flagOffMatchesBase: flagOff.cleanSha256 === baseline.cleanSha256
-      && flagOff.noiseSha256 === baseline.noiseSha256,
-    flagOnMatchesFlagOff: flagOn.cleanSha256 === flagOff.cleanSha256
-      && flagOn.noiseSha256 === flagOff.noiseSha256,
+    baseline: defaultChain.baseline,
+    flagOff: defaultChain.flagOff,
+    flagOn: defaultChain.flagOn,
+    flagOffMatchesBase: defaultChain.flagOffMatchesBase,
+    flagOnMatchesFlagOff: defaultChain.flagOnMatchesFlagOff,
+    defaultChain,
+    multiHeadChain,
   };
-  report.identical = report.flagOffMatchesBase && report.flagOnMatchesFlagOff;
+  report.identical = defaultChain.flagOffMatchesBase
+    && defaultChain.flagOnMatchesFlagOff
+    && multiHeadChain.flagOffMatchesBase
+    && multiHeadChain.flagOnMatchesFlagOff;
   const outDir = process.env.VIP_PERF_ARTIFACT_DIR
     || path.join(ROOT, 'output', 'performance');
   fs.mkdirSync(outDir, { recursive: true });

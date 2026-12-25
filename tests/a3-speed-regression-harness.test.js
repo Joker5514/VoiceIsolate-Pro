@@ -91,7 +91,9 @@ describe('A3 speed regression harness', () => {
     expect(pkg.scripts['perf:head-cap-checksum']).toBe('node scripts/perf/head-cap-checksum.cjs');
     const checksum = fs.readFileSync(path.join(ROOT, 'scripts/perf/head-cap-checksum.cjs'), 'utf8');
     expect(checksum).not.toMatch(/\/opt\/cursor/);
-    expect(checksum).toMatch(/flagOffMatchesBase && report\.flagOnMatchesFlagOff/);
+    expect(checksum).toMatch(/MULTI_HEAD_CHAIN = Object\.freeze\(\['bsrnn_vocals', 'rnnoise'\]\)/);
+    expect(checksum).toMatch(/multiHeadChain\.flagOffMatchesBase/);
+    expect(checksum).toMatch(/multiHeadChain\.flagOnMatchesFlagOff/);
     expect(checksum).toMatch(/if \(!report\.identical\) process\.exit\(1\)/);
   });
 
