@@ -235,6 +235,7 @@ Every slider row (range + number + reset + lock, built by `createDspSliderRow` i
 | `btnZoomToSelection` / `btnClearSelection` / `btnSelectedPlayback` | Zoom the canvas to the selection / clear it / play it | Premium workspace selection tools |
 | Engineer nav (`data-nav`) | Switch Engineer sections | Premium workspace nav handling |
 | `fullscreenSpectroBtn` | Fullscreen spectrogram view | Visuals bootstrap fullscreen handling |
+| `vip3dPlayBtn` / `vip3dRawBtn` / `vip3dIsoBtn` | 3D signal visualizer play/pause and raw-vs-isolated source mode | Signal 3D visualizer controls (view/playback only, no processing parameter) |
 | `vizIsoConfirmBtn` / `vizIsoConfirmCancel` | Confirm / cancel a visual frequency-band isolation | `_applyPendingIsolation()` / clear pending isolation + `vip:isolationBandClear` |
 
 ### Target speaker (dynamically mounted into `#targetSpeakerPanel`)
@@ -258,6 +259,7 @@ Every slider row (range + number + reset + lock, built by `createDspSliderRow` i
 | `auditLogBtn` | Download the processing audit log | `downloadAuditLog()`; disabled until log entries exist |
 | `saveDriveBtn` | Upload the processed export to Google Drive | `GoogleDriveBridge` + Firebase Google Auth (`drive.file` scope); export only, never called from MLWorker / worklets / Process |
 | `projectSelect` / `newProjectBtn` / `libraryRefreshBtn` | Project switching, creation, and library refresh | `FileLibraryUI` project/library handling |
+| `libraryPruneBtn` | Remove unavailable library entries (metadata only; file data already missing) | `FileLibraryUI` prune handling; hidden until unavailable entries exist |
 | `exportProjectPackBtn` / `importProjectPackBtn` | Export / import a `.vippack` for desktop/Android handoff | `FileLibraryUI` pack handling |
 
 ### View-only controls (no processing parameter)
