@@ -27,7 +27,10 @@ describe('MLWorker deepfilternet strategy', () => {
         expect(out.noise[ch][i]).toBeCloseTo(input[i] - out.clean[ch][i], 6);
       }
     }
-  });
+    // Composite DFN3 inference (3 pinned sessions x 2 channels) exceeds
+    // Jest's 5s default on constrained hardware; sibling heavy-ML suites
+    // use 120s. Assertions unchanged.
+  }, 120000);
 
   it('suppresses a noise-only input by more than 20 dB', async () => {
     const noise = S.whiteNoise(48000, 12);
