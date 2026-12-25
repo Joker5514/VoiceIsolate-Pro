@@ -35,8 +35,39 @@ describe('A2 platform asset-hash parity', () => {
     }
   });
 
+  test('shared set covers the offline shell prepare/verify require (E2 refresh)', async () => {
+    const { SHARED_ASSETS } = await import('../scripts/hash-platform-assets.mjs');
+    // 16-file A2 set grew to the full prepare/verify shell; pin the gaps
+    // that used to ship unchecked (landing.css, engineer-boot, ORT pair…).
+    expect(SHARED_ASSETS).toHaveLength(49);
+    expect(new Set(SHARED_ASSETS).size).toBe(SHARED_ASSETS.length);
+    for (const rel of [
+      'landing.css', 'transport-polish.css', 'app/engineer-boot.js',
+      'app/slider-map.js', 'app/workflow-tier.js', 'app/whisper-hunter.js',
+      'app/sw.js', 'app/style.css', 'app/workstation-premium.css',
+      'app/models-manifest.json', 'fonts/Geist-Variable.woff2',
+      'src/workers/GateProcessor.js', 'src/workers/Htd11kWorkerCore.js',
+      'src/workers/SpeakerEmbeddingWorker.js', 'src/presentation/DspSlider.js',
+      'lib/ort-wasm-simd-threaded.wasm', 'lib/ort-wasm-simd-threaded.mjs',
+      'lib/ort-wasm-simd-threaded.jsep.mjs', 'lib/react-mini.js',
+    ]) {
+      expect(SHARED_ASSETS).toContain(rel);
+    }
+    // Android-only / deliberately excluded files never enter parity:
+    // the offline marker, Demucs/SAM weights Android must not ship.
+    for (const rel of SHARED_ASSETS) {
+      expect(rel).not.toMatch(/vip-android\.json|demucs|sam_audio|\.onnx$/);
+    }
+    // Prepare + verify merge the same list, so the three cannot drift.
+    for (const script of ['prepare-android-complete.mjs', 'verify-android-complete.mjs']) {
+      const src = fs.readFileSync(path.join(ROOT, 'scripts', script), 'utf8');
+      expect(src).toContain("import { SHARED_ASSETS } from './hash-platform-assets.mjs'");
+      expect(src).toContain('...SHARED_ASSETS');
+    }
+  });
+
   test('comparePlatformAssetHashes fails closed on a mismatched Android file', async () => {
-    const { comparePlatformAssetHashes } = await import('../scripts/hash-platform-assets.mjs');
+    const { comparePlatformAssetHashes, SHARED_ASSETS } = await import('../scripts/hash-platform-assets.mjs');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vip-a2-hash-'));
     const web = path.join(dir, 'web');
     const android = path.join(dir, 'android');
@@ -44,14 +75,7 @@ describe('A2 platform asset-hash parity', () => {
       fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
       fs.writeFileSync(path.join(root, rel), body);
     };
-    const files = [
-      'index.html', 'landing.js', 'landing-v3.css', 'ui-polish.css',
-      'mobile-fit.css', 'stems-overhaul.css', 'app/index.html', 'app/app.js',
-      'app/engineer-console.js', 'app/engineer-console.css',
-      'app/premium-audio-control.css', 'app/signature-3d-visualizer.js',
-      'app/ui-overhaul.css', 'src/workers/MLWorker.js', 'lib/ort.min.js',
-      'lib/ort-wasm-simd-threaded.jsep.wasm',
-    ];
+    const files = SHARED_ASSETS;
     for (const rel of files) {
       write(web, rel, `web-${rel}`);
       write(android, rel, `web-${rel}`);
@@ -62,6 +86,25 @@ describe('A2 platform asset-hash parity', () => {
     expect(report.ok).toBe(false);
     const digest = crypto.createHash('sha256').update('web-landing.js').digest('hex');
     expect(report.trees.web.files['landing.js']).toBe(digest);
+  });
+
+  test('identical web/Android/Electron trees pass; a dropped shared file fails', async () => {
+    const { comparePlatformAssetHashes, SHARED_ASSETS } = await import('../scripts/hash-platform-assets.mjs');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vip-e2-hash-'));
+    const trees = {};
+    for (const name of ['web', 'android', 'electron']) {
+      trees[name] = path.join(dir, name);
+      for (const rel of SHARED_ASSETS) {
+        const abs = path.join(trees[name], rel);
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
+        fs.writeFileSync(abs, `shared-${rel}`);
+      }
+    }
+    expect(comparePlatformAssetHashes(trees).ok).toBe(true);
+    fs.unlinkSync(path.join(trees.android, 'app/engineer-boot.js'));
+    const report = comparePlatformAssetHashes(trees);
+    expect(report.ok).toBe(false);
+    expect(report.missing).toContainEqual({ platform: 'android', file: 'app/engineer-boot.js' });
   });
 
   test('electron asar extraction failure reason is surfaced, never a match', async () => {

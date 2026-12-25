@@ -16,6 +16,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { androidModelFiles } from './generate-model-manifests.mjs';
+import { SHARED_ASSETS } from './hash-platform-assets.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BUILD = path.join(ROOT, 'build');
@@ -87,6 +88,9 @@ const REQUIRED_PATHS = [
   'src/presentation/DspSlider.js',
   'lib/ort.min.js',
   'lib/react-mini.js',
+  // Every asset-hash parity file must exist in build/ before cap sync, so
+  // `assets:hash-parity` can never pass on a shell prepare did not check.
+  ...SHARED_ASSETS,
 ];
 
 function rmIfExists(p) {

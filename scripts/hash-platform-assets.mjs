@@ -5,6 +5,21 @@
  * as absent; they are never treated as a match. The Electron tree is never
  * aliased to web `build/` — that would make parity tautological.
  *
+ * `SHARED_ASSETS` is the single source for the parity set: it covers every
+ * shell file `prepare-android-complete.mjs` / `verify-android-complete.mjs`
+ * require offline (landing, Engineer shell, worklets, ORT, fonts), minus
+ * Android-only files (`vip-android.json`, the download stub) and models
+ * (Android deliberately excludes Demucs/SAM weights; model integrity is
+ * manifest-validated elsewhere). Both Android scripts merge this list into
+ * their required sets so the three lists cannot drift apart again.
+ *
+ * Run order matters: `pnpm android:prepare` patches `build/index.html`
+ * offline (CDN fonts stripped, download link rewritten) before
+ * `npx cap sync android`, so web↔Android parity compares the post-prepare
+ * `build/` against the synced assets. An Electron package built from a
+ * pre-prepare `build/` will mismatch `index.html` by that offline patch —
+ * rebuild Electron from the same prepared tree, or expect that one diff.
+ *
  * Usage: node scripts/hash-platform-assets.mjs [--json]
  */
 import crypto from 'node:crypto';
@@ -15,24 +30,66 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const SHARED = [
+export const SHARED_ASSETS = [
+  // Landing shell
   'index.html',
   'landing.js',
+  'landing.css',
   'landing-v3.css',
+  'transport-polish.css',
   'ui-polish.css',
   'mobile-fit.css',
   'stems-overhaul.css',
+  // Engineer shell (one console on Web · Android · Desktop)
   'app/index.html',
   'app/app.js',
+  'app/engineer-boot.js',
   'app/engineer-console.js',
   'app/engineer-console.css',
+  'app/slider-map.js',
+  'app/workflow-tier.js',
+  'app/whisper-hunter.js',
+  'app/sw.js',
+  'app/style.css',
+  'app/workstation-premium.css',
   'app/premium-audio-control.css',
   'app/signature-3d-visualizer.js',
   'app/ui-overhaul.css',
+  'app/models-manifest.json',
+  'fonts/Geist-Variable.woff2',
+  'fonts/GeistMono-Variable.woff2',
+  'fonts/instrument-serif-latin-400-italic.woff2',
+  // Workers / worklets shipped offline on every platform. Hashing the HTD
+  // worker core does not enable it: HTD stays opt-in and mono never routes
+  // to HTD; BSRNN remains the default separator.
   'src/workers/MLWorker.js',
+  'src/workers/GateProcessor.js',
+  'src/workers/DeEsserProcessor.js',
+  'src/workers/TruePeakLimiterProcessor.js',
+  'src/workers/EngineerSpectralControls.js',
+  'src/workers/HfPostFilter.js',
+  'src/workers/MainsHumFilter.js',
+  'src/workers/BandlimitedResampler.js',
+  'src/workers/DeepFilterNet.js',
+  'src/workers/GtcrnEnhancer.js',
+  'src/workers/InaSegmenter.js',
+  'src/workers/Htd11kWorkerCore.js',
+  'src/workers/SileroVadTrim.js',
+  'src/workers/HarmonicTracker.js',
+  'src/workers/SpeakerEmbeddingWorker.js',
+  'src/workers/SpeakerFeatures.js',
+  'src/presentation/DspSlider.js',
+  // ORT runtime (plain + JSEP variants; prepare/verify require the plain
+  // pair, the JSEP pair is what ort.min.js loads first)
   'lib/ort.min.js',
+  'lib/ort-wasm-simd-threaded.wasm',
+  'lib/ort-wasm-simd-threaded.mjs',
   'lib/ort-wasm-simd-threaded.jsep.wasm',
+  'lib/ort-wasm-simd-threaded.jsep.mjs',
+  'lib/react-mini.js',
 ];
+
+const SHARED = SHARED_ASSETS;
 
 const ELECTRON_UNPACKED = [
   path.join('dist', 'electron', 'win-unpacked'),
