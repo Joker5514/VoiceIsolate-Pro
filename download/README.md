@@ -3,9 +3,10 @@
 Large installers are **not committed to git**. End-user binaries are published through [GitHub Releases](https://github.com/Joker5514/VoiceIsolate-Pro/releases), and the web download hub is https://voice-isolate-pro.vercel.app/download/.
 
 **Repository version:** `25.0.2` · native build number `250002`  
-**Latest published release:** [`v25.0.3`](https://github.com/Joker5514/VoiceIsolate-Pro/releases/tag/v25.0.3)  
+**GitHub `releases/latest` (non-prerelease):** [`v25.0.3`](https://github.com/Joker5514/VoiceIsolate-Pro/releases/tag/v25.0.3) — the Android APK below is a newer prerelease, not a `v25.0.3` asset  
 **Release published:** `2026-09-09T23:31:43Z`  
-**Reviewed source:** `adc5c4fd96ee5859cbf4e285c7ceb2b533889e8d`
+**Reviewed source:** `adc5c4fd96ee5859cbf4e285c7ceb2b533889e8d`  
+**Audit `origin/main` snapshot (2026-12-25):** `5d8b9a534cfe7a9402b513e1b5fae0cb8d052507`
 
 Desktop browsers, Android browsers, Capacitor Android, and Electron Windows share one upload-only shell. The published assets below are valid downloads and predate reviewed `main`. See [`docs/releases/release-provenance.json`](../docs/releases/release-provenance.json) before making any cross-platform same-build claim.
 
@@ -13,8 +14,8 @@ Desktop browsers, Android browsers, Capacitor Android, and Electron Windows shar
 
 | Channel | URL |
 |---|---|
-| Latest | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk |
-| Pinned `v25.0.3` | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk |
+| Current published APK (prerelease, not `releases/latest`) | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk |
+| Pinned `v25.0.2-debug-20261219` | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk |
 | Historical releases | https://github.com/Joker5514/VoiceIsolate-Pro/releases |
 
 Published asset:
@@ -39,7 +40,7 @@ WebView debugging is controlled by `BuildConfig.DEBUG`; release builds must keep
 
 | Channel | URL |
 |---|---|
-| Latest | https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest/download/VoiceIsolate-Pro-25.0.2-win-x64.exe |
+| Via GitHub `releases/latest` (currently `v25.0.3`, 2026-09-09) | https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest/download/VoiceIsolate-Pro-25.0.2-win-x64.exe |
 | Pinned `v25.0.3` | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.3/VoiceIsolate-Pro-25.0.2-win-x64.exe |
 | Historical releases | https://github.com/Joker5514/VoiceIsolate-Pro/releases |
 

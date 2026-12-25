@@ -127,10 +127,11 @@ describe('vercel.json — Content-Security-Policy header', () => {
     expect(directives['script-src']).toContain("'self'");
   });
 
-  test("script-src does NOT include 'unsafe-inline' on non-legacy paths (CLAUDE.md §1.1)", () => {
-    // The non-legacy CSP rule mirrors server/securityHeaders.js: 'unsafe-inline'
-    // is scoped to the frozen /app shell only (blueprint/docs have no inline scripts).
+  test("script-src does NOT include 'unsafe-inline' anywhere (CLAUDE.md §1.1)", () => {
+    // One strict policy on every path: the /app shell's inline blocks were
+    // extracted to same-origin files, retiring the scoped exception.
     expect(directives['script-src']).not.toContain("'unsafe-inline'");
+    expect(directives['script-src-attr']).toContain("'none'");
   });
 
   test('CSP includes hardening directives aligned with dev (object-src/base-uri/form-action)', () => {
@@ -218,7 +219,7 @@ describe('vercel.json — Content-Security-Policy header', () => {
   });
 });
 
-describe('vercel.json — legacy /app CSP keeps scoped unsafe-inline', () => {
+describe('vercel.json — /app CSP is strict like every other path', () => {
   let directives;
 
   beforeAll(() => {
@@ -230,11 +231,12 @@ describe('vercel.json — legacy /app CSP keeps scoped unsafe-inline', () => {
     directives = parseCSP(cspEntry.value);
   });
 
-  test("legacy script-src retains 'unsafe-inline' for the frozen Engineer Mode shell", () => {
-    expect(directives['script-src']).toContain("'unsafe-inline'");
+  test("/app script-src has no 'unsafe-inline' (inline blocks extracted)", () => {
+    expect(directives['script-src']).not.toContain("'unsafe-inline'");
+    expect(directives['script-src-attr']).toContain("'none'");
   });
 
-  test("legacy script-src still includes 'self' and 'wasm-unsafe-eval'", () => {
+  test("/app script-src still includes 'self' and 'wasm-unsafe-eval'", () => {
     expect(directives['script-src']).toContain("'self'");
     expect(directives['script-src']).toContain("'wasm-unsafe-eval'");
   });
@@ -384,8 +386,9 @@ describe('deploy/render.yaml — Content-Security-Policy header', () => {
     expect(directives['script-src']).toContain("'self'");
   });
 
-  test("script-src includes 'unsafe-inline'", () => {
-    expect(directives['script-src']).toContain("'unsafe-inline'");
+  test("script-src excludes 'unsafe-inline' and inline handlers", () => {
+    expect(directives['script-src']).not.toContain("'unsafe-inline'");
+    expect(directives['script-src-attr']).toContain("'none'");
   });
 
   test('script-src does not include external CDN domains (privacy-first)', () => {
@@ -546,13 +549,11 @@ describe('Cross-platform CSP consistency — vercel.json vs deploy/render.yaml',
     expect(renderScript).not.toContain('https://cdn.jsdelivr.net');
   });
 
-  test("Vercel non-legacy script-src drops 'unsafe-inline'; Render (glob-only) keeps it", () => {
-    // Vercel scopes 'unsafe-inline' to the legacy /app shell via path-specific
-    // rules (mirrors server/securityHeaders.js). Render's static headers are
-    // glob-only (path: /*) and serve the same bundle including the inline /app
-    // shell, so it retains one permissive CSP. Vercel is the primary host.
+  test("neither platform grants 'unsafe-inline' scripts", () => {
+    // The /app shell no longer ships inline scripts, so even Render's
+    // glob-only header can carry the same strict policy as Vercel.
     expect(vercelDirectives['script-src']).not.toContain("'unsafe-inline'");
-    expect(renderDirectives['script-src']).toContain("'unsafe-inline'");
+    expect(renderDirectives['script-src']).not.toContain("'unsafe-inline'");
   });
 
   test("both platforms set default-src to 'self'", () => {

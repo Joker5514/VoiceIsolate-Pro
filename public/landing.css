@@ -927,6 +927,11 @@ input[type="range"]:disabled { opacity: 0.34; cursor: not-allowed; }
 }
 .speaker-card:hover { border-color: var(--border-red); }
 .speaker-card-muted { opacity: 0.42; }
+.speaker-uncertainty {
+  grid-column: 1 / -1;
+  margin: 0 0 4px;
+  color: var(--text-dim);
+}
 
 .speaker-card-header { display: flex; align-items: center; gap: 8px; }
 

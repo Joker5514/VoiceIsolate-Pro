@@ -186,7 +186,7 @@ describe('live diagnostics', () => {
 
   test('both pages mount the shared panel and logs omit raw audio', async () => {
     expect(read('public/landing.js')).toContain("mountLiveDiagnostics('stems')");
-    expect(read('public/app/index.html')).toContain("mountLiveDiagnostics('engineer')");
+    expect(read('public/app/engineer-boot.js')).toContain("mountLiveDiagnostics('engineer')");
     document.body.replaceChildren();
     diagnostics.clearLiveDiagnostics();
     diagnostics.mountLiveDiagnostics('stems');

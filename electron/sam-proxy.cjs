@@ -5,7 +5,7 @@
  *
  * The renderer cannot use http://127.0.0.1:<port> itself: the worker answers
  * no CORS preflight and refuses any request with an Origin header, so no page
- * can drive it (the web CSP also blocks it; the vip:// handler sets no CSP).
+ * can drive it (the web and vip:// CSPs also block it via connect-src).
  * The renderer instead hands PCM to the main process over IPC; this module
  * validates the request and talks to the worker on a fixed loopback host and
  * fixed paths only.

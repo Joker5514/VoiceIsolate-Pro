@@ -6,13 +6,14 @@
  * but no CSP, relying on sam-proxy.cjs hardening alone (CLAUDE.md §9). This
  * module gives the custom protocol the same script discipline as the web.
  *
- * Two policy scopes, mirroring server/securityHeaders.js exactly:
- *  - strict — landing and every new surface (no inline scripts);
- *  - legacy — /app, /blueprint, /docs keep the same temporary, explicitly
- *    scoped 'unsafe-inline' script exception the web grants them (the
- *    Engineer shell still contains inline <script> blocks and an inline
- *    import map). If that exception is ever removed on the web, remove it
- *    here in the same change.
+ * One strict policy for every surface, mirroring server/securityHeaders.js
+ * exactly: no inline scripts anywhere. The Engineer shell's former inline
+ * blocks (and its import map) were extracted to same-origin files under
+ * public/app/ (three-loader.js, engineer-boot.js, module-error-guard.js,
+ * boot-splash-dismiss.js, resize-observer-guard.js), which retired the
+ * scoped 'unsafe-inline' exception this module used to grant /app,
+ * /blueprint and /docs. Do not reintroduce it: a new inline block belongs
+ * in an external file, not in a CSP exception.
  *
  * Differences from the web CSP, and why:
  *  - no Vercel Blob hosts: Electron serves models from the local build via
@@ -28,53 +29,15 @@
  */
 'use strict';
 
-const SCRIPT_SRC_STRICT = "script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com https://apis.google.com https://accounts.google.com";
-const SCRIPT_SRC_LEGACY = "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.gstatic.com https://apis.google.com https://accounts.google.com";
+const SCRIPT_SRC = "script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com https://apis.google.com https://accounts.google.com";
 
-/** Paths still allowed inline scripts during the legacy-UI migration (web parity). */
-const LEGACY_INLINE_PREFIXES = ['/app', '/blueprint', '/docs'];
-
-function isLegacyInlinePath(pathname) {
-  return LEGACY_INLINE_PREFIXES.some(
-    (p) => pathname === p || pathname.startsWith(`${p}/`)
-  );
-}
-
-/**
- * Normalize a URL pathname for the legacy-scope decision (VIP-025).
- *
- * `new URL()` already resolves literal and %2e dot segments, but it
- * does NOT treat an encoded separator as a separator: the pathname of
- * `vip://app/app/..%2findex.html` is still `/app/..%2findex.html`,
- * which starts with `/app/` and used to earn the legacy exception —
- * while `resolveVipPath` in main.cjs decodes it to `/app/../index.html`
- * and serves the LANDING page. Landing content with `unsafe-inline`
- * is exactly the "exception weakens the main policy" hole this scope
- * must not have. So decode once, then resolve `.`/`..` segments over
- * both `/` and `\` (the packaged app runs on Windows, where `\` is a
- * separator too), and decide the scope from the normalized path —
- * the same file the handler actually serves.
- */
-function normalizeScopePath(pathname) {
-  let decoded = pathname;
-  try {
-    decoded = decodeURIComponent(pathname);
-  } catch {
-    decoded = pathname;
-  }
-  const parts = [];
-  for (const seg of decoded.split(/[\\/]+/)) {
-    if (seg === '' || seg === '.') continue;
-    if (seg === '..') parts.pop();
-    else parts.push(seg);
-  }
-  return `/${parts.join('/')}`;
-}
-
-function buildVipCsp({ allowLegacyInline }) {
+function buildVipCsp() {
   return [
     "default-src 'self'",
-    allowLegacyInline ? SCRIPT_SRC_LEGACY : SCRIPT_SRC_STRICT,
+    SCRIPT_SRC,
+    // No inline event-handler attributes either (the one onclick in the
+    // Engineer shell was rewired in engineer-boot.js).
+    "script-src-attr 'none'",
     "style-src 'self' 'unsafe-inline'",
     "font-src 'self'",
     "img-src 'self' data: blob:",
@@ -89,31 +52,26 @@ function buildVipCsp({ allowLegacyInline }) {
   ].join('; ');
 }
 
-/** Strict policy (landing / new surfaces). */
-const VIP_CSP = buildVipCsp({ allowLegacyInline: false });
+/** The one strict policy, served on every vip:// response. */
+const VIP_CSP = buildVipCsp();
 
 /**
- * @param {string} [requestUrl] full vip:// URL — path decides the legacy scope
  * @returns {Readonly<Record<string, string>>} security headers for one vip:// response
  */
-function vipSecurityHeaders(requestUrl = '') {
-  let pathname = '';
-  try {
-    pathname = new URL(requestUrl).pathname || '/';
-  } catch {
-    pathname = '/';
-  }
-  // Scope from the normalized path — the file actually served — not
-  // the raw URL spelling (see normalizeScopePath).
-  pathname = normalizeScopePath(pathname);
+function vipSecurityHeaders() {
   return {
-    'Content-Security-Policy': buildVipCsp({ allowLegacyInline: isLegacyInlinePath(pathname) }),
+    'Content-Security-Policy': VIP_CSP,
     // COOP/COEP required for SharedArrayBuffer (worklets / OLA).
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Cross-Origin-Embedder-Policy': 'require-corp',
     'Cross-Origin-Resource-Policy': 'same-origin',
     'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    // Live-microphone ingestion is architecturally forbidden (CLAUDE.md
+    // section 1.1); deny the device permissions outright, web parity.
+    'Permissions-Policy': 'microphone=(), camera=(), geolocation=()',
   };
 }
 
-module.exports = { VIP_CSP, vipSecurityHeaders, isLegacyInlinePath, buildVipCsp, normalizeScopePath };
+module.exports = { VIP_CSP, vipSecurityHeaders, buildVipCsp };

@@ -20,6 +20,14 @@ const Paywall = (() => {
     const doc = new DOMParser().parseFromString(html, 'text/html');
     // Remove any script/object/embed nodes the parser may have retained
     doc.querySelectorAll('script,object,embed,iframe').forEach(n => n.remove());
+    // Inline handlers are blocked by CSP (script-src-attr 'none') and are an
+    // injection vector if markup ever carries untrusted text: strip them.
+    // Paywall actions ride data-paywall-action + the delegated listener below.
+    doc.querySelectorAll('*').forEach(n => {
+      for (const attr of [...n.attributes]) {
+        if (/^on/i.test(attr.name)) n.removeAttribute(attr.name);
+      }
+    });
     el.innerHTML = doc.body.innerHTML;
   }
 
@@ -83,10 +91,10 @@ const Paywall = (() => {
       : isCurrentTier
         ? `<button class="vip-cta vip-cta-current" disabled>✓ Active Plan</button>`
         : tier === 'ENTERPRISE'
-          ? `<button class="vip-cta vip-cta-enterprise" onclick="Paywall.contactSales()">Contact Sales</button>`
+          ? `<button class="vip-cta vip-cta-enterprise" data-paywall-action="contactSales">Contact Sales</button>`
           : `
-            <button class="vip-cta vip-cta-trial" onclick="Paywall.startTrial('${tier}')">Start 14-Day Free Trial</button>
-            <button class="vip-cta vip-cta-upgrade" style="background:${tierDef.color}" onclick="Paywall.checkout('${tier}', '${_billingCycle}')">
+            <button class="vip-cta vip-cta-trial" data-paywall-action="startTrial" data-tier="${tier}">Start 14-Day Free Trial</button>
+            <button class="vip-cta vip-cta-upgrade" style="background:${tierDef.color}" data-paywall-action="checkout" data-tier="${tier}" data-cycle="${_billingCycle}">
               Upgrade to ${tierDef.name} — $${price}/mo
             </button>
           `;
@@ -128,21 +136,21 @@ const Paywall = (() => {
     return `
       <div id="vip-paywall-modal" class="vip-modal-overlay" role="dialog" aria-modal="true" aria-label="Upgrade VoiceIsolate Pro">
         <div class="vip-modal-container">
-          <button class="vip-modal-close" onclick="Paywall.closeModal()" aria-label="Close">✕</button>
+          <button class="vip-modal-close" data-paywall-action="closeModal" aria-label="Close">✕</button>
           <div class="vip-modal-header">
             <h2>Upgrade VoiceIsolate Pro</h2>
             <p>Unlock studio-grade audio processing — 100% local, zero cloud inference.</p>
             <div class="vip-billing-toggle">
               <button class="vip-toggle-btn ${_billingCycle === 'monthly' ? 'active' : ''}"
-                      onclick="Paywall.setBillingCycle('monthly')">Monthly</button>
+                      data-paywall-action="setBillingCycle" data-cycle="monthly">Monthly</button>
               <button class="vip-toggle-btn ${_billingCycle === 'annual' ? 'active' : ''}"
-                      onclick="Paywall.setBillingCycle('annual')">Annual <span class="vip-save-tag">Save up to 30%</span></button>
+                      data-paywall-action="setBillingCycle" data-cycle="annual">Annual <span class="vip-save-tag">Save up to 30%</span></button>
             </div>
           </div>
           <div class="vip-pricing-grid">${cards}</div>
           <div class="vip-modal-footer">
             <p>🔒 Secure checkout via Stripe &nbsp;·&nbsp; Cancel anytime &nbsp;·&nbsp; 30-day money-back guarantee</p>
-            <p>Have a license key? <a href="#" onclick="Paywall.showLicenseInput()">Enter it here</a></p>
+            <p>Have a license key? <a href="#" data-paywall-action="showLicenseInput">Enter it here</a></p>
           </div>
         </div>
       </div>
@@ -161,7 +169,7 @@ const Paywall = (() => {
           <span class="vip-gate-tier" style="color:${color}">${tierDef?.name || requiredTier}</span> or higher.
         </div>
         <button class="vip-gate-btn" style="background:${color}"
-                onclick="Paywall.openModal('${requiredTier}')">
+                data-paywall-action="openModal" data-tier="${requiredTier}">
           Upgrade to Unlock
         </button>
       </div>
@@ -174,10 +182,10 @@ const Paywall = (() => {
     return `
       <div id="vip-trial-banner" class="vip-trial-banner" style="--tier-color:${tierDef?.color || '#6366f1'}">
         <span>🎉 ${tier} Trial — <strong>${daysRemaining} days</strong> remaining</span>
-        <button onclick="Paywall.checkout('${tier}', 'monthly')" class="vip-trial-upgrade-btn">
+        <button data-paywall-action="checkout" data-tier="${tier}" data-cycle="monthly" class="vip-trial-upgrade-btn">
           Subscribe to Keep Access →
         </button>
-        <button onclick="document.getElementById('vip-trial-banner').remove()" class="vip-trial-dismiss">✕</button>
+        <button data-paywall-action="dismissTrialBanner" class="vip-trial-dismiss">✕</button>
       </div>
     `;
   }
@@ -477,7 +485,7 @@ const Paywall = (() => {
         <div class="vip-license-input-group">
           <input type="text" class="vip-license-input" id="vip-license-key-input"
                  placeholder="Enter license key (e.g. eyJ...)" />
-          <button class="vip-license-submit" onclick="Paywall.submitLicenseKey()">Activate</button>
+          <button class="vip-license-submit" data-paywall-action="submitLicenseKey">Activate</button>
         </div>
       `); // SEC-02: insertAdjacentHTML avoids full re-parse
     },
@@ -568,6 +576,23 @@ const Paywall = (() => {
       `); // SEC-02
     },
   };
+
+  // Delegated click handling for data-paywall-action (CSP: no inline
+  // onclick handlers). Installed once; covers modal, gate, banner and the
+  // license form, including markup re-rendered by setBillingCycle.
+  if (typeof document !== 'undefined') {
+    document.addEventListener('click', (event) => {
+      const el = event.target?.closest?.('[data-paywall-action]');
+      if (!el) return;
+      const { paywallAction: action, tier, cycle } = el.dataset;
+      if (action === 'dismissTrialBanner') {
+        document.getElementById('vip-trial-banner')?.remove();
+        return;
+      }
+      if (action === 'showLicenseInput') event.preventDefault();
+      if (typeof PW[action] === 'function') PW[action](tier ?? cycle, cycle);
+    });
+  }
 
   // Expose createDemoToken for demo checkout
   if (typeof window !== 'undefined') {

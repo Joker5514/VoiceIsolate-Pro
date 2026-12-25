@@ -57,6 +57,7 @@ This index separates **current implementation/release truth** from historical au
 | [`guides/ANALYSIS_CONTRACTS.md`](guides/ANALYSIS_CONTRACTS.md) | Analysis snapshot contract, coordinator routing, freshness |
 | [`guides/PHASE0_BASELINE.md`](guides/PHASE0_BASELINE.md) | Phase 0 baseline: PR #885 facts, main-branch verification |
 | [`guides/VIP_REGISTER.md`](guides/VIP_REGISTER.md) | VIP item status with evidence pointers |
+| [`guides/ISSUE_886_TRIAGE.md`](guides/ISSUE_886_TRIAGE.md) | 2026-12-25 remaining #886 items: Medusa-doable vs Randy-only |
 | [`guides/CORPUS_THRESHOLDS.md`](guides/CORPUS_THRESHOLDS.md) | Corpus evaluation bars (written before the eval) |
 | [`guides/CORPUS_EVALUATION.md`](guides/CORPUS_EVALUATION.md) | Corpus evaluation results: no chain meets all bars |
 | [`guides/LISTENING_RUBRIC.md`](guides/LISTENING_RUBRIC.md) | Blinded listening pairs: dimensions + win rule |

@@ -7,14 +7,13 @@
  * The other browser smokes already run against server.js, which applies
  * the real securityHeaders middleware — so their passes are also passes
  * under the dev-server CSP. This smoke pins the policy itself in a real
- * Chromium: the headers actually served, the strict-vs-legacy scoping,
+ * Chromium: the headers actually served, the one strict policy on every path,
  * and proof the policy bites (not just that nothing broke):
  *
  *   - / (landing) serves strict CSP: script-src has no 'unsafe-inline'.
- *   - /app/ (legacy Engineer shell) serves the scoped 'unsafe-inline'
- *     exception documented in server/securityHeaders.js — and only
- *     there. If the migration finishes and the exception is removed,
- *     this check must be updated, not deleted.
+ *   - /app/ (Engineer shell) serves the same strict policy: its inline
+ *     blocks were extracted to same-origin files, so no path carries an
+ *     'unsafe-inline' script exception.
  *   - No CSP-violation console messages on load of either page.
  *   - An injected inline script on the strict path is blocked (probe
  *     stays undefined AND a CSP console error appears).
@@ -146,11 +145,12 @@ function waitForServer(base, timeoutMs = 20000) {
     await page.waitForTimeout(500);
     check(cspViolations().some((t) => /connect-src/.test(t)), 'third-party fetch refused by connect-src');
 
-    // Legacy path: Engineer shell keeps its scoped exception, and only it.
+    // Engineer shell: same strict policy as the landing page.
     consoleTexts.length = 0;
     const appResp = await page.goto(`${BASE}/app/`, { waitUntil: 'load' });
     const appCsp = cspOf(appResp.headers());
-    check(scriptSrcOf(appCsp).includes("'unsafe-inline'"), 'engineer path keeps scoped unsafe-inline exception (legacy shell)');
+    check(!scriptSrcOf(appCsp).includes("'unsafe-inline'"), 'engineer path serves strict script-src (no unsafe-inline)');
+    check(appCsp.includes("script-src-attr 'none'"), 'engineer path blocks inline handlers');
     await page.waitForTimeout(1000);
     const canvasPresent = await page.locator('#engineerWaveCanvas').count();
     check(canvasPresent > 0, 'engineer shell loads under its CSP (wave canvas present)');

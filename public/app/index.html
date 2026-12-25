@@ -9,50 +9,8 @@
   <link rel="icon" href="/icon.jpg" />
   <link rel="stylesheet" href="precision-studio.css" />
   <!-- onnxruntime-web is loaded locally from /lib/ort.min.js — never from CDN -->
-  <script type="importmap">{ "imports": { "three": "/lib/three.module.min.js" } }</script>
-  <script type="module">
-    /*
-      Three.js is ~747 KB (three.module.min.js + three.core.min.js) and is only
-      needed by the topo / swarm 3D visualizer tabs. Importing it here on every
-      Engineer load spent that transfer before the audio pipeline was even
-      ready. It is now pulled on first use instead: visuals-bootstrap.js calls
-      VIP_ensureThree() when a 3D tab is opened and re-syncs on vip:three-ready.
-      Still vendored and same-origin — no CDN (CLAUDE.md §1.1).
-    */
-    let threePromise = null;
-    globalThis.VIP_ensureThree = function VIP_ensureThree() {
-      if (globalThis.THREE) return Promise.resolve(globalThis.THREE);
-      threePromise ||= import('three').then((m) => {
-        globalThis.THREE = m;
-        globalThis.dispatchEvent(new Event('vip:three-ready'));
-        return m;
-      }).catch((err) => {
-        threePromise = null; // allow a retry on the next tab activation
-        console.warn('[VIP][visuals] Three.js unavailable:', err?.message || err);
-        return null;
-      });
-      return threePromise;
-    };
-
-    /*
-      Warm the module on idle, but only where the bandwidth is cheap. Measured
-      cost of a cold first-use fetch: 1.5 s on Fast 4G, 15.5 s on Slow 4G,
-      18.7 s on Slow 3G. Prefetching on a fast link removes that wait entirely;
-      skipping it on a slow or metered link keeps the ~750 KB saving for the
-      people who most need it, and those users still get the loading state.
-    */
-    // Positive evidence only. navigator.connection is Chromium-only, so an
-    // absent or unknown value means we do not know the link — and speculatively
-    // spending ~750 KB on an assumption is exactly what the lazy load exists to
-    // avoid. Those users stay lazy and get the loading state instead.
-    const conn = navigator.connection || null;
-    const cheapNetwork = conn?.saveData !== true && conn?.effectiveType === '4g';
-    if (cheapNetwork) {
-      const warm = () => { globalThis.VIP_ensureThree(); };
-      if (typeof requestIdleCallback === 'function') requestIdleCallback(warm, { timeout: 8000 });
-      else setTimeout(warm, 4000);
-    }
-  </script>
+  <!-- No import map: three-loader.js imports the vendored /lib path directly (CSP). -->
+  <script type="module" src="./three-loader.js"></script>
   <link rel="stylesheet" href="ds-tokens.css" />
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="slider-theme.css" />
@@ -66,14 +24,7 @@
   <!-- DSP math (STFT/iSTFT, filters, Wiener NR) on window.DSPCore. Loaded as a
        classic blocking script so the binding is live before any module imports
        evaluate — app.js captures DSP = globalThis.DSPCore at module init. -->
-  <script>
-    // Benign browser warning when canvas layout + ResizeObserver update in the same frame.
-    window.addEventListener('error', function (e) {
-      if (e && e.message && String(e.message).indexOf('ResizeObserver') >= 0) {
-        e.stopImmediatePropagation();
-      }
-    });
-  </script>
+  <script src="./resize-observer-guard.js"></script>
   <script src="/src/core/wav-encoder-impl.js"></script>
   <script src="./dsp-core.js"></script>
   <script src="./ai-intelligence.js"></script>
@@ -135,46 +86,14 @@
       50%      { opacity:0.25; color:#ff3b3b; }
     }
   </style>
-  <script data-vip-guard="true">
-    window._vipModuleErrors = [];
-    window._vipReportError = function(src, err) {
-      window._vipModuleErrors.push({ src: src, err: err });
-      var banner = document.getElementById('vip-boot-error');
-      if (!banner) return;
-      banner.style.display = 'block';
-      banner.innerHTML = '<b>\u26a0 VoiceIsolate Pro \u2014 Module Load Error</b>\n' +
-        window._vipModuleErrors.map(function(e) {
-          return '  [' + e.src + ']  ' + (e.err && e.err.message ? e.err.message : String(e.err));
-        }).join('\n') +
-        '\n\n<small>Open DevTools \u2192 Console for full stack trace.</small>';
-    };
-    window.addEventListener('error', function(e) {
-      if (e.filename) window._vipReportError(e.filename.split('/').pop(), e.error || e.message);
-    });
-    window.addEventListener('unhandledrejection', function(e) {
-      window._vipReportError('unhandledRejection', e.reason);
-    });
-  </script>
+  <script data-vip-guard="true" src="./module-error-guard.js"></script>
 </head>
 <body class="eng-console ec-skin">
   <div id="vip-boot-error"></div>
 
   <div id="status-message" class="status-bar" style="position:fixed;top:-9999px;left:-9999px;width:1px;height:1px;overflow:hidden;opacity:0;" aria-live="polite" aria-atomic="true"></div>
 
-  <script>
-    window._vipDismissBootSplash = function () {
-      var s = document.getElementById('bootSplash');
-      if (!s || s.dataset.dismissed === '1') return;
-      s.dataset.dismissed = '1';
-      s.classList.add('is-complete');
-      s.style.pointerEvents = 'none';
-      s.style.opacity = '0';
-      s.style.display = 'none';
-      s.setAttribute('aria-hidden', 'true');
-    };
-    // Safety net only — app.init() dismisses once bindEvents() completes.
-    setTimeout(window._vipDismissBootSplash, 3000);
-  </script>
+  <script src="./boot-splash-dismiss.js"></script>
 
   <div id="bootSplash" class="boot-splash" aria-hidden="false" role="status" aria-live="polite">
     <div class="boot-splash-card">
@@ -945,7 +864,7 @@
       <details class="card viz-card vip-section" id="vizCard" open>
         <summary class="vip-section-summary viz-hdr">
           <span>Waveform &amp; Spectrum</span>
-          <div class="viz-actions" onclick="event.preventDefault()">
+          <div class="viz-actions">
             <button id="btnVizTabPrev" class="btn btn-xs btn-viz-tab-nav" type="button" aria-label="Previous visualization" title="Previous visualization"><span aria-hidden="true">&#8249;</span></button>
             <button id="btnVizTabNext" class="btn btn-xs btn-viz-tab-nav" type="button" aria-label="Next visualization" title="Next visualization"><span aria-hidden="true">&#8250;</span></button>
             <button id="btnVizMinimize" class="btn btn-xs btn-viz-minimize" type="button" aria-pressed="false" aria-label="Minimize visualizations" title="Minimize visualizations"><span aria-hidden="true">&#8722;</span></button>
@@ -1044,78 +963,7 @@
 
   <div id="toastRegion" aria-live="polite"></div>
 
-  <script type="module">
-    // Offline Engineer pipeline runs through app.js (32-stage Deca-Pass + WhisperHunter).
-    // JobController first so overlay cancel / AbortSignal is available immediately.
-    await import('/src/pipeline/JobController.js').catch(err => {
-      console.warn('[VIP] JobController not loaded:', err);
-    });
-    const _parallel = [
-      './processing-overlay.js',
-      './session-persist.js',
-    ];
-    await Promise.allSettled(_parallel.map(src =>
-      import(src).catch(err => {
-        console.error('[VIP] Failed to load module:', src, err);
-        if (typeof window._vipReportError === 'function') window._vipReportError(src, err);
-      })
-    ));
-    await import('./app.js').catch(err => {
-      console.error('[VIP] Failed to load module: ./app.js', err);
-      if (typeof window._vipReportError === 'function') window._vipReportError('./app.js', err);
-    });
-    import('/src/diagnostics/LiveDiagnostics.js').then((mod) => {
-      mod.mountLiveDiagnostics('engineer');
-      mod.vipLog('info', 'engineer.boot', { page: 'engineer' });
-    }).catch((err) => {
-      console.warn('[VIP] live diagnostics unavailable:', err?.message || err);
-    });
-    // Full-audio analysis workspace (timeline / audition / recommendations)
-    await import('./lib/analysis-workspace.js').catch(err => {
-      console.error('[VIP] Failed to load module: ./lib/analysis-workspace.js', err);
-      if (typeof window._vipReportError === 'function') window._vipReportError('./lib/analysis-workspace.js', err);
-    });
-    await import('./vip-boot.js').catch(err => {
-      console.error('[VIP] Failed to load module: ./vip-boot.js', err);
-      if (typeof window._vipReportError === 'function') window._vipReportError('./vip-boot.js', err);
-    });
-    // Studio console layout (reparents existing IDs; load after workspace for analysis hooks)
-    import('./engineer-console.js').catch(err => {
-      console.warn('[VIP] engineer-console.js not loaded (non-fatal):', err);
-    });
-    import('./vip-enhancements.js').catch(err => {
-      console.error('[VIP] Failed to load module: ./vip-enhancements.js', err);
-      if (typeof window._vipReportError === 'function') window._vipReportError('./vip-enhancements.js', err);
-    });
-    /* vip-fixes.js — transport, A/B, slider search, speed buttons, accordions */
-    import('./vip-fixes.js').catch(err => {
-      console.error('[VIP] Failed to load module: ./vip-fixes.js', err);
-      if (typeof window._vipReportError === 'function') window._vipReportError('./vip-fixes.js', err);
-    });
-    /* Tick marks + snap wiring. The idempotent initializer observes rows that
-       finish mounting after boot, so every canonical DspSlider gets attached. */
-    await import('./slider-ticks.js').then(({ initSliderTicks }) => {
-      initSliderTicks();
-    }).catch(err => {
-      console.warn('[VIP] slider-ticks.js not loaded (non-fatal):', err);
-    });
-    /* debug-menu.js — live system debug panel (` key to toggle) */
-    import('./debug-menu.js').catch(err => {
-      console.warn('[VIP] debug-menu.js not loaded:', err);
-    });
-    /* debug-audit.js — exposes window.VIP_runAudit() for the RUN AUDIT button */
-    import('./debug-audit.js').catch(err => {
-      console.warn('[VIP] debug-audit.js not loaded:', err);
-    });
-    /* premium-workspace.js — unified signal-first UX (Issue #820) */
-    import('./premium-workspace.js').catch(err => {
-      console.warn('[VIP] premium-workspace.js not loaded:', err);
-    });
-    /* signal-canvas-integration.js — Issue #820: bridges SESSION_IMPORTED etc to MLWorker/PlaybackMixer */
-    import('./lib/signal-canvas-integration.js').catch(err => {
-      console.warn('[VIP] signal-canvas-integration.js not loaded:', err);
-    });
-  </script>
+  <script type="module" src="./engineer-boot.js"></script>
 
   <!-- Mobile upload fix: iOS Safari decodeAudioData, AudioContext gesture lock,
        touch-action bleed, MIME accept scope. Loads after all modules are bootstrapped. -->

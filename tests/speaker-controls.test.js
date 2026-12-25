@@ -62,6 +62,12 @@ describe('SpeakerControls', () => {
     expect(cards[0].textContent).toContain('Speaker S1');
     expect(cards[0].textContent).toContain('12.3s');
     expect(cards[1].dataset.speakerId).toBe('S2');
+    const note = container.querySelector('.speaker-uncertainty');
+    expect(note).not.toBeNull();
+    expect(note.getAttribute('role')).toBe('note');
+    expect(note.dataset.uncertainty).toBe('weak');
+    expect(note.textContent).toMatch(/not verified identities/);
+    expect(note.textContent).toMatch(/not identity certainty/);
   });
 
   test('renders an empty notice when no speakers exist', () => {

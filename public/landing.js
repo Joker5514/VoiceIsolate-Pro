@@ -27,6 +27,7 @@ import { SliderUI } from '/src/presentation/SliderUI.js';
 import { LANDING_PRESETS, RT_SLIDER_DEFAULTS } from '/src/core/MixCalibration.js';
 import { SpeakerControls } from '/src/presentation/SpeakerControls.js';
 import { mountDesktopUpdateBanner } from '/src/presentation/DesktopUpdateBanner.js';
+import { classifySpeakerEvidence } from '/src/core/SpeakerUncertainty.js';
 import { LandingVisualizer } from '/src/presentation/LandingVisualizer.js';
 import { QuickCleanUI } from '/src/presentation/QuickCleanUI.js';
 import { AnalysisInsightsUI } from '/src/presentation/AnalysisInsightsUI.js';
@@ -1351,14 +1352,15 @@ async function detectSpeakers(clean, sampleRate) {
     const status = result?.status;
     const reason = result?.reason;
     mixer.loadSpeakerSegments(segments);
-    const count = speakerControls.render(speakers);
+    const count = speakerControls.render(speakers, { segments, method });
     const methodLabel = method === 'onnx' ? 'ONNX embeddings' : method === 'kmeans' ? 'spectral fingerprint' : 'unavailable';
     const degradedNote = status === 'degraded'
       ? ` Degraded${reason ? `: ${String(reason).slice(0, 180)}` : '.'}`
       : '';
+    const uncertainty = classifySpeakerEvidence({ speakers, segments, method });
     setSpeakerStatus(count === 0
       ? `No distinct speakers detected.${degradedNote}`
-      : `${count} speaker${count === 1 ? '' : 's'} detected · ${segments.length} segments (${methodLabel}).${degradedNote}`);
+      : `${count} speaker cluster${count === 1 ? '' : 's'} · ${segments.length} segments (${methodLabel}). ${uncertainty.note}${degradedNote}`);
     if (status === 'degraded') {
       console.warn('[VIP][landing] speaker detection degraded:', reason || method);
       vipLog('warn', 'speaker.degraded', { method, reason: reason || null, speakers: count });

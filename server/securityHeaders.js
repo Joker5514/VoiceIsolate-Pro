@@ -23,33 +23,17 @@
  *   - Permissions-Policy denies the microphone — live-mic ingestion is
  *     architecturally forbidden (see CLAUDE.md §1.1)
  *
- * The legacy Engineer Mode shell (public/app/, public/index.html) still
- * contains inline <script> blocks and an inline import map. Until that UI is
- * migrated to src/presentation, those exact paths receive a scoped
- * 'unsafe-inline' script-src exception. New surfaces never get it.
+ * No surface gets an inline-script exception: the Engineer shell's former
+ * inline blocks and import map were extracted to same-origin files under
+ * public/app/, so /app runs the same strict policy as the landing page.
  */
 'use strict';
 
-/** Paths still allowed inline scripts during the legacy-UI migration.
- *  The landing page (/) is already inline-free and runs strict CSP. */
-// Only /app still ships inline scripts (import map + boot blocks in
-// public/app/index.html). /blueprint and /docs contain no <script> at all
-// (verified Dec 23 2026), so they run the strict policy like the landing.
-const LEGACY_INLINE_PREFIXES = ['/app'];
-
-function isLegacyInlinePath(reqPath) {
-  return LEGACY_INLINE_PREFIXES.some(
-    (p) => reqPath === p || reqPath.startsWith(`${p}/`)
-  );
-}
-
-function buildCsp({ allowLegacyInline }) {
-  const scriptSrc = allowLegacyInline
-    ? "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://www.gstatic.com https://apis.google.com https://accounts.google.com"
-    : "script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com https://apis.google.com https://accounts.google.com";
+function buildCsp() {
   return [
     "default-src 'self'",
-    scriptSrc,
+    "script-src 'self' 'wasm-unsafe-eval' https://www.gstatic.com https://apis.google.com https://accounts.google.com",
+    "script-src-attr 'none'",
     // Style attribute usage is pervasive in the canvas-driven UI; styles are
     // not a script-execution vector under this script-src.
     // Fonts are self-hosted under /fonts (Geist, GeistMono, InstrumentSerif —
@@ -61,7 +45,7 @@ function buildCsp({ allowLegacyInline }) {
     "media-src 'self' blob:",
     // Dev server: allow Google auth/Drive when testing Drive import/export locally.
     "connect-src 'self' data: blob: https://www.googleapis.com https://content.googleapis.com https://oauth2.googleapis.com https://accounts.google.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com",
-    "worker-src 'self' blob:",
+    "worker-src 'self' blob: 'wasm-unsafe-eval'",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -72,13 +56,9 @@ function buildCsp({ allowLegacyInline }) {
 
 /**
  * Express middleware factory.
- * @param {object} [options]
- * @param {boolean} [options.legacyInline=true] Honor the scoped legacy
- *   inline-script exception. Set false once public/app is migrated.
  * @returns {import('express').RequestHandler}
  */
-export function securityHeaders(options = {}) {
-  const { legacyInline = true } = options;
+export function securityHeaders() {
 
   return function securityHeadersMiddleware(req, res, next) {
     // ── Cross-origin isolation (required for high-resolution timers/WASM threads)
@@ -96,9 +76,8 @@ export function securityHeaders(options = {}) {
       res.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains');
     }
 
-    // ── Content Security Policy
-    const allowLegacyInline = legacyInline && isLegacyInlinePath(req.path);
-    res.setHeader('Content-Security-Policy', buildCsp({ allowLegacyInline }));
+    // ── Content Security Policy (one strict policy, every path)
+    res.setHeader('Content-Security-Policy', buildCsp());
 
     next();
   };

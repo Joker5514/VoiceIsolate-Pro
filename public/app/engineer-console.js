@@ -6,6 +6,7 @@
 'use strict';
 
 import { mountDesktopUpdateBanner } from '/src/presentation/DesktopUpdateBanner.js';
+import { classifySpeakerEvidence } from '/src/core/SpeakerUncertainty.js';
 
 (function installEngineerConsole() {
   if (typeof document === 'undefined') return;
@@ -964,8 +965,13 @@ import { mountDesktopUpdateBanner } from '/src/presentation/DesktopUpdateBanner.
         speakers.push({ id: 'S1', label: 'Primary voice', conf: 0.8, primary: true });
       }
       if (dEl) {
+        const uncertainty = classifySpeakerEvidence({
+          speakers: detected,
+          segments: diarSegs,
+          method: app?._speakerDetection?.method || null,
+        });
         if (detected.length) {
-          dEl.textContent = `${detected.length} speaker${detected.length === 1 ? '' : 's'} detected · ${diarSegs.length} segments · click a speaker to enroll their voice`;
+          dEl.textContent = `${detected.length} speaker cluster${detected.length === 1 ? '' : 's'} · ${diarSegs.length} segments · click a cluster to enroll that stretch. ${uncertainty.note}`;
         } else if (detectState === 'running') {
           dEl.textContent = 'Detecting speakers…';
         } else if (detectState === 'error' && !speakers.length) {
@@ -974,7 +980,7 @@ import { mountDesktopUpdateBanner } from '/src/presentation/DesktopUpdateBanner.
           dEl.textContent = 'No distinct speakers detected.';
         } else {
           dEl.textContent = speakers.length
-            ? `${speakers.length} source label(s) · click a pill to focus enrollment times`
+            ? `${speakers.length} source label(s) · click a pill to focus enrollment times. Labels are not verified identities.`
             : 'No speakers yet — detected automatically after Process.';
         }
       }
@@ -986,7 +992,7 @@ import { mountDesktopUpdateBanner } from '/src/presentation/DesktopUpdateBanner.
         pill.setAttribute('aria-pressed', 'false');
         const meta = s.talkTime != null
           ? ` · ${formatSec(s.talkTime)}`
-          : (s.conf != null ? ` · ${Math.round(s.conf * 100)}%` : '');
+          : '';
         pill.innerHTML = `<span class="ec-voice-dot" aria-hidden="true"></span>${escape(s.label)}${meta}`;
         pill.addEventListener('click', () => {
           matrix.querySelectorAll('.ec-voice-pill').forEach((p) => p.setAttribute('aria-pressed', 'false'));

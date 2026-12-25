@@ -138,7 +138,10 @@
     "ci:apply-patches": "node scripts/apply-ci-patches.mjs",
     "ci:check-patches": "node scripts/apply-ci-patches.mjs --check",
     "check:vercel-gate": "node scripts/vercel-deploy-guarded.mjs --check-gate",
-    "deploy:vercel:prod": "node scripts/vercel-deploy-guarded.mjs"
+    "deploy:vercel:prod": "node scripts/vercel-deploy-guarded.mjs",
+    "test:b3-e2e": "node --experimental-vm-modules node_modules/jest/bin/jest.js --testEnvironment=node tests/b3-audio-e2e-dec25.test.js --forceExit",
+    "test:b2-speaker-eval": "node --experimental-vm-modules node_modules/jest/bin/jest.js --testEnvironment=node tests/b2-speaker-eval-dec25.test.js --forceExit",
+    "quality:b2-speaker-eval": "node scripts/quality/b2-speaker-eval.cjs"
   },
   "devDependencies": {
     "@capacitor/android": "^8.7.1",

@@ -28,7 +28,7 @@ See `electron/preload.cjs`, `src/core/DesktopBridge.js`, `src/core/DesktopModelC
 
 ## Current Windows download
 
-- Latest: https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest/download/VoiceIsolate-Pro-25.0.2-win-x64.exe
+- Via GitHub `releases/latest` (currently `v25.0.3`, 2026-09-09): https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest/download/VoiceIsolate-Pro-25.0.2-win-x64.exe
 - Pinned `v25.0.3`: https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.3/VoiceIsolate-Pro-25.0.2-win-x64.exe
 - All releases: https://github.com/Joker5514/VoiceIsolate-Pro/releases
 - Download hub: https://voice-isolate-pro.vercel.app/download/
@@ -40,7 +40,7 @@ Published `v25.0.3` Windows asset (filename still follows package version `25.0.
 - SHA-256: `926cab42ff8453f812de52bd66368553f708c2747556ed191dabaca66f2ce4c8`
 - GitHub asset updated: `2026-09-09T23:31:43Z`
 
-The published installer is a release snapshot and predates reviewed `main` `adc5c4fd96ee5859cbf4e285c7ceb2b533889e8d`. Release notes name source `038b3104e659be4c3914bd5ecd763e6141b98f16`. That note is not an embedded binary manifest.
+The published installer is a September 9, 2026 release snapshot and predates reviewed `main` `adc5c4fd96ee5859cbf4e285c7ceb2b533889e8d` and audit `main` `5d8b9a534cfe7a9402b513e1b5fae0cb8d052507`. Release notes name source `038b3104e659be4c3914bd5ecd763e6141b98f16`. That note is not an embedded binary manifest.
 
 ## Development
 
