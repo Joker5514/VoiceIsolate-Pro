@@ -116,10 +116,11 @@ export function mountDesktopUpdateBanner(opts = {}) {
       paint({ state: 'error', message: err?.message || String(err) });
     }
   });
-  installBtn.addEventListener('click', () => {
+  installBtn.addEventListener('click', async () => {
     if (typeof api.installUpdate !== 'function') return;
     try {
-      api.installUpdate();
+      const result = await api.installUpdate();
+      if (!result?.ok) paint({ state: 'error', message: result?.reason || 'install refused' });
     } catch (err) {
       paint({ state: 'error', message: err?.message || String(err) });
     }
