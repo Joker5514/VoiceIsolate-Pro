@@ -74,4 +74,55 @@ describe('DesktopUpdateBanner', () => {
     expect(globalThis.vipDesktop.getUpdateStatus).toHaveBeenCalled();
     mounted.unmount();
   });
+
+  test('mounting twice is a singleton: one banner, one listener, remount after unmount', async () => {
+    const listeners = [];
+    let unsubscribed = 0;
+    globalThis.vipDesktop = {
+      checkForUpdates: jest.fn(async () => ({ ok: true })),
+      downloadUpdate: jest.fn(async () => ({ ok: true })),
+      installUpdate: jest.fn(() => ({ ok: true })),
+      onUpdateStatus: (cb) => {
+        listeners.push(cb);
+        return () => { unsubscribed += 1; };
+      },
+      getUpdateStatus: jest.fn(async () => ({ state: 'available', version: '25.0.3' })),
+    };
+    const first = mountDesktopUpdateBanner({ document });
+    const second = mountDesktopUpdateBanner({ document });
+    expect(second).toBe(first);
+    expect(document.querySelectorAll('.vip-update-banner')).toHaveLength(1);
+    expect(listeners).toHaveLength(1);
+    first.unmount();
+    first.unmount();
+    expect(unsubscribed).toBe(1);
+    expect(document.querySelector('.vip-update-banner')).toBeNull();
+    const third = mountDesktopUpdateBanner({ document });
+    expect(third).not.toBe(first);
+    expect(document.querySelectorAll('.vip-update-banner')).toHaveLength(1);
+    third.unmount();
+  });
+
+  test('missing download/install bridge methods hide those actions instead of throwing', async () => {
+    const listeners = [];
+    globalThis.vipDesktop = {
+      checkForUpdates: jest.fn(async () => ({ ok: true })),
+      onUpdateStatus: (cb) => {
+        listeners.push(cb);
+        return () => {};
+      },
+    };
+    const mounted = mountDesktopUpdateBanner({ document });
+    const banner = document.querySelector('.vip-update-banner');
+    listeners[0]({ state: 'available', version: '25.0.3' });
+    const download = [...banner.querySelectorAll('button')].find((btn) => btn.textContent === 'Download update');
+    expect(download.hidden).toBe(true);
+    listeners[0]({ state: 'downloaded', version: '25.0.3' });
+    const install = [...banner.querySelectorAll('button')].find((btn) => btn.textContent === 'Restart to install');
+    expect(install.hidden).toBe(true);
+    expect(() => install.click()).not.toThrow();
+    mounted.unmount();
+    listeners[0]({ state: 'available', version: '25.0.3' });
+    expect(document.querySelector('.vip-update-banner')).toBeNull();
+  });
 });

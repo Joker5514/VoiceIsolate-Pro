@@ -14,19 +14,21 @@ let validateLatestYml;
 let githubLatestYmlUrl;
 let resolveElectronLaunch;
 let linkProbeNodeModules;
+let isSha512Base64;
+let nextPatchVersion;
 
 beforeAll(async () => {
-  ({ parseLatestYml, validateLatestYml, githubLatestYmlUrl } = await import('../scripts/lib/electron-update-feed.mjs'));
+  ({ parseLatestYml, validateLatestYml, githubLatestYmlUrl, isSha512Base64, nextPatchVersion } = await import('../scripts/lib/electron-update-feed.mjs'));
   ({ resolveElectronLaunch, linkProbeNodeModules } = await import('../scripts/lib/electron-update-launch.mjs'));
 });
 
 const FIXTURE = `version: 25.0.3
 files:
   - url: VoiceIsolate-Pro-25.0.2-win-x64.exe
-    sha512: dGVzdC1zaGE1MTItdmFsdWUtdGhhdC1pcy1sb25nLWVub3VnaA==
+    sha512: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==
     size: 42
 path: VoiceIsolate-Pro-25.0.2-win-x64.exe
-sha512: dGVzdC1zaGE1MTItdmFsdWUtdGhhdC1pcy1sb25nLWVub3VnaA==
+sha512: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+Pw==
 `;
 
 describe('latest.yml contract', () => {
@@ -57,6 +59,56 @@ describe('latest.yml contract', () => {
     })).toThrow(/files\[0\]\.url/);
   });
 
+  test('rejects weak or malformed sha512 values', () => {
+    const valid = FIXTURE.match(/sha512: (\S+)/)[1];
+    expect(isSha512Base64(valid)).toBe(true);
+    const bad = [
+      'dGVzdA==', // decodes to 4 bytes, not 64
+      Buffer.alloc(32).toString('base64'), // SHA-256 length
+      Buffer.alloc(65).toString('base64'),
+      'A'.repeat(88), // no padding, wrong decoded length
+      `${'A'.repeat(86)}=!`, // non-base64 char
+      `${valid.slice(0, 85)}B==`, // non-canonical unused bits
+      valid.slice(0, -2), // truncated
+    ];
+    for (const value of bad) {
+      expect(isSha512Base64(value)).toBe(false);
+      expect(() => validateLatestYml(parseLatestYml(FIXTURE.split(valid).join(value))))
+        .toThrow(/sha512 must be canonical base64 of exactly 64 bytes/);
+    }
+  });
+
+  test('rejects legacy path/sha512 that disagree with files[]', () => {
+    const valid = FIXTURE.match(/sha512: (\S+)/)[1];
+    const other = Buffer.alloc(64, 7).toString('base64');
+    const topMismatch = FIXTURE.replace(`path: VoiceIsolate-Pro-25.0.2-win-x64.exe\nsha512: ${valid}`,
+      `path: VoiceIsolate-Pro-25.0.2-win-x64.exe\nsha512: ${other}`);
+    expect(() => validateLatestYml(parseLatestYml(topMismatch))).toThrow(/does not match the files/);
+    const pathMismatch = FIXTURE.replace('path: VoiceIsolate-Pro-25.0.2-win-x64.exe', 'path: other.exe');
+    expect(() => validateLatestYml(parseLatestYml(pathMismatch))).toThrow(/does not match any files/);
+  });
+
+  test('rejects non-filename artifact urls and trailing-junk versions', () => {
+    expect(() => validateLatestYml(parseLatestYml(
+      FIXTURE.replace('url: VoiceIsolate-Pro-25.0.2-win-x64.exe', 'url: ../evil.exe'),
+    ))).toThrow(/plain artifact filename/);
+    expect(() => validateLatestYml(parseLatestYml(
+      FIXTURE.replace('version: 25.0.3', 'version: 25.0.3junk'),
+    ))).toThrow(/semver/);
+  });
+
+  test('nextPatchVersion derives the synthetic feed version from package version', () => {
+    const pkg = JSON.parse(read('package.json'));
+    const feed = nextPatchVersion(pkg.version);
+    expect(feed).not.toBe(pkg.version);
+    expect(nextPatchVersion('1.2.9')).toBe('1.2.10');
+    expect(() => nextPatchVersion('not-a-version')).toThrow(/non-semver/);
+    const harness = read('scripts/electron-update-harness.mjs');
+    expect(harness).toContain('nextPatchVersion(pkg.version)');
+    expect(harness).not.toMatch(/feedVersion = '\d/);
+    expect(harness).not.toMatch(/version: '\d+\.\d+\.\d+'/);
+  });
+
   test('GitHub updater URL is the release asset, not a website redirect', () => {
     expect(githubLatestYmlUrl('Joker5514', 'VoiceIsolate-Pro', 'v25.0.3'))
       .toBe('https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.3/latest.yml');
@@ -71,6 +123,10 @@ describe('desktop update wiring', () => {
     expect(read('electron/preload.cjs')).toContain('getUpdateStatus');
     expect(read('electron/main.cjs')).toContain('lastUpdateStatus');
     expect(read('electron/main.cjs')).toContain('IPC.UPDATE_STATUS_GET');
+    // Install must stay user-initiated: no install-on-quit behind the banner.
+    expect(read('electron/main.cjs')).toContain('autoUpdater.autoDownload = false');
+    expect(read('electron/main.cjs')).toContain('autoUpdater.autoInstallOnAppQuit = false');
+    expect(read('electron/main.cjs')).not.toContain('autoInstallOnAppQuit = true');
     expect(read('src/presentation/DesktopUpdateBanner.js')).toContain('api.downloadUpdate');
     expect(read('src/presentation/DesktopUpdateBanner.js')).toContain('api.getUpdateStatus');
     expect(read('package.json')).toContain('electron:update-harness');

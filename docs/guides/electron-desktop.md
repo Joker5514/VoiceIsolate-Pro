@@ -100,7 +100,7 @@ Desktop shares the same logical FileLibrary/project-pack concepts as the browser
 
 ## Auto-update
 
-Packaged builds can use `electron-updater` with GitHub Releases. Renderer actions are exposed through the preload allowlist rather than direct Node access. Landing and Engineer mount `DesktopUpdateBanner` only when `window.vipDesktop.checkForUpdates` exists. Download stays user-initiated (`autoDownload = false`).
+Packaged builds can use `electron-updater` with GitHub Releases. Renderer actions are exposed through the preload allowlist rather than direct Node access. Landing and Engineer mount `DesktopUpdateBanner` only when `window.vipDesktop.checkForUpdates` exists. Download and install stay user-initiated (`autoDownload = false`, `autoInstallOnAppQuit = false`; install only via the banner's Restart to install action).
 
 Set `VIP_SKIP_AUTO_UPDATE=1` to disable startup update checks. Development mode must not behave like a production updater.
 

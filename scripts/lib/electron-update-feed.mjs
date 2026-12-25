@@ -55,13 +55,44 @@ function coerce(value) {
   return text;
 }
 
+const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+// Canonical base64 for exactly 64 bytes: 88 chars, one '=' pad, and the
+// final quantum's unused bits zero (re-encode must round-trip).
+const SHA512_B64_RE = /^[A-Za-z0-9+/]{86}==$|^[A-Za-z0-9+/]{87}=$/;
+
+/** True only for canonical base64 decoding to exactly 64 bytes (SHA-512). */
+export function isSha512Base64(value) {
+  if (typeof value !== 'string' || value.length !== 88 || !SHA512_B64_RE.test(value)) return false;
+  try {
+    const bytes = typeof Buffer !== 'undefined'
+      ? Buffer.from(value, 'base64')
+      : Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+    if (bytes.length !== 64) return false;
+    const roundTrip = typeof Buffer !== 'undefined'
+      ? bytes.toString('base64')
+      : btoa(String.fromCharCode(...bytes));
+    return roundTrip === value;
+  } catch {
+    return false;
+  }
+}
+
+/** Next patch version, e.g. 25.0.2 -> 25.0.3. Throws on non-semver input. */
+export function nextPatchVersion(version) {
+  if (typeof version !== 'string' || !SEMVER_RE.test(version)) {
+    fail(`cannot derive next patch from non-semver version: ${version}`);
+  }
+  const [major, minor, patch] = version.split(/[+-]/)[0].split('.').map(Number);
+  return `${major}.${minor}.${patch + 1}`;
+}
+
 /**
  * @param {object} doc
  * @param {{ version?: string, artifactName?: string }} [expect]
  */
 export function validateLatestYml(doc, expect = {}) {
   if (!doc || typeof doc !== 'object') fail('latest.yml did not parse to an object');
-  if (typeof doc.version !== 'string' || !/^\d+\.\d+\.\d+/.test(doc.version)) {
+  if (typeof doc.version !== 'string' || !SEMVER_RE.test(doc.version)) {
     fail('latest.yml version must be a semver string');
   }
   if (expect.version && doc.version !== expect.version) {
@@ -79,11 +110,27 @@ export function validateLatestYml(doc, expect = {}) {
     if (!Number.isInteger(file.size) || file.size <= 0) {
       fail(`latest.yml files[${index}].size must be a positive integer`);
     }
-    if (typeof file.sha512 !== 'string' || file.sha512.length < 16) {
-      fail(`latest.yml files[${index}].sha512 is missing or too short`);
+    if (!isSha512Base64(file.sha512)) {
+      fail(`latest.yml files[${index}].sha512 must be canonical base64 of exactly 64 bytes`);
+    }
+    if (typeof file.url !== 'string' || file.url !== file.url.split(/[\\/]/).pop()
+      || file.url === '.' || file.url === '..' || /^[a-z][a-z0-9+.-]*:/i.test(file.url)) {
+      fail(`latest.yml files[${index}].url must be a plain artifact filename`);
     }
     if (expect.artifactName && file.url !== expect.artifactName) {
       fail(`latest.yml files[${index}].url ${file.url} does not match expected artifact ${expect.artifactName}`);
+    }
+  }
+  // Legacy top-level path/sha512, when present, must agree with files[] —
+  // a matching legacy pair must not mask a different files[] artifact.
+  if (doc.sha512 != null && !isSha512Base64(doc.sha512)) {
+    fail('latest.yml sha512 must be canonical base64 of exactly 64 bytes');
+  }
+  if (doc.path != null) {
+    const legacy = doc.files.find((file) => file.url === doc.path);
+    if (!legacy) fail(`latest.yml path ${doc.path} does not match any files[].url`);
+    if (doc.sha512 != null && legacy.sha512 !== doc.sha512) {
+      fail('latest.yml sha512 does not match the files[] entry for path');
     }
   }
   return doc;

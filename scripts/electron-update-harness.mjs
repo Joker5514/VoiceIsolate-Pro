@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import {
   githubBlockmapUrl,
   githubLatestYmlUrl,
+  nextPatchVersion,
   parseLatestYml,
   validateLatestYml,
 } from './lib/electron-update-feed.mjs';
@@ -30,6 +31,11 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const provenance = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/releases/release-provenance.json'), 'utf8'));
 const EXE_NAME = `VoiceIsolate-Pro-${pkg.version}-win-x64.exe`;
+// Published artifact name comes from the provenance manifest (its filename
+// may embed an older package version than the release tag); fall back to
+// the package-derived name only when the manifest does not name one.
+const PUBLISHED_EXE_NAME = provenance.platforms
+  ?.find((entry) => entry.platform === 'windows')?.artifact?.filename || EXE_NAME;
 const OWNER = 'Joker5514';
 const REPO = 'VoiceIsolate-Pro';
 
@@ -142,16 +148,19 @@ async function main() {
   }
 
   const installer = Buffer.from('VIP synthetic updater fixture — not a real installer\n');
-  const feedVersion = '25.0.3';
-  const yml = buildLatestYml({ version: feedVersion, fileName: EXE_NAME, bytes: installer });
-  validateLatestYml(parseLatestYml(yml), { version: feedVersion, artifactName: EXE_NAME });
+  // Synthetic feed must be newer than the probe app (package version);
+  // derive both from package.json so a version bump cannot stale the harness.
+  const feedVersion = nextPatchVersion(pkg.version);
+  const feedExeName = `VoiceIsolate-Pro-${feedVersion}-win-x64.exe`;
+  const yml = buildLatestYml({ version: feedVersion, fileName: feedExeName, bytes: installer });
+  validateLatestYml(parseLatestYml(yml), { version: feedVersion, artifactName: feedExeName });
 
   const ymlBytes = Buffer.from(yml);
   const { server, url } = await startFeed(new Map([
     ['latest.yml', ymlBytes],
     ['latest-linux.yml', ymlBytes],
     ['latest-mac.yml', ymlBytes],
-    [EXE_NAME, installer],
+    [feedExeName, installer],
   ]));
 
   const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vip-update-probe-'));
@@ -159,7 +168,7 @@ async function main() {
   try {
     fs.writeFileSync(path.join(probeDir, 'package.json'), JSON.stringify({
       name: 'vip-update-probe',
-      version: '25.0.2',
+      version: pkg.version,
       main: 'probe.cjs',
     }));
     fs.copyFileSync(path.join(ROOT, 'scripts/electron-update-probe.cjs'), path.join(probeDir, 'probe.cjs'));
@@ -178,8 +187,8 @@ async function main() {
 
   const published = {
     latestYml: await head(githubLatestYmlUrl(OWNER, REPO, provenance.tag)),
-    blockmap: await head(githubBlockmapUrl(OWNER, REPO, provenance.tag, EXE_NAME)),
-    exe: await head(`https://github.com/${OWNER}/${REPO}/releases/download/${provenance.tag}/${EXE_NAME}`),
+    blockmap: await head(githubBlockmapUrl(OWNER, REPO, provenance.tag, PUBLISHED_EXE_NAME)),
+    exe: await head(`https://github.com/${OWNER}/${REPO}/releases/download/${provenance.tag}/${PUBLISHED_EXE_NAME}`),
   };
 
   const summary = {
