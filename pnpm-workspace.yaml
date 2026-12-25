@@ -20,6 +20,7 @@ allowBuilds:
   ssh2: true
   unrs-resolver: false
   frida: false
+  '@parcel/watcher': false
 
 # Security / compatibility overrides (moved from package.json pnpm.overrides)
 overrides:
