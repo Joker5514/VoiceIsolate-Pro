@@ -66,11 +66,47 @@ describe('A3 speed regression harness', () => {
   });
 
   test('routing invariants stay pinned', () => {
-    const hybrid = fs.readFileSync(path.join(ROOT, 'tests/hybrid-route.test.js'), 'utf8');
-    expect(hybrid).toMatch(/mono never HTD/);
+    const hybrid = fs.readFileSync(path.join(ROOT, 'src/core/HybridRoute.js'), 'utf8');
+    expect(hybrid).toMatch(/mono never routes to HTD/);
     const defaults = fs.readFileSync(path.join(ROOT, 'src/core/ml-defaults.js'), 'utf8');
     expect(defaults).toMatch(/DEFAULT_ML_MODEL_IDS = Object\.freeze\(\['bsrnn_vocals'\]\)/);
-    const asr = fs.readFileSync(path.join(ROOT, 'tests/asr-worker-core.test.js'), 'utf8');
-    expect(asr).toMatch(/asrEnabled\(env\(null\)\)\)\.toBe\(false\)/);
+    const htd = fs.readFileSync(path.join(ROOT, 'src/core/Htd11kSeparator.js'), 'utf8');
+    expect(htd).toMatch(/defaultEnabled: false/);
+    expect(htd).toMatch(/WebGPU-only/);
+    const asr = fs.readFileSync(path.join(ROOT, 'src/core/AsrWorkerCore.js'), 'utf8');
+    expect(asr).toMatch(/getItem\?\.\(ASR_OPT_IN_KEY\) === '1'/);
+    const sortformer = fs.readFileSync(path.join(ROOT, 'src/core/SortformerDiarization.js'), 'utf8');
+    expect(sortformer).toMatch(/optInKey:'vip-sortformer-diarization'/);
+  });
+
+  test('shipping Process paths attach the cap switch only through the default-off helper', () => {
+    const helper = fs.readFileSync(path.join(ROOT, 'src/pipeline/PhoneHeadCapSwitch.js'), 'utf8');
+    expect(helper).toMatch(/vip-phone-head-cap-switch/);
+    expect(helper).toMatch(/=== '1'/);
+    const stems = fs.readFileSync(path.join(ROOT, 'src/pipeline/StemSeparation.js'), 'utf8');
+    expect(stems).toMatch(/applyPhoneHeadCapSwitch/);
+    const landing = fs.readFileSync(path.join(ROOT, 'public/landing.js'), 'utf8');
+    expect(landing).toMatch(/applyPhoneHeadCapSwitch\(processPlan\.processingConfig \|\| null\)/);
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    expect(pkg.scripts['perf:head-cap-checksum']).toBe('node scripts/perf/head-cap-checksum.cjs');
+  });
+
+  test('phone-head helper stays inert unless localStorage is exactly 1', async () => {
+    const mod = await import('../src/pipeline/PhoneHeadCapSwitch.js');
+    const store = new Map();
+    const env = { localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null) } };
+    const base = { revision: 'std1', spectral: { maskStrength: 0.15 } };
+    expect(mod.applyPhoneHeadCapSwitch(base, env)).toBe(base);
+    expect(mod.phoneHeadCacheSuffix(env)).toBe('');
+    store.set('vip-phone-head-cap-switch', 'true');
+    expect(mod.applyPhoneHeadCapSwitch(base, env)).toBe(base);
+    store.set('vip-phone-head-cap-switch', '1');
+    store.set('vip-phone-head-concurrency', '1');
+    const on = mod.applyPhoneHeadCapSwitch(base, env);
+    expect(on).not.toBe(base);
+    expect(on.phoneHeadCapSwitch).toBe(true);
+    expect(on.phoneHeadConcurrency).toBe(1);
+    expect(on.revision).toBe('std1');
+    expect(mod.phoneHeadCacheSuffix(env)).toBe('|phoneHead:1');
   });
 });
