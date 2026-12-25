@@ -9,6 +9,11 @@ import { waitForProcessingGate } from './ProcessingGate.js';
 import { __resetOrtSessionsForTests, createOrtSession, forgetOrtSession, loadOrtRuntime } from './OrtRuntime.js';
 import { sortformerEnabled, SORTFORMER } from '../core/SortformerDiarization.js';
 import {
+  createEcapaLoader,
+  ecapaDiarizationEnabled,
+  refineDiarizationWithEcapa,
+} from '../core/EcapaDiarization.js';
+import {
   DIARIZATION_MODEL_MANIFEST,
   verifyDiarizationModelBytes,
 } from '../core/DiarizationModelManifest.js';
@@ -349,13 +354,71 @@ function timelineToPlaybackSegments(timeline) {
 }
 
 /**
+ * ECAPA embedding leg (E1): opt-in, default off. With the flag off this
+ * returns the base result untouched and never constructs the embedding
+ * worker or fetches the optional model. With it on, base segments are
+ * refined by window embeddings through the pin-checked loader; any
+ * unavailability keeps the base result and names the reason in `ecapa`.
+ * Sortformer stays held/opt-in and is not touched by this leg.
+ */
+async function maybeRefineWithEcapa(result, mono, sampleRate, opts = {}) {
+  const enabled = opts.ecapaEnabled ?? ecapaDiarizationEnabled();
+  if (!enabled) return result;
+  let loader = opts.ecapaLoader || null;
+  let ownHost = null;
+  if (!loader && !opts.ecapaHost && !opts.ecapaEmbed) {
+    const { createSpeakerEmbeddingHost } = await import('./SpeakerEmbeddingHost.js');
+    loader = createEcapaLoader({
+      createHost: (entry) => {
+        ownHost = createSpeakerEmbeddingHost({ entry });
+        return ownHost;
+      },
+    });
+  }
+  try {
+    const refined = await refineDiarizationWithEcapa({
+      segments: result.segments || [],
+      samples: mono,
+      sampleRate,
+      enabled: true,
+      loader,
+      host: opts.ecapaHost || null,
+      embed: opts.ecapaEmbed || null,
+      expectedDims: opts.ecapaExpectedDims,
+      signal: opts.signal || null,
+    });
+    const ecapa = {
+      status: refined.status,
+      reason: refined.reason,
+      clusterCount: refined.clusterCount,
+      windowCount: refined.windowCount ?? null,
+    };
+    diag('info', 'speaker.ecapa', ecapa);
+    if (refined.status !== 'ok') return { ...result, ecapa };
+    return {
+      ...result,
+      segments: refined.segments,
+      speakers: refined.speakers,
+      method: `${result.method}+ecapa`,
+      // Pin-verified only on the real loader/host path, never for an
+      // injected embed seam (tests with synthetic embeddings).
+      providerVerified: opts.ecapaEmbed ? result.providerVerified : true,
+      ecapa,
+    };
+  } finally {
+    ownHost?.dispose?.();
+  }
+}
+
+/**
  * Detect speakers on the clean stem. Tries ONNX diarization when models exist.
  * @param {Float32Array[]} clean
  * @param {number} sampleRate
  * @param {{ signal?: AbortSignal }} [opts] aborting terminates the k-means worker
  * @returns {Promise<{ segments: object[], speakers: object[], method: string }>}
  */
-export async function detectSpeakers(clean, sampleRate, { signal = null } = {}) {
+export async function detectSpeakers(clean, sampleRate, opts = {}) {
+  const { signal = null } = opts;
   const mono = clean?.[0];
   if (!mono?.length) return { segments: [], speakers: [], method: 'none', status: 'ok' };
   // Speaker labels are metadata: never start the k-means worker / ONNX
@@ -413,7 +476,10 @@ export async function detectSpeakers(clean, sampleRate, { signal = null } = {}) 
     throwIfAborted();
     const mapped = timelineToPlaybackSegments(timeline);
     diag('info', 'speaker.onnx', { segments: mapped.segments.length, speakers: mapped.speakers.length });
-    return { ...mapped, method: 'onnx', status: 'ok', providerVerified: true };
+    return maybeRefineWithEcapa(
+      { ...mapped, method: 'onnx', status: 'ok', providerVerified: true },
+      mono, sampleRate, opts,
+    );
   } catch (onnxErr) {
     if (onnxErr?.name === 'AbortError') throw onnxErr;
     onnxReason = onnxErr?.message || String(onnxErr);
@@ -437,13 +503,13 @@ export async function detectSpeakers(clean, sampleRate, { signal = null } = {}) 
       frames: km.stats?.frames ?? null,
       elapsedMs: km.stats?.elapsedMs ?? null,
     });
-    return degraded(onnxReason, {
+    return maybeRefineWithEcapa(degraded(onnxReason, {
       segments: km.segments || [],
       speakers: km.speakers || [],
       method: 'kmeans',
       provider: 'js-kmeans',
       stats: km.stats || null,
-    });
+    }), mono, sampleRate, opts);
   } catch (kmErr) {
     if (kmErr?.name === 'AbortError') throw kmErr;
     const reason = `${onnxReason}; ${kmErr?.message || kmErr}`;
