@@ -64,9 +64,9 @@ describe('premium audio control module', () => {
 
   test('process buttons are moved into the slot and not cloned', () => {
     expect(js).toMatch(/pacProcessSlot/);
-    // Mission-100: Process sits on the collapsed bar and moves into the slot
-    // only while the dock is open (placeProcess); still append(), never clone.
-    expect(js).toMatch(/card && card\.open \? slot : \(barSlot \|\| slot\)/);
+    // Mission-100 + fde6cd4: Process stays on the always-visible bar, open
+    // or closed (placeProcess); still append(), never clone.
+    expect(js).toMatch(/const target = barSlot \|\| slot;/);
     expect(js).toMatch(/target\.append\(btn\)/);
     expect(js).toMatch(/slot\.append\(again\)/);
     expect(js).not.toMatch(/tpPlay[\s\S]{0,80}cloneNode/);
