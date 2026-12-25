@@ -17,6 +17,7 @@ import { formatIngestionPlan, resolveIngestionPlan } from '/src/core/IngestionBu
 import { describeTransferredChannels, ingestDecodedDetail } from '/src/core/DecodedAudio.js';
 import { explainProviderReady, planStartupProviderFailure, providerLogLevel } from '/src/core/ProviderHandshake.js';
 import { separateStems, warmupModels, prefetchModels } from '/src/pipeline/StemSeparation.js';
+import { applyPhoneHeadCapSwitch, phoneHeadCacheSuffix } from '/src/pipeline/PhoneHeadCapSwitch.js';
 import { analyzeHybridRoute, routeModeLabel } from '/src/core/HybridRoute.js';
 import { createMediaTransport } from '/src/presentation/MediaTransport.js';
 import { mountExplainBullets, foldParagraph, INGESTION_EXPLAINS } from '/src/presentation/ExplainBullets.js';
@@ -2229,7 +2230,8 @@ async function onProcess() {
       source._route = route;
       const routeRevision = `${processPlan.processingConfig?.revision || ''}|route:${route.effectiveLane}:${route.mode}`
         + `|gtcrn:${route.gtcrnEnabled ? 'v1:b4718df6228e:mix1:hf-residual' : 'off'}`
-        + `|htd:${route.effectiveLane === 'htd11k' ? '9e679e5b752f111c:overlap0' : 'off'}`;
+        + `|htd:${route.effectiveLane === 'htd11k' ? '9e679e5b752f111c:overlap0' : 'off'}`
+        + phoneHeadCacheSuffix();
       cacheKey = await stemCacheKeyAsync(source.channelData, source.sampleRate, modelIds,
         source.sourceName, routeRevision, { maybeYield: yieldBudget, signal: job.controller.signal });
     } catch (err) {
@@ -2283,7 +2285,7 @@ async function onProcess() {
       // Clean Speech default; null for other outcomes — worker schema
       // default). The worker echoes appliedProcessingConfigRevision in
       // its stems reply, closing the provenance loop.
-      processingConfig: processPlan.processingConfig || null,
+      processingConfig: applyPhoneHeadCapSwitch(processPlan.processingConfig || null),
       route: source._route || null,
     }, channelData.map((channel) => channel.buffer));
   } catch (err) { failProcessing(err); }

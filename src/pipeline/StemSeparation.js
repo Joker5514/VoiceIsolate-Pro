@@ -11,6 +11,7 @@ import { traceIngest } from '../core/ingestion-debug.js';
 import { DEFAULT_ML_MODEL_IDS } from '../core/ml-defaults.js';
 import { MODEL_MANIFEST } from '../core/ModelManifest.js';
 import { resolveStemDefaultConfig } from '../core/PresetCalibration.js';
+import { applyPhoneHeadCapSwitch, phoneHeadCacheSuffix } from './PhoneHeadCapSwitch.js';
 import { analyzeHybridRoute } from '../core/HybridRoute.js';
 import { createMLWorker, initMLWorker } from './MLWorkerHost.js';
 import { clearStemCache, getCachedStems, setCachedStemsAsync, stemCacheKeyAsync } from './MLStemCache.js';
@@ -325,7 +326,9 @@ export async function separateStems(channelData, sampleRate, options = {}) {
       : [...DEFAULT_ML_MODEL_IDS];
   // DSP-01 (LOCAL 2026-11-25): the default-config rule lives in
   // PresetCalibration.resolveStemDefaultConfig (same code the tests prove).
-  const processingConfig = resolveStemDefaultConfig(modelIds, options.processingConfig);
+  const processingConfig = applyPhoneHeadCapSwitch(
+    resolveStemDefaultConfig(modelIds, options.processingConfig),
+  );
   const processingRevision = typeof processingConfig?.revision === 'string'
     ? processingConfig.revision
     : '';
@@ -336,7 +339,8 @@ export async function separateStems(channelData, sampleRate, options = {}) {
     { mode: options.routeMode, gtcrnOptIn: options.gtcrnOptIn, gtcrn: options.gtcrn, htdOptIn: options.htdOptIn });
   const routeRevision = `${processingRevision}|route:${route.effectiveLane}:${route.mode}`
     + `|gtcrn:${route.gtcrnEnabled ? 'v1:b4718df6228e:mix1:hf-residual' : 'off'}`
-    + `|htd:${route.effectiveLane === 'htd11k' ? '9e679e5b752f111c:overlap0' : 'off'}`;
+    + `|htd:${route.effectiveLane === 'htd11k' ? '9e679e5b752f111c:overlap0' : 'off'}`
+    + phoneHeadCacheSuffix();
   safeOnProgress(options, { type: 'stage', stage: 'route', percent: 2,
     label: route.effectiveLane === 'htd11k' ? 'Music lane (HTD_11k if available)…'
       : `Speech/Noise lane (BSRNN${route.gtcrnEnabled ? ' + GTCRN cascade' : ''}) — ${route.reason}` });

@@ -75,6 +75,7 @@
     "test:electron-security": "node scripts/electron-security-smoke.cjs",
     "test:electron-csp-runtime": "node scripts/electron-csp-runtime-smoke.cjs",
     "perf:browser": "node scripts/perf/perf-harness.cjs",
+    "perf:head-cap-checksum": "node scripts/perf/head-cap-checksum.cjs",
     "test:quality": "node scripts/quality/quality-gate.cjs",
     "quality:provision-corpus": "node scripts/quality/provision-corpus.mjs",
     "quality:validate-corpus": "node scripts/quality/load-corpus.mjs --root scripts/quality/corpus",

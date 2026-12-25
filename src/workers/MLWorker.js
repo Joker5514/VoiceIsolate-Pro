@@ -737,6 +737,18 @@ function postStage(stage, percent, extra = {}) {
   self.postMessage({ type: 'stage', requestId: ACTIVE_REQUEST_ID, stage, percent, ...extra });
 }
 
+/**
+ * Phone-head cap. Default is the historical constrained?2:4 formula.
+ * The override is inert unless phoneHeadCapSwitch is exactly true.
+ */
+function resolveHeadConcurrency(processingConfig) {
+  const fallback = isConstrainedDevice() ? 2 : 4;
+  if (!processingConfig || processingConfig.phoneHeadCapSwitch !== true) return fallback;
+  const override = Number(processingConfig.phoneHeadConcurrency);
+  if (Number.isInteger(override) && override >= 1 && override <= 4) return override;
+  return fallback;
+}
+
 /** True on Android WebView / Capacitor / small phones (lower peak RAM). */
 function isConstrainedDevice() {
   try {
@@ -1711,7 +1723,9 @@ async function runFusedSpectralMaskChain(
   // single global run queue (JSEP) and simply serializes inside
   // queuedSessionRun. Constrained (phone) devices cap at 2 to bound GPU/host
   // allocations and thermals; desktop at 4.
-  const headConcurrency = isConstrainedDevice() ? 2 : 4;
+  // Default stays that formula. processingConfig.phoneHeadCapSwitch === true
+  // is the only way to override, pending Randy's S24 verdict.
+  const headConcurrency = resolveHeadConcurrency(processingConfig);
 
   const inferBatch = async (buf, count, fusedMask) => {
     const magSlice = buf.batchMags.subarray(0, count * bins);
