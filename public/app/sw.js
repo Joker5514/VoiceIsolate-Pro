@@ -96,7 +96,13 @@ self.addEventListener('fetch', (event) => {
 
 async function networkFirst(request, url, event) {
   try {
-    const response = await fetch(request, { cache: 'no-cache' });
+    // Fetch by URL, not the original Request. WebKit rejects reuse of a
+    // worker-destination Request and the catch path then returns 503 for
+    // /src/workers/MLWorker.js even while the origin is online.
+    const response = await fetch(url.href, {
+      cache: 'no-cache',
+      credentials: request.credentials || 'same-origin',
+    });
     if (response.ok && response.type === 'basic') {
       const copy = response.clone();
       // Keep the worker alive until the runtime copy is stored.

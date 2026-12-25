@@ -131,6 +131,131 @@ describe('media decode lifecycle', () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
+  test('a hanging AudioContext resume still decodes instead of aborting import', async () => {
+    jest.useFakeTimers();
+    const decoded = { duration: 1, sampleRate: 48000, length: 48000 };
+    const context = {
+      state: 'suspended',
+      resume: jest.fn(() => new Promise(() => {})),
+      decodeAudioData: jest.fn((buffer, onSuccess) => onSuccess(decoded)),
+      close: jest.fn().mockResolvedValue(undefined),
+    };
+    replaceGlobal('AudioContext', jest.fn(() => context));
+    const pending = decodeBlobToAudioBuffer(namedBlob('firefox-resume.wav'), {
+      decodeTimeoutMs: 1000,
+    });
+    await flushMicrotasks();
+    expect(context.resume).toHaveBeenCalledTimes(1);
+    expect(context.decodeAudioData).not.toHaveBeenCalled();
+
+    await jest.advanceTimersByTimeAsync(10_000);
+    await flushMicrotasks();
+
+    await expect(pending).resolves.toBe(decoded);
+    expect(context.decodeAudioData).toHaveBeenCalledTimes(1);
+  });
+
+  test('an interrupted context keeps the resume timeout instead of waiting out decode', async () => {
+    jest.useFakeTimers();
+    const context = {
+      state: 'interrupted',
+      resume: jest.fn(() => new Promise(() => {})),
+      decodeAudioData: jest.fn(() => new Promise(() => {})),
+      close: jest.fn().mockResolvedValue(undefined),
+    };
+    replaceGlobal('AudioContext', jest.fn(() => context));
+    const pending = decodeBlobToAudioBuffer(namedBlob('interrupted.wav'), {
+      decodeTimeoutMs: 60_000,
+    });
+    await flushMicrotasks();
+    expect(context.resume).toHaveBeenCalledTimes(1);
+    expect(context.decodeAudioData).not.toHaveBeenCalled();
+
+    const rejection = expect(pending).rejects.toMatchObject({
+      code: 'AUDIO_CONTEXT_RESUME_TIMEOUT',
+    });
+    await jest.advanceTimersByTimeAsync(10_000);
+    await rejection;
+    expect(context.decodeAudioData).not.toHaveBeenCalled();
+  });
+
+  test('skips media-element capture when canPlayType cannot play the file', async () => {
+    const context = {
+      state: 'running',
+      decodeAudioData: jest.fn((buffer, onSuccess, onError) => onError(new Error('primary failed'))),
+      close: jest.fn().mockResolvedValue(undefined),
+    };
+    replaceGlobal('AudioContext', jest.fn(() => context));
+    const createElement = jest.fn(() => ({ canPlayType: jest.fn(() => '') }));
+    replaceGlobal('document', {
+      body: { appendChild: jest.fn() },
+      createElement,
+    });
+
+    await expect(decodeBlobToAudioBuffer(namedBlob('unplayable.wav'))).rejects.toThrow(/primary failed|Could not decode/);
+    expect(createElement).toHaveBeenCalled();
+    expect(createElement.mock.results.every((result) => result.value.canPlayType)).toBe(true);
+  });
+
+  test('generic-MIME .weba still reaches media-element capture via the audio/webm alias', async () => {
+    const controller = new AbortController();
+    const canPlayType = jest.fn((mime) => (mime === 'audio/webm' ? 'maybe' : ''));
+    const media = {
+      readyState: 1,
+      duration: 1,
+      playbackRate: 1,
+      defaultPlaybackRate: 1,
+      style: {},
+      canPlayType,
+      setAttribute: jest.fn(),
+      addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
+      removeAttribute: jest.fn(),
+      load: jest.fn(),
+      remove: jest.fn(),
+      pause: jest.fn(),
+      play: jest.fn(() => {
+        controller.abort('user');
+        return new Promise(() => {});
+      }),
+    };
+    const node = { connect: jest.fn(), disconnect: jest.fn(), onaudioprocess: null };
+    const primary = {
+      state: 'running',
+      destination: {},
+      decodeAudioData: jest.fn((buffer, onSuccess, onError) => onError(new Error('primary failed'))),
+      createMediaElementSource: jest.fn(() => node),
+      createScriptProcessor: jest.fn(() => node),
+      createGain: jest.fn(() => ({ ...node, gain: { value: 1 } })),
+    };
+    const retry = {
+      state: 'running',
+      decodeAudioData: jest.fn((buffer, onSuccess, onError) => onError(new Error('retry failed'))),
+      close: jest.fn().mockResolvedValue(undefined),
+    };
+    replaceGlobal('AudioContext', jest.fn(() => retry));
+    replaceGlobal('HTMLMediaElement', { HAVE_METADATA: 1 });
+    replaceGlobal('document', {
+      body: { appendChild: jest.fn() },
+      createElement: jest.fn(() => media),
+    });
+    replaceGlobal('URL', {
+      createObjectURL: jest.fn(() => 'blob:test'),
+      revokeObjectURL: jest.fn(),
+    });
+    const blob = new Blob(['webm-test-data'], { type: 'application/octet-stream' });
+    Object.defineProperty(blob, 'name', { configurable: true, value: 'voice-note.weba' });
+
+    // AbortError proves capture was entered; a skipped fallback would surface
+    // the primary decode error instead.
+    await expect(decodeBlobToAudioBuffer(blob, {
+      audioContext: primary,
+      signal: controller.signal,
+    })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(canPlayType).toHaveBeenCalledWith('audio/webm');
+    expect(media.play).toHaveBeenCalled();
+  });
+
   test('callback and Promise decode APIs still settle exactly once', async () => {
     const decoded = { duration: 1, sampleRate: 48000, length: 48000 };
     const context = {

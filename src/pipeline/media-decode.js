@@ -1,7 +1,7 @@
 'use strict';
 
 import { SAMPLE_RATE } from '../core/audio-config.js';
-import { inferMediaKind } from '../core/media-types.js';
+import { inferMediaKind, isGenericMimeType } from '../core/media-types.js';
 import { canonicalFrameCount } from '../core/DecodedAudio.js';
 import { openCompressedReader, readCompressedLayout } from './CompressedAudioReader.js';
 
@@ -113,6 +113,108 @@ export async function resumeAudioContext(ctx, signal) {
   });
 }
 
+/**
+ * Decode can succeed on a suspended context (Firefox keeps decoding while
+ * resume() never settles without an audio device). A hung resume on a
+ * suspended context must not abort import. An interrupted context is
+ * different: decodeAudioData may never settle, so the bounded resume
+ * timeout stays fatal. Abort still cancels. Capture/playback still uses
+ * the throwing resumeAudioContext path.
+ */
+async function resumeAudioContextForDecode(ctx, signal) {
+  const stateBefore = ctx?.state;
+  try {
+    await resumeAudioContext(ctx, signal);
+  } catch (error) {
+    if (error?.name === 'AbortError' || error?.code === 'ABORT_ERR') throw error;
+    if (stateBefore === 'suspended') return;
+    throw error;
+  }
+}
+
+/**
+ * Media-element capture calls play(). On engines whose canPlayType() is empty
+ * for the file, that call can take down the renderer (Linux Playwright WebKit
+ * WAV). Skip the fallback and surface the original decode error instead.
+ * Missing canPlayType (unit-test doubles) keeps the historical fallback.
+ *
+ * Only a positively-known type may skip the fallback: every accepted
+ * extension (see media-types.js) maps to a canonical MIME alias to probe,
+ * because generic MIME types (application/octet-stream, empty) say nothing
+ * about the container. An unknown extension/MIME keeps the historical
+ * fallback instead of regressing imports the browser might still play.
+ */
+function mediaElementCanPlay(blob, kind) {
+  const doc = globalThis.document;
+  if (!doc?.createElement) return true;
+  try {
+    const media = doc.createElement(kind === 'video' ? 'video' : 'audio');
+    if (typeof media.canPlayType !== 'function') return true;
+    const mime = String(blob?.type || '').trim().toLowerCase().split(';')[0].trim();
+    const name = String(blob?.name || '');
+    const ext = (name.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase();
+    const byExt = {
+      wav: 'audio/wav', wave: 'audio/wav', mp3: 'audio/mpeg',
+      m4a: 'audio/mp4', m4b: 'audio/mp4', m4r: 'audio/mp4',
+      aac: 'audio/aac', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg',
+      flac: 'audio/flac', weba: 'audio/webm',
+      webm: kind === 'video' ? 'video/webm' : 'audio/webm',
+      wma: 'audio/x-ms-wma', aiff: 'audio/aiff', aif: 'audio/aiff',
+      caf: 'audio/x-caf', mka: 'audio/x-matroska', amr: 'audio/amr',
+      '3ga': 'audio/3gpp', ape: 'audio/x-ape', wv: 'audio/x-wavpack',
+      tta: 'audio/x-tta', ac3: 'audio/ac3', eac3: 'audio/eac3',
+      dts: 'audio/vnd.dts',
+      mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime',
+      mkv: 'video/x-matroska', avi: 'video/x-msvideo', ogv: 'video/ogg',
+      '3gp': 'video/3gpp', '3g2': 'video/3gpp2', wmv: 'video/x-ms-wmv',
+      mpeg: 'video/mpeg', mpg: 'video/mpeg', ts: 'video/mp2t',
+      m2ts: 'video/mp2t', mts: 'video/mp2t', flv: 'video/x-flv',
+      f4v: 'video/mp4', asf: 'video/x-ms-asf', divx: 'video/x-msvideo',
+    };
+    // Non-canonical MIME spellings browsers/OSes report for known containers.
+    const mimeAliases = {
+      'audio/x-wav': 'audio/wav', 'audio/wave': 'audio/wav',
+      'audio/mp3': 'audio/mpeg', 'audio/x-m4a': 'audio/mp4',
+      'audio/m4a': 'audio/mp4', 'audio/x-aac': 'audio/aac',
+      'audio/x-flac': 'audio/flac', 'audio/x-aiff': 'audio/aiff',
+      'audio/opus': 'audio/ogg', 'audio/x-opus+ogg': 'audio/ogg',
+    };
+    const probes = [];
+    if (mime && !isGenericMimeType(mime)) probes.push(mime);
+    if (mimeAliases[mime]) probes.push(mimeAliases[mime]);
+    if (ext && byExt[ext]) probes.push(byExt[ext]);
+    if (probes.some((probe) => media.canPlayType(probe))) return true;
+    const knownType = Boolean(
+      (ext && byExt[ext])
+      || mimeAliases[mime]
+      || Object.values(byExt).includes(mime),
+    );
+    // Unknown type: no evidence the element cannot play it — keep fallback.
+    return !knownType;
+  } catch {
+    return true;
+  }
+}
+
+/** Promise + callback decodeAudioData, including engines that return no Promise. */
+function decodeAudioDataCompat(ctx, arrayBuffer) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const onOk = (decoded) => {
+      if (settled) return;
+      settled = true;
+      resolve(decoded);
+    };
+    const onErr = (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err instanceof Error ? err : new Error(String(err || 'decodeAudioData failed')));
+    };
+    const ret = ctx.decodeAudioData(arrayBuffer, onOk, onErr);
+    if (ret && typeof ret.then === 'function') ret.then(onOk, onErr);
+  });
+}
+
 function closeOwnedAudioContext(ctx) {
   try {
     const closing = ctx?.close?.();
@@ -200,6 +302,9 @@ export async function decodeBlobToAudioBuffer(blob, hooks = {}) {
     }
     const local = await _decodeWithWebCodecs(blob, onProgress, signal, maxCaptureBytes);
     if (local) return local;
+    if (!mediaElementCanPlay(blob, kind)) {
+      throw new Error(`[VIP][FileIngestion] Could not decode '${blob.name || 'file'}'. This browser cannot play the file type.`);
+    }
     return _decodeViaMediaElement(blob, kind, onProgress, audioContext, signal, { maxCaptureBytes });
   }
 
@@ -221,6 +326,9 @@ export async function decodeBlobToAudioBuffer(blob, hooks = {}) {
   try {
     // Must await — otherwise rejections bypass this catch and surface as
     // unhandled rejections, leaving upload UI stuck mid-decode.
+    if (!mediaElementCanPlay(blob, kind)) {
+      throw primaryErr || new Error('decodeAudioData failed');
+    }
     return await _decodeViaMediaElement(blob, kind, onProgress, audioContext, signal, { maxCaptureBytes });
   } catch (fallbackErr) {
     if (isTerminalOperationError(fallbackErr)) throw fallbackErr;
@@ -304,26 +412,12 @@ async function decodeAudioBufferSafe(ctx, arrayBuffer, { timeoutMs, signal } = {
       signal,
     });
   }
-  await resumeAudioContext(ctx, signal);
+  await resumeAudioContextForDecode(ctx, signal);
   // Keep one compressed-input copy for the Android/Chromium retry. Some
   // decodeAudioData implementations detach the buffer even when decode fails.
   let retryBuffer = null;
   try { retryBuffer = arrayBuffer.slice(0); } catch { /* retry unavailable */ }
-  const decodeOnce = (context, buf) => runBounded(() => new Promise((resolve, reject) => {
-    let callbackSettled = false;
-    const onOk = (decoded) => {
-      if (callbackSettled) return;
-      callbackSettled = true;
-      resolve(decoded);
-    };
-    const onErr = (err) => {
-      if (callbackSettled) return;
-      callbackSettled = true;
-      reject(err instanceof Error ? err : new Error(String(err || 'decodeAudioData failed')));
-    };
-    const ret = context.decodeAudioData(buf, onOk, onErr);
-    if (ret && typeof ret.then === 'function') ret.then(onOk, onErr);
-  }), {
+  const decodeOnce = (context, buf) => runBounded(() => decodeAudioDataCompat(context, buf), {
     timeoutMs,
     timeoutMessage: '[VIP][FileIngestion] decodeAudioData timeout',
     timeoutCode: 'DECODE_TIMEOUT',
@@ -337,7 +431,7 @@ async function decodeAudioBufferSafe(ctx, arrayBuffer, { timeoutMs, signal } = {
     if (!Ctx || !retryBuffer?.byteLength) throw firstErr;
     const fresh = getSharedAudioContext(Ctx, 'retry');
     try {
-      await resumeAudioContext(fresh, signal);
+      await resumeAudioContextForDecode(fresh, signal);
       return await decodeOnce(fresh, retryBuffer);
     } catch (retryError) {
       if (isTerminalOperationError(retryError)) throw retryError;
@@ -407,7 +501,7 @@ export async function probeDecodedDuration(blob, signal = null, timeoutMs = META
     let ctx = null;
     try {
       ctx = make();
-      const buffer = await runBounded(() => ctx.decodeAudioData(bytes.slice(0)), { timeoutMs, signal, timeoutCode: 'MEDIA_METADATA_TIMEOUT', timeoutMessage: '[VIP][FileIngestion] decoded duration probe timeout' });
+      const buffer = await runBounded(() => decodeAudioDataCompat(ctx, bytes.slice(0)), { timeoutMs, signal, timeoutCode: 'MEDIA_METADATA_TIMEOUT', timeoutMessage: '[VIP][FileIngestion] decoded duration probe timeout' });
       if (Number.isFinite(buffer?.duration) && buffer.duration > 0) return buffer.duration;
     } catch (error) {
       if (error?.name === 'AbortError' || error?.code === 'ABORT_ERR') throw error;

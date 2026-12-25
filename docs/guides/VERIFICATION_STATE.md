@@ -25,10 +25,12 @@ this round with the ECAPA row). Summary: one shared shell
 (`public/app/` + `src/`) across web, Capacitor Android, and
 Electron Windows; no live-mic ingestion on any platform by
 design; all processing on-device; cloud audio/vision inference
-forbidden. Firefox/WebKit were not run in this environment
-(Chromium only); Android browsers use the website; the APK and
-EXE match the website only when built from the same commit, which
-is not proven for the published artifacts.
+forbidden. Linux Playwright Firefox/WebKit capability probes are
+recorded separately from Chromium journeys; Safari devices,
+listening, packaged apps, and full Firefox/WebKit upload→Process
+→export journeys remain unverified. Android browsers use the
+website; the APK and EXE match the website only when built from
+the same commit, which is not proven for the published artifacts.
 
 ## Model availability (current)
 
