@@ -81,15 +81,31 @@ async function getText(url) {
 async function downloadDigest(url) {
   const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(120000) });
   if (!response.ok) {
-    return { url, status: response.status, ok: false, sha256: null, sizeBytes: null };
+    return { url, status: response.status, ok: false, sha256: null, sha512: null, sizeBytes: null };
   }
-  const bytes = Buffer.from(await response.arrayBuffer());
+  const sha256 = crypto.createHash('sha256');
+  const sha512 = crypto.createHash('sha512');
+  let sizeBytes = 0;
+  if (response.body) {
+    for await (const chunk of response.body) {
+      const bytes = Buffer.from(chunk);
+      sha256.update(bytes);
+      sha512.update(bytes);
+      sizeBytes += bytes.length;
+    }
+  } else {
+    const bytes = Buffer.from(await response.arrayBuffer());
+    sha256.update(bytes);
+    sha512.update(bytes);
+    sizeBytes = bytes.length;
+  }
   return {
     url,
     status: response.status,
     ok: true,
-    sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
-    sizeBytes: bytes.length,
+    sha256: sha256.digest('hex'),
+    sha512: sha512.digest('base64'),
+    sizeBytes,
   };
 }
 
@@ -101,7 +117,7 @@ async function inspectPublishedFeed() {
   const exe = await head(exeUrl);
   const blockmap = await head(githubBlockmapUrl(OWNER, REPO, provenance.tag, PUBLISHED_EXE_NAME));
   let manifest = { ok: false, error: latestYml.ok ? null : `latest.yml HTTP ${latestYml.status}` };
-  let downloaded = { ok: false, sha256: null, sizeBytes: null };
+  let downloaded = { ok: false, sha256: null, sha512: null, sizeBytes: null };
   let latestYmlDoc = null;
   if (latestYml.ok) {
     try {
@@ -136,13 +152,19 @@ async function inspectPublishedFeed() {
     blockmapOk: blockmap.ok,
     exeOk: exe.ok && downloaded.ok,
     downloadedSha256: downloaded.sha256,
+    downloadedSha512: downloaded.sha512,
     downloadedSizeBytes: downloaded.sizeBytes,
   });
   return {
     latestYml: { url: latestYml.url, status: latestYml.status, ok: latestYml.ok },
     blockmap,
     exe,
-    downloaded: { sha256: downloaded.sha256, sizeBytes: downloaded.sizeBytes, ok: downloaded.ok },
+    downloaded: {
+      sha256: downloaded.sha256,
+      sha512: downloaded.sha512,
+      sizeBytes: downloaded.sizeBytes,
+      ok: downloaded.ok,
+    },
     manifest,
     readiness,
     ready: readiness.ready,

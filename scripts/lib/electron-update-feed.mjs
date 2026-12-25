@@ -107,8 +107,10 @@ export function isNewerVersion(candidate, baseline) {
  * Published updater readiness. Asset HTTP 200 is not enough: the feed must
  * advertise a version newer than the installed package, match the recorded
  * Windows provenance version, and the downloaded installer must match that
- * provenance digest and size. A stale 25.0.2 EXE under tag v25.0.3 cannot
- * become ready by uploading latest.yml alone.
+ * provenance digest and size. The same bytes must also match the SHA-512 and
+ * size advertised in latest.yml, which is what electron-updater checks.
+ * A stale 25.0.2 EXE under tag v25.0.3 cannot become ready by uploading
+ * latest.yml alone.
  *
  * @param {{
  *   packageVersion: string,
@@ -123,6 +125,7 @@ export function isNewerVersion(candidate, baseline) {
  *   blockmapOk: boolean,
  *   exeOk: boolean,
  *   downloadedSha256?: string,
+ *   downloadedSha512?: string,
  *   downloadedSizeBytes?: number,
  * }} input
  */
@@ -160,6 +163,13 @@ export function evaluatePublishedReadiness(input) {
   }
   if (!Number.isInteger(input.provenanceSizeBytes) || input.downloadedSizeBytes !== input.provenanceSizeBytes) {
     return { ready: false, error: 'published installer size does not match Windows provenance' };
+  }
+  const feedFile = doc.files.find((file) => file.url === input.artifactName) || doc.files[0];
+  if (!input.downloadedSha512 || feedFile.sha512 !== input.downloadedSha512) {
+    return { ready: false, error: 'published installer sha512 does not match latest.yml' };
+  }
+  if (feedFile.size !== input.downloadedSizeBytes) {
+    return { ready: false, error: 'published installer size does not match latest.yml' };
   }
   return { ready: true, error: null, version: doc.version };
 }

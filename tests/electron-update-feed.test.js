@@ -145,6 +145,9 @@ describe('desktop update wiring', () => {
     expect(read('scripts/electron-update-harness.mjs')).toContain('validateLatestYml(parseLatestYml(latestYml.text)');
     expect(read('scripts/electron-update-harness.mjs')).toContain('evaluatePublishedReadiness');
     expect(read('scripts/electron-update-harness.mjs')).toContain('downloadDigest');
+    expect(read('scripts/electron-update-harness.mjs')).toContain("createHash('sha512')");
+    expect(read('scripts/electron-update-harness.mjs')).toContain('for await (const chunk of response.body)');
+    expect(read('scripts/lib/electron-update-feed.mjs')).toContain('sha512 does not match latest.yml');
     expect(read('electron/main.cjs')).toContain('isAllowedAppPermissionRequest');
     expect(read('electron/main.cjs')).toContain('details?.requestingUrl');
     expect(read('src/presentation/DesktopUpdateBanner.js')).toContain('await api.installUpdate()');
@@ -155,7 +158,8 @@ describe('desktop update wiring', () => {
     const provenance = JSON.parse(read('docs/releases/release-provenance.json'));
     const windows = provenance.platforms.find((entry) => entry.platform === 'windows');
     const digest = windows.artifact.sha256;
-    const sizeBytes = windows.artifact.sizeBytes;
+    const feedSha512 = FIXTURE.match(/sha512: (\S+)/)[1];
+    const feedSize = 42;
     const staleDoc = validateLatestYml(parseLatestYml(FIXTURE.replace('version: 25.0.3', `version: ${pkg.version}`)), {
       artifactName: 'VoiceIsolate-Pro-25.0.2-win-x64.exe',
     });
@@ -165,14 +169,15 @@ describe('desktop update wiring', () => {
     const base = {
       packageVersion: pkg.version,
       provenanceSha256: digest,
-      provenanceSizeBytes: sizeBytes,
+      provenanceSizeBytes: feedSize,
       latestYmlOk: true,
       manifestOk: true,
       artifactName: 'VoiceIsolate-Pro-25.0.2-win-x64.exe',
       blockmapOk: true,
       exeOk: true,
       downloadedSha256: digest,
-      downloadedSizeBytes: sizeBytes,
+      downloadedSha512: feedSha512,
+      downloadedSizeBytes: feedSize,
     };
 
     expect(isNewerVersion('25.0.3', '25.0.2')).toBe(true);
@@ -203,6 +208,25 @@ describe('desktop update wiring', () => {
     });
     expect(digestMismatch.ready).toBe(false);
     expect(digestMismatch.error).toMatch(/sha256/);
+
+    const feedHashMismatch = evaluatePublishedReadiness({
+      ...base,
+      provenanceVersion: newerDoc.version,
+      latestYmlDoc: newerDoc,
+      downloadedSha512: Buffer.alloc(64, 9).toString('base64'),
+    });
+    expect(feedHashMismatch.ready).toBe(false);
+    expect(feedHashMismatch.error).toMatch(/sha512 does not match latest.yml/);
+
+    const feedSizeMismatch = evaluatePublishedReadiness({
+      ...base,
+      provenanceVersion: newerDoc.version,
+      latestYmlDoc: newerDoc,
+      provenanceSizeBytes: 41,
+      downloadedSizeBytes: 41,
+    });
+    expect(feedSizeMismatch.ready).toBe(false);
+    expect(feedSizeMismatch.error).toMatch(/size does not match latest.yml/);
 
     const ready = evaluatePublishedReadiness({
       ...base,
