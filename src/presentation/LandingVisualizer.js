@@ -25,6 +25,20 @@ const CROP_EDGE = 'rgba(155, 108, 255, 0.75)';
 const LOOP_COLOR = 'rgba(46, 213, 229, 0.35)';
 const IDLE_FRAME_MS = 250;
 
+// Hosts without requestAnimationFrame (node test env, some embedded
+// webviews) must not crash the render loop: fall back to a 16 ms timer,
+// the same guard the ResizeObserver path below already used.
+function requestFrame(cb) {
+  return typeof requestAnimationFrame === 'function'
+    ? requestAnimationFrame(cb)
+    : setTimeout(cb, 16);
+}
+
+function cancelFrame(id) {
+  if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(id);
+  else clearTimeout(id);
+}
+
 export class LandingVisualizer {
   /**
    * @param {import('/src/pipeline/PlaybackMixer.js').PlaybackMixer} mixer
@@ -57,7 +71,7 @@ export class LandingVisualizer {
     this._unsubscribeGate = onProcessingGateChange((held) => {
       this._gateHeld = held;
       if (held) {
-        if (this._rafId !== null) cancelAnimationFrame(this._rafId);
+        if (this._rafId !== null) cancelFrame(this._rafId);
         if (this._idleTimer !== null) clearTimeout(this._idleTimer);
         this._rafId = null;
         this._idleTimer = null;
@@ -186,7 +200,7 @@ export class LandingVisualizer {
     if (!this._running || this._gateHeld || this._rafId !== null || this._idleTimer !== null) return;
     const request = () => {
       if (!this._running) return;
-      this._rafId = requestAnimationFrame(() => {
+      this._rafId = requestFrame(() => {
         this._rafId = null;
         this._renderTick();
       });
@@ -224,7 +238,7 @@ export class LandingVisualizer {
 
   stop() {
     this._running = false;
-    if (this._rafId !== null) cancelAnimationFrame(this._rafId);
+    if (this._rafId !== null) cancelFrame(this._rafId);
     if (this._idleTimer !== null) clearTimeout(this._idleTimer);
     this._rafId = null;
     this._idleTimer = null;

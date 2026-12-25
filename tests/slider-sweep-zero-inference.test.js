@@ -17,8 +17,12 @@
  * 3. Positive control: one separate() moves the counters (proving the
  *    boundary is real — a counter that never moves proves nothing).
  * 4. Steady state: after warmup, one 1-channel separate() adds exactly
- *    one session run; resetCounters() returns to 0 and the next
- *    separate() adds exactly one again.
+ *    one BSRNN session run; resetCounters() returns to 0 and the next
+ *    separate() adds exactly one BSRNN run again. Each separate() also
+ *    schedules the deferred Silero VAD trim report (speed lane 7), whose
+ *    session runs land after 'stems' under the 'vad' key — tests drain
+ *    that report (waitForVadTrim) before reading counters so the counts
+ *    are deterministic instead of racing the deferred job.
  *
  * Browser-level proof (Playwright slider drag → counters stay 0) is NOT
  * runnable here — no Chrome binary exists in this VM — and must run where
@@ -102,35 +106,49 @@ describe('slider sweeps perform zero inference', () => {
       processingConfig: null,
     });
     expect(res.clean[0].length).toBe(48000);
+    await worker.waitForVadTrim(res);
     const after = await worker.counters();
     // First separate includes the bsrnn self-test run (1) + the inference
-    // run (1). The exact split is recorded, not assumed: what matters is
-    // > 0 — the counter boundary is real.
+    // run (1), plus the deferred Silero VAD report under 'vad'. What
+    // matters is > 0 — the counter boundary is real — and that no other
+    // session key ran.
     expect(after.sessionRuns).toBeGreaterThan(0);
-    expect(after.bySessionKey.bsrnn_vocals).toBe(after.sessionRuns);
+    expect(after.bySessionKey.bsrnn_vocals).toBeGreaterThan(0);
+    expect(after.bySessionKey.vad).toBeGreaterThan(0);
+    expect(Object.keys(after.bySessionKey).sort()).toEqual(['bsrnn_vocals', 'vad']);
+    expect(after.sessionRuns).toBe(after.bySessionKey.bsrnn_vocals + after.bySessionKey.vad);
   }, TIMEOUT);
 
-  test('steady state: one separate() adds exactly one session run', async () => {
+  test('steady state: one separate() adds exactly one BSRNN session run', async () => {
     const before = await worker.counters();
-    await worker.separate(fixtureInput(), {
+    const res = await worker.separate(fixtureInput(), {
       modelIds: ['bsrnn_vocals'],
       processingConfig: null,
     });
+    await worker.waitForVadTrim(res);
     const after = await worker.counters();
-    expect(after.sessionRuns - before.sessionRuns).toBe(1);
     expect(after.bySessionKey.bsrnn_vocals - before.bySessionKey.bsrnn_vocals).toBe(1);
+    // The only other runs are the deferred VAD report's, under 'vad'.
+    expect(after.bySessionKey.vad - before.bySessionKey.vad).toBeGreaterThan(0);
+    expect(after.sessionRuns - before.sessionRuns).toBe(
+      (after.bySessionKey.bsrnn_vocals - before.bySessionKey.bsrnn_vocals)
+      + (after.bySessionKey.vad - before.bySessionKey.vad),
+    );
   }, TIMEOUT);
 
-  test('resetCounters returns to 0; the next separate adds exactly one', async () => {
+  test('resetCounters returns to 0; the next separate adds exactly one BSRNN run', async () => {
     const reset = await worker.resetCounters();
     expect(reset.sessionRuns).toBe(0);
     expect(reset.bySessionKey).toEqual({});
-    await worker.separate(fixtureInput(), {
+    const res = await worker.separate(fixtureInput(), {
       modelIds: ['bsrnn_vocals'],
       processingConfig: null,
     });
+    await worker.waitForVadTrim(res);
     const after = await worker.counters();
-    expect(after.sessionRuns).toBe(1);
-    expect(after.bySessionKey).toEqual({ bsrnn_vocals: 1 });
+    expect(after.bySessionKey.bsrnn_vocals).toBe(1);
+    expect(after.bySessionKey.vad).toBeGreaterThan(0);
+    expect(Object.keys(after.bySessionKey).sort()).toEqual(['bsrnn_vocals', 'vad']);
+    expect(after.sessionRuns).toBe(1 + after.bySessionKey.vad);
   }, TIMEOUT);
 });

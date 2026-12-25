@@ -38,6 +38,10 @@ describe('LandingVisualizer responsiveness', () => {
   test('dispose invalidates pending async work and clears both schedulers', () => {
     expect(src).toMatch(/dispose\(\) \{[\s\S]*\+\+this\._loadGeneration/);
     expect(src).toContain('clearTimeout(this._idleTimer)');
-    expect(src).toContain('cancelAnimationFrame(this._rafId)');
+    // Frame cancellation goes through the guarded helper so hosts
+    // without requestAnimationFrame (node env) cannot crash stop().
+    expect(src).toContain('cancelFrame(this._rafId)');
+    expect(src).toMatch(/function cancelFrame\(id\) \{[\s\S]*typeof cancelAnimationFrame === 'function'/);
+    expect(src).toMatch(/function requestFrame\(cb\) \{[\s\S]*typeof requestAnimationFrame === 'function'/);
   });
 });

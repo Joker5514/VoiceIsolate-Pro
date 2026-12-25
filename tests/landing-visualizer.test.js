@@ -95,6 +95,28 @@ describe('LandingVisualizer', () => {
     viz.dispose();
   });
 
+  test('runs and stops without a host requestAnimationFrame (node env)', async () => {
+    const wave = makeCanvas('wave-noraf');
+    const spec = makeCanvas('spec-noraf');
+    const viz = new LandingVisualizer(mockMixer, wave, spec);
+    const savedRaf = global.requestAnimationFrame;
+    const savedCancel = global.cancelAnimationFrame;
+    delete global.requestAnimationFrame;
+    delete global.cancelAnimationFrame;
+    try {
+      expect(() => viz.start()).not.toThrow();
+      // The setTimeout fallback must actually deliver frames.
+      await new Promise((r) => setTimeout(r, 60));
+      expect(viz._running).toBe(true);
+      expect(() => viz.stop()).not.toThrow();
+      expect(viz._rafId).toBeNull();
+    } finally {
+      global.requestAnimationFrame = savedRaf;
+      global.cancelAnimationFrame = savedCancel;
+      viz.dispose();
+    }
+  });
+
   test('dispose removes resize and interaction listeners', () => {
     const wave = makeCanvas('wave3');
     const spec = makeCanvas('spec3');
