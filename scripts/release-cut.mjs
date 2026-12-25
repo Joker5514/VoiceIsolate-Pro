@@ -23,28 +23,35 @@ const ALLOWED_FLAGS = new Set(['--json', '--network', '--changelog-out']);
 const PROVENANCE_REL = 'docs/releases/release-provenance.json';
 
 export function parseArgs(argv) {
-  const flags = new Set(argv.filter((arg) => arg.startsWith('--')));
-  for (const flag of flags) {
-    if (FORBIDDEN_FLAGS.has(flag)) {
-      const err = new Error(`release-cut refuses ${flag}: publishing and signing are out of scope`);
+  const flags = new Set();
+  let changelogOut = null;
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (FORBIDDEN_FLAGS.has(arg)) {
+      const err = new Error(`release-cut refuses ${arg}: publishing and signing are out of scope`);
       err.code = 'RELEASE_CUT_FORBIDDEN';
       throw err;
     }
-    if (!ALLOWED_FLAGS.has(flag)) {
-      const err = new Error(`release-cut refuses unknown flag ${flag}`);
+    if (!ALLOWED_FLAGS.has(arg)) {
+      const err = new Error(`release-cut refuses unknown flag ${arg}`);
       err.code = 'RELEASE_CUT_BAD_ARGS';
       throw err;
     }
-  }
-  const outIdx = argv.indexOf('--changelog-out');
-  let changelogOut = null;
-  if (outIdx >= 0) {
-    changelogOut = argv[outIdx + 1];
-    if (!changelogOut || changelogOut.startsWith('--')) {
-      const err = new Error('release-cut requires a path after --changelog-out');
-      err.code = 'RELEASE_CUT_BAD_ARGS';
-      throw err;
+    if (arg === '--changelog-out') {
+      if (changelogOut !== null) {
+        const err = new Error('release-cut accepts --changelog-out only once');
+        err.code = 'RELEASE_CUT_BAD_ARGS';
+        throw err;
+      }
+      changelogOut = argv[i + 1];
+      if (!changelogOut || changelogOut.startsWith('-')) {
+        const err = new Error('release-cut requires a path after --changelog-out');
+        err.code = 'RELEASE_CUT_BAD_ARGS';
+        throw err;
+      }
+      i += 1;
     }
+    flags.add(arg);
   }
   return {
     json: flags.has('--json'),
@@ -142,19 +149,62 @@ export function parseFirstParentChangelog(subjects) {
   return { prs, unmatched };
 }
 
+const CHANGELOG_DIR_REL = 'docs/releases';
+
+function badPath(message) {
+  const err = new Error(message);
+  err.code = 'RELEASE_CUT_BAD_PATH';
+  return err;
+}
+
 export function resolveChangelogOut(root, changelogOut) {
   const dest = path.resolve(root, changelogOut);
   const provenance = path.resolve(root, PROVENANCE_REL);
   const relative = path.relative(root, dest);
   if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
-    const err = new Error('changelog output must stay inside the repository');
-    err.code = 'RELEASE_CUT_BAD_PATH';
-    throw err;
+    throw badPath('changelog output must stay inside the repository');
   }
   if (dest === provenance) {
-    const err = new Error('changelog output must not overwrite release-provenance.json');
-    err.code = 'RELEASE_CUT_BAD_PATH';
-    throw err;
+    throw badPath('changelog output must not overwrite release-provenance.json');
+  }
+  // Only a Markdown draft under docs/releases/ may be written; anything else
+  // in the repo (package.json, sources, docs elsewhere) is off limits.
+  const relPosix = relative.split(path.sep).join('/');
+  if (!relPosix.startsWith(`${CHANGELOG_DIR_REL}/`) || !relPosix.endsWith('.md')) {
+    throw badPath('changelog output must be a .md file under docs/releases/');
+  }
+  // Resolve symlinks on the destination and its existing ancestors so an
+  // in-repo symlink cannot redirect the write onto provenance or outside
+  // docs/releases/.
+  let realRoot;
+  try {
+    realRoot = fs.realpathSync(root);
+  } catch {
+    throw badPath('changelog output must stay inside the repository');
+  }
+  try {
+    if (fs.lstatSync(dest).isSymbolicLink()) {
+      throw badPath('changelog output must not be a symlink');
+    }
+  } catch (err) {
+    if (err.code === 'RELEASE_CUT_BAD_PATH') throw err;
+    // Destination does not exist yet; ancestors are checked below.
+  }
+  let existing = dest;
+  const remainder = [];
+  while (!fs.existsSync(existing)) {
+    remainder.unshift(path.basename(existing));
+    const parent = path.dirname(existing);
+    if (parent === existing) break;
+    existing = parent;
+  }
+  const realDest = path.join(fs.realpathSync(existing), ...remainder);
+  const realRelative = path.relative(realRoot, realDest).split(path.sep).join('/');
+  if (realDest === path.join(realRoot, PROVENANCE_REL)) {
+    throw badPath('changelog output must not overwrite release-provenance.json');
+  }
+  if (!realRelative.startsWith(`${CHANGELOG_DIR_REL}/`) || !realRelative.endsWith('.md')) {
+    throw badPath('changelog output must be a .md file under docs/releases/');
   }
   return dest;
 }
@@ -168,7 +218,7 @@ export function listMergedPrs({ root = ROOT, sinceTag = 'v25.0.3' } = {}) {
   const gh = spawnSync('gh', [
     'api', '--paginate', '--slurp',
     'repos/Joker5514/VoiceIsolate-Pro/pulls?state=closed&base=main&per_page=100',
-  ], { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+  ], { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, timeout: 60000 });
   if (gh.status === 0) {
     try {
       const pages = JSON.parse(gh.stdout || '[]');
@@ -180,7 +230,12 @@ export function listMergedPrs({ root = ROOT, sinceTag = 'v25.0.3' } = {}) {
           mergedAt: pr.merged_at,
           mergeCommit: { oid: pr.merge_commit_sha || null },
         }));
-      return { source: 'gh', prs: filterPrsMergedSinceTag(listed, range.oids) };
+      const inRange = filterPrsMergedSinceTag(listed, range.oids);
+      if (inRange.length) return { source: 'gh', prs: inRange };
+      // Zero in-range PRs from gh while HEAD is past the tag is not proof of
+      // an empty changelog (wrong repo/auth scope looks the same); fall
+      // through to the first-parent git log, which fails closed on any
+      // unmatched commit.
     } catch {
       // Fall through to git log.
     }
@@ -251,9 +306,10 @@ export function runReleaseCut(options = {}) {
 
   const listed = listMergedPrs({ root });
   const changelog = changelogFromMergedPrs(listed.prs);
+  const changelogOk = listed.source !== 'none' && listed.prs.length > 0;
   record('changelog-from-merged-prs', {
-    ok: listed.source !== 'none' && listed.prs.length > 0,
-    status: listed.source !== 'none' && listed.prs.length > 0 ? 0 : 1,
+    ok: changelogOk,
+    status: changelogOk ? 0 : 1,
     detail: { source: listed.source, count: listed.prs.length, error: listed.error || null },
   });
 
@@ -265,6 +321,11 @@ export function runReleaseCut(options = {}) {
   if (options.changelogOut) {
     try {
       const dest = resolveChangelogOut(root, options.changelogOut);
+      if (!changelogOk) {
+        // Never leave a draft behind from a failed changelog step (including
+        // source 'none'): a stale draft reads as a real release note.
+        throw badPath('changelog not written: changelog-from-merged-prs step failed');
+      }
       fs.mkdirSync(path.dirname(dest), { recursive: true });
       fs.writeFileSync(dest, changelog);
     } catch (err) {
@@ -303,7 +364,17 @@ if (invoked && path.normalize(fileURLToPath(import.meta.url)) === invoked) {
     console.error(`[release-cut] ${err.message}`);
     process.exit(2);
   }
-  const report = runReleaseCut(options);
+  let report;
+  try {
+    report = runReleaseCut(options);
+  } catch (err) {
+    if (options.json) {
+      console.log(JSON.stringify({ ok: false, publish: false, sign: false, error: err.message }, null, 2));
+    } else {
+      console.error(`[release-cut] FAILED ${err.message}`);
+    }
+    process.exit(2);
+  }
   if (options.json) {
     console.log(JSON.stringify(report, null, 2));
   } else {

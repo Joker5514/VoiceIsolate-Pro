@@ -110,6 +110,103 @@ describe('D5 release-cut automation', () => {
     expect(fs.readFileSync(provenance).equals(before)).toBe(true);
   });
 
+  test('changelog output is restricted to a .md draft under docs/releases', async () => {
+    const { resolveChangelogOut, parseArgs } = await import('../scripts/release-cut.mjs');
+    expect(resolveChangelogOut(ROOT, 'docs/releases/CHANGELOG_DRAFT.md'))
+      .toBe(path.join(ROOT, 'docs/releases/CHANGELOG_DRAFT.md'));
+    for (const bad of [
+      'package.json',
+      'README.md',
+      'docs/CHANGELOG_DRAFT.md',
+      'docs/releases/release-provenance.json',
+      'docs/releases/draft.json',
+      'docs/releases/../DOWNLOADS.md',
+      'scripts/release-cut.mjs',
+    ]) {
+      expect(() => resolveChangelogOut(ROOT, bad)).toThrow(/docs\/releases|must not overwrite/);
+    }
+    expect(() => parseArgs(['positional'])).toThrow(/unknown flag positional/);
+    expect(() => parseArgs(['-json'])).toThrow(/unknown flag -json/);
+    expect(() => parseArgs(['--changelog-out', 'docs/releases/a.md', '--changelog-out', 'docs/releases/b.md']))
+      .toThrow(/only once/);
+  });
+
+  test('changelog output cannot reach provenance or outside through a symlink', async () => {
+    const { resolveChangelogOut } = await import('../scripts/release-cut.mjs');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vip-d5-symlink-'));
+    const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'vip-d5-outside-'));
+    try {
+      fs.mkdirSync(path.join(dir, 'docs/releases'), { recursive: true });
+      fs.writeFileSync(path.join(dir, 'docs/releases/release-provenance.json'), '{}');
+      try {
+        fs.symlinkSync(
+          path.join(dir, 'docs/releases/release-provenance.json'),
+          path.join(dir, 'docs/releases/evil.md'),
+        );
+        fs.symlinkSync(outside, path.join(dir, 'docs/releases/link'), 'dir');
+        fs.symlinkSync(
+          path.join(outside, 'dangling.md'),
+          path.join(dir, 'docs/releases/dangling.md'),
+        );
+      } catch {
+        return; // Symlinks unavailable on this filesystem.
+      }
+      expect(() => resolveChangelogOut(dir, 'docs/releases/evil.md')).toThrow(/symlink/);
+      expect(() => resolveChangelogOut(dir, 'docs/releases/link/escape.md'))
+        .toThrow(/\.md file under docs\/releases/);
+      expect(() => resolveChangelogOut(dir, 'docs/releases/dangling.md')).toThrow(/symlink/);
+      expect(fs.readFileSync(path.join(dir, 'docs/releases/release-provenance.json'), 'utf8')).toBe('{}');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  test('changelog file is not written when the changelog step fails', async () => {
+    const { runReleaseCut } = await import('../scripts/release-cut.mjs');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vip-d5-nowrite-'));
+    try {
+      writeHonestyFixture(
+        dir,
+        'Repository v25.0.2\nWindows installer: v25.0.3\nAndroid APK: v25.0.2-debug-20261219\n',
+      );
+      // No git repo / tag in the fixture: changelog source is 'none'.
+      const report = runReleaseCut({ root: dir, changelogOut: 'docs/releases/CHANGELOG_DRAFT.md' });
+      expect(report.ok).toBe(false);
+      expect(report.steps.find((step) => step.name === 'changelog-from-merged-prs').ok).toBe(false);
+      expect(fs.existsSync(path.join(dir, 'docs/releases/CHANGELOG_DRAFT.md'))).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('changelog file is written when the changelog step passes', async () => {
+    const { runReleaseCut } = await import('../scripts/release-cut.mjs');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vip-d5-write-'));
+    try {
+      writeHonestyFixture(
+        dir,
+        'Repository v25.0.2\nWindows installer: v25.0.3\nAndroid APK: v25.0.2-debug-20261219\n',
+      );
+      const git = (args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
+      expect(git(['init', '-q']).status).toBe(0);
+      git(['config', 'user.email', 'test@example.invalid']);
+      git(['config', 'user.name', 'Release Cut Test']);
+      expect(git(['add', '-A']).status).toBe(0);
+      expect(git(['commit', '-qm', 'base']).status).toBe(0);
+      expect(git(['tag', 'v25.0.3']).status).toBe(0);
+      expect(git(['commit', '--allow-empty', '-qm', 'Merge pull request #1077 from test']).status).toBe(0);
+      // The fixture merge commit is unknown to gh, so the first-parent
+      // git fallback supplies the changelog.
+      const report = runReleaseCut({ root: dir, changelogOut: 'docs/releases/CHANGELOG_DRAFT.md' });
+      expect(report.steps.find((step) => step.name === 'changelog-from-merged-prs').ok).toBe(true);
+      const draft = fs.readFileSync(path.join(dir, 'docs/releases/CHANGELOG_DRAFT.md'), 'utf8');
+      expect(draft).toMatch(/#1077/);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   test('live tree leaves provenance bytes unchanged and surfaces checker diagnostics', () => {
     const provenance = path.join(ROOT, 'docs/releases/release-provenance.json');
     const before = fs.readFileSync(provenance);

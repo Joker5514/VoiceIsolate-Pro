@@ -21,8 +21,11 @@ pnpm release:cut -- --changelog-out docs/releases/CHANGELOG_DRAFT.md
 7. Optional `--network` live `downloads:validate`
 
 `--publish`, `--sign`, `--deploy`, `--upload`, `--tag`, and `--release` exit 2.
-Unknown flags, a missing `--changelog-out` path, and a changelog destination
-that leaves the repository or overwrites `release-provenance.json` also fail.
+Unknown flags, positional arguments, a missing `--changelog-out` path, and a
+changelog destination that is not a `.md` file under `docs/releases/` (after
+resolving symlinks), leaves the repository, or overwrites
+`release-provenance.json` also fail. The changelog file is written only when
+the changelog step itself passes; a failed run leaves no draft behind.
 The download page must name `Repository v` plus the package version; the
 Android prerelease tag alone is not enough.
 
