@@ -130,4 +130,19 @@ describe('Vercel download redirects', () => {
     expect(v2503Win).toBeDefined();
     expect(v2503Win.destination).toBe(EXE_PINNED);
   });
+
+  test('unknown APK/EXE names are not catch-all redirected to releases/latest', () => {
+    const vercel = JSON.parse(read('vercel.json'));
+    const redirects = vercel.redirects || [];
+    expect(redirects.some((entry) => String(entry.source).includes(':file'))).toBe(false);
+    expect(JSON.stringify(redirects)).not.toContain('/releases/latest/download/:file');
+  });
+
+  test('download page does not claim the current APK is a v25.0.3 asset', () => {
+    const html = read('public/download/index.html');
+    expect(html).not.toContain('verified members of GitHub Release v25.0.3');
+    expect(html).toContain('v25.0.2-debug-20261219');
+    expect(html).toContain('34003ea2');
+    expect(html).toMatch(/not a member of GitHub Release/);
+  });
 });

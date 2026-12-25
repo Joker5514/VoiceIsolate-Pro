@@ -183,6 +183,24 @@ function validateRepositoryReferences({ apk, exe }) {
     assert(match, `vercel.json is missing redirect ${source}`);
     assert(match.destination === destination, `${source}: redirect destination is stale`);
   }
+  for (const entry of redirects) {
+    assert(
+      !String(entry.source || '').includes(':file'),
+      `vercel.json catch-all download redirect ${entry.source} can send unknown names to releases/latest`,
+    );
+    assert(
+      !String(entry.destination || '').includes('/releases/latest/download/:file'),
+      `vercel.json redirect ${entry.source} still interpolates an unchecked latest asset name`,
+    );
+  }
+  assert(
+    !publicDownload.includes('verified members of GitHub Release v25.0.3'),
+    'Download page must not claim the current APK is a member of v25.0.3',
+  );
+  assert(
+    publicDownload.includes('v25.0.2-debug-20261219'),
+    'Download page must name the actual Android prerelease tag',
+  );
 
   const provenance = JSON.parse(read('docs/releases/release-provenance.json'));
   assert(provenance.productVersion === version, 'release-provenance productVersion does not match package.json');

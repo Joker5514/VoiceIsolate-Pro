@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "productVersion": "25.0.2",
-  "generatedAt": "2026-12-23T07:58:34Z",
+  "generatedAt": "2026-12-25T13:15:00Z",
   "reviewedMainSha": "adc5c4fd96ee5859cbf4e285c7ceb2b533889e8d",
   "tag": "v25.0.3",
   "platforms": [
@@ -41,7 +41,7 @@
         "method": "github-release-asset",
         "evidence": "GitHub pre-release v25.0.2-debug-20261219 reports app-debug.apk updated 2026-12-19T20:20:39Z, size 147592950 bytes, digest sha256:753d30f3508187bd243bf8c9678510651758931d04ecf699ee0201d03fa41c7e. Release body says built via Codemagic Dec 19, 2026 from main; the tag targets 6cc13a3892be448959c333e1e687ed222c23f93e (PR #1025 merge). That tag target is recorded as sourceSha; it is not an embedded binary manifest."
       },
-      "notes": "Published Dec 19 Codemagic debug APK (v25.0.2-debug-20261219), 56 commits behind reviewed main adc5c4fd: it predates PR #1029 and everything after, including the Dec 22 HTD/WebGPU and ml-worker fixes. It was also built by a Codemagic pipeline that skipped scripts/prepare-android-complete.mjs, so it is not byte-equivalent to a local android:build package. Debug/sideload only; not a Play Store build. Rebuild required for parity with main."
+      "notes": "Published Dec 19 Codemagic debug APK (v25.0.2-debug-20261219), 56 commits behind reviewed main adc5c4fd and 93 commits behind live main 34003ea2. It is not a member of GitHub Release v25.0.3. It predates PR #1029 and everything after, including the Dec 22 HTD/WebGPU and ml-worker fixes. It was also built by a Codemagic pipeline that skipped scripts/prepare-android-complete.mjs, so it is not byte-equivalent to a local android:build package. Debug/sideload only; not a Play Store build. Rebuild required for parity with main."
     },
     {
       "platform": "windows",
@@ -60,7 +60,7 @@
         "method": "github-release-asset",
         "evidence": "GitHub release v25.0.3 reports the Windows asset updated 2026-09-09T23:31:43Z, size 144667075 bytes, digest sha256:926cab42ff8453f812de52bd66368553f708c2747556ed191dabaca66f2ce4c8."
       },
-      "notes": "Published Windows installer is a valid v25.0.3 download. Its filename still embeds package version 25.0.2. Release notes name source commit 038b3104e659be4c3914bd5ecd763e6141b98f16, which is not an embedded binary manifest. That commit is 473 commits behind reviewed main adc5c4fd; this installer was not rebuilt from reviewed main and is unsigned unless a signature check on the downloaded file proves otherwise."
+      "notes": "Published Windows installer is a valid v25.0.3 download from 2026-09-09. Its filename still embeds package version 25.0.2. Release notes name source commit 038b3104e659be4c3914bd5ecd763e6141b98f16, which is not an embedded binary manifest. That commit is 473 commits behind reviewed main adc5c4fd and 510 commits behind live main 34003ea2; this installer was not rebuilt from current main and is unsigned unless a signature check on the downloaded file proves otherwise. GitHub Release v25.0.3 still has no latest.yml or .exe.blockmap, so Electron auto-update cannot complete from that tag."
     }
   ],
   "claims": {
