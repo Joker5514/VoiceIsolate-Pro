@@ -617,6 +617,21 @@ before changing `ECAPA_SIMILARITY`. The mel fallback separates speakers poorly;
 do not describe it as speaker verification. **Do not claim "full target mask
 fusion inside ML STFT"**: isolation is a time-domain gain on the clean stem.
 
+**ECAPA diarization leg (E1, Dec 25, 2026):** `src/core/EcapaDiarization.js`
+refines base diarization segments by clustering 1.5 s window embeddings at
+the 0.35 threshold, wired into `SpeakerDetection.detectSpeakers` behind the
+opt-in flag only (`localStorage vip-ecapa-diarization=1` or
+`VIP_ECAPA_DIARIZATION=true`; default off, worker/model never touched when
+off). The loader pin-checks the `ecapa_tdnn` ModelManifest entry before any
+host is created, and the worker re-verifies SHA-256 before a session exists.
+Flag off, model absent, pin mismatch, or any embedding failure returns the
+base segments unchanged with a named reason — no partial relabel, no
+substituted model. The model stays optional/not bundled; do not download or
+bundle it as part of this leg. DER for the leg is measured by
+`scripts/quality/b2-speaker-eval.cjs` only when the real pin-verified model
+is installed (synthetic fixtures; unavailable leg reports `der: null`).
+Sortformer remains held/opt-in, untouched by this leg.
+
 ---
 
 ## 8. Ring-Buffer & Overlap-Add Constants (Non-Negotiable)

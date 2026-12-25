@@ -276,15 +276,94 @@ function modelGateSync() {
   return legs;
 }
 
+/**
+ * ECAPA leg (E1): measured ONLY when the pin-verified real model is
+ * installed. Absent/mismatched -> status unavailable, der null, and no
+ * improvement claim of any kind. When present, base segments per
+ * fixture are refined through the shipped EcapaDiarization leg backed
+ * by the real SpeakerEmbeddingWorker (Node vm + vendored ORT, same
+ * seam as ecapa-consistency.cjs) and scored on the same synthetic
+ * fixtures — synthetic DER, not recorded-speech DER.
+ */
+async function runEcapaLeg(fixtures, baseSegments, gate) {
+  if (!gate.available) {
+    return {
+      status: 'unavailable',
+      der: null,
+      reasons: gate.reasons,
+      note: 'ECAPA model absent or pin-mismatched; leg not run, no DER or improvement claimed.',
+    };
+  }
+  const { createSpeakerWorker, realOrt, ecapaEntry } = require('./lib/speaker-worker-node.cjs');
+  const { refineDiarizationWithEcapa } = await import('../../src/core/EcapaDiarization.js');
+  const worker = createSpeakerWorker(realOrt());
+  const entry = {
+    ...ecapaEntry(),
+    id: 'ecapa_tdnn',
+    sizeBytes: gate.expectedSizeBytes,
+    sha256: gate.expectedSha256,
+  };
+  const init = await worker.send({ type: 'init', entry });
+  if (!init.find((m) => m.type === 'ready')) {
+    return {
+      status: 'unavailable',
+      der: null,
+      reasons: [init.find((m) => m.type === 'unavailable')?.reason || 'ecapa worker init failed'],
+      note: 'ECAPA worker did not become ready; leg not run, no DER claimed.',
+    };
+  }
+  const host = {
+    ready: async () => true,
+    unavailableReason: null,
+    async embed(samples, sampleRate) {
+      const replies = await worker.send({ type: 'embed', samples, sampleRate });
+      const emb = replies.find((m) => m.embedding)?.embedding;
+      if (!emb) throw new Error(`no embedding: ${JSON.stringify(replies)}`);
+      return emb;
+    },
+  };
+  const scored = [];
+  for (let i = 0; i < fixtures.length; i++) {
+    const fx = fixtures[i];
+    const refined = await refineDiarizationWithEcapa({
+      segments: baseSegments[i],
+      samples: fx.pcm,
+      sampleRate: fx.sampleRate,
+      enabled: true,
+      host,
+    });
+    scored.push({
+      id: fx.id,
+      synthetic: true,
+      status: refined.status,
+      reason: refined.reason,
+      segments: refined.segments.length,
+      score: scoreDiarization(refined.segments, fx.truthFrames, fx.durationSec),
+    });
+  }
+  const speech = scored.reduce((m, f) => m + f.score.speechFrames, 0);
+  const err = scored.reduce((m, f) => m + f.score.missed + f.score.falseAlarm + f.score.confusion, 0);
+  return {
+    status: 'measured',
+    synthetic: true,
+    note: 'Real pin-verified ECAPA model on synthetic fixtures only; not recorded-speech DER.',
+    fixtures: scored,
+    aggregate: { speechFrames: speech, errorFrames: err, der: speech ? +(err / speech).toFixed(4) : 0 },
+  };
+}
+
 async function runB2Eval() {
   // Shipped default path: src/core/diarization.js diarizeChannel, the
   // same function SpeakerDetection/DiarizationWorker run when the
   // opt-in ONNX diarizer is off (its default). The legacy ml-worker
   // 'diarize' path is not the product default and is not scored here.
   const { diarizeChannel } = await import('../../src/core/diarization.js');
+  const rawFixtures = syntheticFixtures();
+  const baseSegments = [];
   const fixtures = [];
-  for (const fx of syntheticFixtures()) {
+  for (const fx of rawFixtures) {
     const segments = diarizeChannel(fx.pcm, fx.sampleRate);
+    baseSegments.push(segments);
     fixtures.push({
       id: fx.id, synthetic: true, source: fx.source,
       durationSec: +fx.durationSec.toFixed(2),
@@ -294,13 +373,21 @@ async function runB2Eval() {
   }
   const speech = fixtures.reduce((m, f) => m + f.score.speechFrames, 0);
   const err = fixtures.reduce((m, f) => m + f.score.missed + f.score.falseAlarm + f.score.confusion, 0);
+  const aggregate = { speechFrames: speech, errorFrames: err, der: speech ? +(err / speech).toFixed(4) : 0 };
+  const modelLegs = modelGateSync();
+  const ecapaLeg = await runEcapaLeg(rawFixtures, baseSegments, modelLegs.ecapa);
+  if (ecapaLeg.status === 'measured') {
+    // Delta is only ever reported alongside a measured ECAPA DER.
+    ecapaLeg.derDeltaVsBaseline = +(ecapaLeg.aggregate.der - aggregate.der).toFixed(4);
+  }
   return {
     synthetic: true,
     harness: 'b2-speaker-eval',
     note: 'Synthetic fixtures only; no recorded speech, listening, or device claim.',
-    modelLegs: modelGateSync(),
+    modelLegs,
+    ecapaLeg,
     fixtures,
-    aggregate: { speechFrames: speech, errorFrames: err, der: speech ? +(err / speech).toFixed(4) : 0 },
+    aggregate,
   };
 }
 
@@ -312,5 +399,5 @@ if (require.main === module) {
 
 module.exports = {
   FRAME_SEC, frameLabels, optimalMapping, scoreDiarization,
-  syntheticFixtures, modelGateSync, runB2Eval,
+  syntheticFixtures, modelGateSync, runEcapaLeg, runB2Eval,
 };
