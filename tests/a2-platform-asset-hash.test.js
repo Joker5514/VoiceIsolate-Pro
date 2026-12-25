@@ -15,9 +15,24 @@ describe('A2 platform asset-hash parity', () => {
   test('hash script and version-sync stay wired', () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
     expect(pkg.scripts['assets:hash-parity']).toBe('node scripts/hash-platform-assets.mjs');
+    expect(pkg.scripts['provenance:prep-report']).toBe('node scripts/provenance-prep-report.mjs');
     expect(pkg.scripts['version:check']).toMatch(/check-version-sync/);
     expect(pkg.scripts['android:verify']).toMatch(/verify-android-complete/);
     expect(pkg.scripts['provenance:validate:strict']).toMatch(/--strict/);
+  });
+
+  test('default Electron tree is a packaged unpack, never web build/', async () => {
+    const { defaultTrees } = await import('../scripts/hash-platform-assets.mjs');
+    const trees = defaultTrees(ROOT);
+    expect(trees.web).toBe(path.join(ROOT, 'build'));
+    expect(trees.electron).not.toBe(trees.web);
+    if (!trees.electron) {
+      const report = (await import('../scripts/hash-platform-assets.mjs')).comparePlatformAssetHashes(trees);
+      expect(report.ok).toBe(false);
+      expect(report.trees.electron.present).toBe(false);
+    } else {
+      expect(trees.electron.includes(`${path.sep}build`) || trees.electron.includes('vip-electron-asar-')).toBe(true);
+    }
   });
 
   test('comparePlatformAssetHashes fails closed on a mismatched Android file', async () => {

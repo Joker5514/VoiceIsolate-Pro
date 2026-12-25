@@ -16,6 +16,7 @@ This document describes what is **published**, what is **current in source**, an
 | Pinned Windows URL | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.3/VoiceIsolate-Pro-25.0.2-win-x64.exe |
 | Web | Production responds and `/app/ml-worker.js` byte-matched reviewed source on 2026-12-23; no immutable Vercel deployment SHA is recorded, so Web stays `unknown` in provenance |
 | Sync verdict | **Not synchronized.** The published APK and EXE predate reviewed `main`. Do not describe Web, Android, Windows, `main`, and the release tag as the same build. `pnpm provenance:validate:strict` fails until all three are rebuilt/redeployed from one SHA and recorded. |
+| Live `origin/main` at A2 prep | `e27c140d85dc1a121f092f32c6221fef4e339f86` (later than reviewed source `adc5c4fd`; provenance JSON was not rewritten to claim current artifacts) |
 
 Machine-readable evidence: [`release-provenance.json`](release-provenance.json).
 
