@@ -715,6 +715,7 @@ html body.v3 details#landingTransport .transport-seek {
 html body.v3 details#landingTransport .pac-ready,
 html body.v3 details#landingTransport .pac-status {
   min-width: 0 !important;
+  max-width: 100% !important;
   overflow: hidden !important;
   text-overflow: ellipsis !important;
 }

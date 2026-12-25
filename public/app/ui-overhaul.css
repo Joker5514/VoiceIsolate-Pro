@@ -1254,6 +1254,24 @@ html body.eng-console .vip-help-btn {
     padding-right: 0 !important;
     padding-bottom: calc(136px + env(safe-area-inset-bottom, 0px)) !important;
   }
+}
+
+@media (max-width: 768px) {
+  html body.eng-console,
+  html body.eng-console.ws,
+  html body.eng-console.ec-skin:not(.ws) {
+    padding-bottom: calc(188px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  html body.eng-console #pacReady {
+    flex: 1 1 auto !important;
+    min-width: 4.6rem !important;
+    max-width: none !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+  }
+}
+
+@media (max-width: 1199.98px) {
   html body.eng-console aside#vipConsensusRail.vip-consensus-rail {
     position: relative !important;
     top: auto !important;
@@ -1291,7 +1309,7 @@ html body.eng-console .vip-help-btn {
     overflow-y: auto !important;
   }
   html body.eng-console details#section-transport > summary.pac-bar {
-    flex-wrap: nowrap !important;
+    flex-wrap: wrap !important;
     gap: 8px !important;
     padding: 6px 12px !important;
   }

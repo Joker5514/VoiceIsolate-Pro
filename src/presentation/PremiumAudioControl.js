@@ -50,6 +50,7 @@ export function paintTransportStatus(ready, status, info) {
   if (ready) {
     ready.dataset.state = state;
     ready.textContent = text.length > READY_LIMIT ? `${text.slice(0, READY_LIMIT - 2)}…` : text;
+    ready.title = text;
   }
   if (status && status.textContent !== text) status.textContent = text;
   return { text, state };
