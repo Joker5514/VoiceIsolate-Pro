@@ -1,7 +1,7 @@
 'use strict';
 
 import { SAMPLE_RATE } from '../core/audio-config.js';
-import { inferMediaKind } from '../core/media-types.js';
+import { inferMediaKind, isGenericMimeType } from '../core/media-types.js';
 import { canonicalFrameCount } from '../core/DecodedAudio.js';
 import { openCompressedReader, readCompressedLayout } from './CompressedAudioReader.js';
 
@@ -137,6 +137,12 @@ async function resumeAudioContextForDecode(ctx, signal) {
  * for the file, that call can take down the renderer (Linux Playwright WebKit
  * WAV). Skip the fallback and surface the original decode error instead.
  * Missing canPlayType (unit-test doubles) keeps the historical fallback.
+ *
+ * Only a positively-known type may skip the fallback: every accepted
+ * extension (see media-types.js) maps to a canonical MIME alias to probe,
+ * because generic MIME types (application/octet-stream, empty) say nothing
+ * about the container. An unknown extension/MIME keeps the historical
+ * fallback instead of regressing imports the browser might still play.
  */
 function mediaElementCanPlay(blob, kind) {
   const doc = globalThis.document;
@@ -144,19 +150,47 @@ function mediaElementCanPlay(blob, kind) {
   try {
     const media = doc.createElement(kind === 'video' ? 'video' : 'audio');
     if (typeof media.canPlayType !== 'function') return true;
-    const mime = String(blob?.type || '').trim();
-    if (mime && media.canPlayType(mime)) return true;
+    const mime = String(blob?.type || '').trim().toLowerCase().split(';')[0].trim();
     const name = String(blob?.name || '');
     const ext = (name.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase();
     const byExt = {
-      wav: 'audio/wav', wave: 'audio/wav', mp3: 'audio/mpeg', m4a: 'audio/mp4',
+      wav: 'audio/wav', wave: 'audio/wav', mp3: 'audio/mpeg',
+      m4a: 'audio/mp4', m4b: 'audio/mp4', m4r: 'audio/mp4',
       aac: 'audio/aac', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg',
-      flac: 'audio/flac', webm: kind === 'video' ? 'video/webm' : 'audio/webm',
+      flac: 'audio/flac', weba: 'audio/webm',
+      webm: kind === 'video' ? 'video/webm' : 'audio/webm',
+      wma: 'audio/x-ms-wma', aiff: 'audio/aiff', aif: 'audio/aiff',
+      caf: 'audio/x-caf', mka: 'audio/x-matroska', amr: 'audio/amr',
+      '3ga': 'audio/3gpp', ape: 'audio/x-ape', wv: 'audio/x-wavpack',
+      tta: 'audio/x-tta', ac3: 'audio/ac3', eac3: 'audio/eac3',
+      dts: 'audio/vnd.dts',
       mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime',
+      mkv: 'video/x-matroska', avi: 'video/x-msvideo', ogv: 'video/ogg',
+      '3gp': 'video/3gpp', '3g2': 'video/3gpp2', wmv: 'video/x-ms-wmv',
+      mpeg: 'video/mpeg', mpg: 'video/mpeg', ts: 'video/mp2t',
+      m2ts: 'video/mp2t', mts: 'video/mp2t', flv: 'video/x-flv',
+      f4v: 'video/mp4', asf: 'video/x-ms-asf', divx: 'video/x-msvideo',
     };
-    if (ext && byExt[ext] && media.canPlayType(byExt[ext])) return true;
-    if (!mime && !ext) return true;
-    return false;
+    // Non-canonical MIME spellings browsers/OSes report for known containers.
+    const mimeAliases = {
+      'audio/x-wav': 'audio/wav', 'audio/wave': 'audio/wav',
+      'audio/mp3': 'audio/mpeg', 'audio/x-m4a': 'audio/mp4',
+      'audio/m4a': 'audio/mp4', 'audio/x-aac': 'audio/aac',
+      'audio/x-flac': 'audio/flac', 'audio/x-aiff': 'audio/aiff',
+      'audio/opus': 'audio/ogg', 'audio/x-opus+ogg': 'audio/ogg',
+    };
+    const probes = [];
+    if (mime && !isGenericMimeType(mime)) probes.push(mime);
+    if (mimeAliases[mime]) probes.push(mimeAliases[mime]);
+    if (ext && byExt[ext]) probes.push(byExt[ext]);
+    if (probes.some((probe) => media.canPlayType(probe))) return true;
+    const knownType = Boolean(
+      (ext && byExt[ext])
+      || mimeAliases[mime]
+      || Object.values(byExt).includes(mime),
+    );
+    // Unknown type: no evidence the element cannot play it — keep fallback.
+    return !knownType;
   } catch {
     return true;
   }
