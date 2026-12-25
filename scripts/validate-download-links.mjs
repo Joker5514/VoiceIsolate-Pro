@@ -183,10 +183,100 @@ function validateRepositoryReferences({ apk, exe }) {
     assert(match, `vercel.json is missing redirect ${source}`);
     assert(match.destination === destination, `${source}: redirect destination is stale`);
   }
+  for (const entry of redirects) {
+    assert(
+      !String(entry.source || '').includes(':file'),
+      `vercel.json catch-all download redirect ${entry.source} can send unknown names to releases/latest`,
+    );
+    assert(
+      !String(entry.destination || '').includes('/releases/latest/download/:file'),
+      `vercel.json redirect ${entry.source} still interpolates an unchecked latest asset name`,
+    );
+    // A source naming installer version X must not silently serve a
+    // different-version file via releases/latest (the removed 25.0.0/25.0.1
+    // -> 25.0.2 redirects). A mismatch is only honest when pinned to the
+    // tag matching the source version (25.0.3 name -> v25.0.3 tag, whose
+    // asset filename still says 25.0.2).
+    const sourceVersion = String(entry.source || '').match(/VoiceIsolate-Pro-(\d+\.\d+\.\d+)-win-x64\.exe/)?.[1];
+    if (sourceVersion && String(entry.destination || '').includes('/releases/latest/')) {
+      assert(
+        String(entry.destination).endsWith(`/VoiceIsolate-Pro-${sourceVersion}-win-x64.exe`),
+        `vercel.json redirect ${entry.source} names ${sourceVersion} but serves a different-version file via releases/latest`,
+      );
+    }
+  }
+  assert(
+    !publicDownload.includes('verified members of GitHub Release v25.0.3'),
+    'Download page must not claim the current APK is a member of v25.0.3',
+  );
+  assert(
+    publicDownload.includes('v25.0.2-debug-20261219'),
+    'Download page must name the actual Android prerelease tag',
+  );
+  assert(
+    publicDownload.includes('Windows installer: v25.0.3')
+      && publicDownload.includes('Android APK: v25.0.2-debug-20261219'),
+    'Download page header must name the Windows tag and the Android prerelease separately',
+  );
+  assert(
+    !publicDownload.includes('Published release v25.0.3'),
+    'Download page header must not imply both native downloads belong to v25.0.3',
+  );
+
+  const downloadsDoc = read('docs/DOWNLOADS.md');
+  assert(
+    downloadsDoc.includes(`| Android pinned \`${apkTag}\` | ${pinnedApk} |`),
+    `docs/DOWNLOADS.md must label the Android pinned URL with ${apkTag}`,
+  );
+  assert(
+    !/Android pinned `v25\.0\.3`/.test(downloadsDoc),
+    'docs/DOWNLOADS.md must not label the Android APK as a v25.0.3 asset',
+  );
+  assert(
+    downloadsDoc.includes(`| Windows pinned \`${tag}\` | ${pinnedExe} |`),
+    `docs/DOWNLOADS.md must keep the Windows pinned URL on ${tag}`,
+  );
+  const downloadReadme = read('download/README.md');
+  assert(
+    downloadReadme.includes(`| Pinned \`${apkTag}\` | ${pinnedApk} |`),
+    `download/README.md must label the Android pinned URL with ${apkTag}`,
+  );
+  assert(
+    !/Pinned `v25\.0\.3` \| https:\/\/github\.com\/[^|]*app-debug\.apk/.test(downloadReadme),
+    'download/README.md must not label the Android APK as a v25.0.3 asset',
+  );
+  assert(
+    !downloadReadme.includes('Latest published release'),
+    'download/README.md must not call v25.0.3 the latest published release while the Android prerelease is newer',
+  );
+  assert(
+    !downloadsDoc.includes('| Android latest |') && !downloadsDoc.includes('| Windows latest |'),
+    'docs/DOWNLOADS.md must name the Android prerelease and the Windows releases/latest target instead of bare latest labels',
+  );
 
   const provenance = JSON.parse(read('docs/releases/release-provenance.json'));
   assert(provenance.productVersion === version, 'release-provenance productVersion does not match package.json');
   assert(provenance.tag === tag, 'release-provenance tag does not match the published release tag');
+  // Behind-counts in docs are derived from the provenance audit snapshot,
+  // not hard-coded here: updating the snapshot is the one place to change.
+  const audit = provenance.auditMain;
+  assert(audit && /^[0-9a-f]{40}$/.test(audit.sha || ''), 'release-provenance auditMain.sha must be a full git SHA');
+  const counts = audit.behindCounts || {};
+  for (const key of ['reviewedMain', 'androidSource', 'windowsReleaseNoteSource']) {
+    assert(Number.isInteger(counts[key]) && counts[key] >= 0, `release-provenance auditMain.behindCounts.${key} must be a non-negative integer`);
+  }
+  const auditShort = audit.sha.slice(0, 8);
+  const platformSync = read('docs/releases/PLATFORM_SYNC.md');
+  assert(platformSync.includes(audit.sha), 'PLATFORM_SYNC.md must quote the provenance auditMain SHA');
+  assert(platformSync.includes(`${counts.reviewedMain} commits after reviewed source`), 'PLATFORM_SYNC.md reviewed-source behind-count must match provenance auditMain');
+  assert(platformSync.includes(`${counts.androidSource} commits behind audit \`main\` \`${auditShort}\``), 'PLATFORM_SYNC.md Android behind-count must match provenance auditMain');
+  assert(platformSync.includes(`${counts.windowsReleaseNoteSource} commits behind audit \`main\` \`${auditShort}\``), 'PLATFORM_SYNC.md Windows behind-count must match provenance auditMain');
+  assert(downloadsDoc.includes(audit.sha), 'docs/DOWNLOADS.md must quote the provenance auditMain SHA');
+  assert(downloadReadme.includes(audit.sha), 'download/README.md must quote the provenance auditMain SHA');
+  assert(publicDownload.includes(auditShort), 'Download page must quote the provenance auditMain short SHA');
+  const generatedAtMs = Date.parse(provenance.generatedAt);
+  assert(Number.isFinite(generatedAtMs), 'release-provenance generatedAt must be a parseable UTC timestamp');
+  assert(generatedAtMs <= Date.now(), `release-provenance generatedAt ${provenance.generatedAt} is in the future`);
   const android = provenance.platforms?.find((entry) => entry.platform === 'android');
   const windows = provenance.platforms?.find((entry) => entry.platform === 'windows');
   assert(android, 'release-provenance is missing android record');
@@ -211,8 +301,8 @@ async function validateLiveRoutes() {
   }
 
   for (const [label, url] of [
-    ['Android latest', latestApk],
-    ['Windows latest', latestExe],
+    ['Android current published APK (prerelease)', latestApk],
+    ['Windows via releases/latest', latestExe],
     ['Android pinned', pinnedApk],
     ['Windows pinned', pinnedExe],
   ]) {

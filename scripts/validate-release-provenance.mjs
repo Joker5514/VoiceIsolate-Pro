@@ -136,6 +136,39 @@ export function validateProvenance(doc, options = {}) {
   if (typeof doc.reviewedMainSha !== 'string' || !GIT_SHA_RE.test(doc.reviewedMainSha)) {
     push(errors, 'reviewedMainSha', 'reviewedMainSha must be a full 40-character git SHA');
   }
+  // Optional audit snapshot: the single source for behind-counts quoted in
+  // docs. Counts describe auditMain.sha only (they grow as main moves), so
+  // they must be internally consistent rather than equal to live HEAD.
+  if (doc.auditMain !== undefined) {
+    const audit = doc.auditMain;
+    if (!audit || typeof audit !== 'object' || Array.isArray(audit)) {
+      push(errors, 'auditMain', 'auditMain must be an object when present');
+    } else {
+      if (typeof audit.sha !== 'string' || !GIT_SHA_RE.test(audit.sha)) {
+        push(errors, 'auditMain.sha', 'auditMain.sha must be a full 40-character git SHA');
+      }
+      const counts = audit.behindCounts;
+      if (!counts || typeof counts !== 'object' || Array.isArray(counts)) {
+        push(errors, 'auditMain.behindCounts', 'auditMain.behindCounts must be an object when auditMain is present');
+      } else {
+        for (const key of ['reviewedMain', 'androidSource', 'windowsReleaseNoteSource']) {
+          if (!Number.isInteger(counts[key]) || counts[key] < 0) {
+            push(errors, `auditMain.behindCounts.${key}`, `${key} must be a non-negative integer`);
+          }
+        }
+        if (Number.isInteger(counts.reviewedMain)
+          && Number.isInteger(counts.androidSource)
+          && counts.androidSource < counts.reviewedMain) {
+          push(errors, 'auditMain.behindCounts.androidSource', 'androidSource behind-count cannot be less than reviewedMain behind-count');
+        }
+        if (Number.isInteger(counts.reviewedMain)
+          && Number.isInteger(counts.windowsReleaseNoteSource)
+          && counts.windowsReleaseNoteSource < counts.reviewedMain) {
+          push(errors, 'auditMain.behindCounts.windowsReleaseNoteSource', 'windowsReleaseNoteSource behind-count cannot be less than reviewedMain behind-count');
+        }
+      }
+    }
+  }
   if (typeof doc.tag !== 'string' || !/^v\d+\.\d+\.\d+$/.test(doc.tag)) {
     push(errors, 'tag', 'tag must look like vX.Y.Z');
   } else if (typeof doc.productVersion === 'string' && doc.tag !== `v${doc.productVersion}`) {

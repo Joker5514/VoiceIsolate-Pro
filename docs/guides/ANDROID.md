@@ -17,7 +17,7 @@ canonical record: [`docs/DOWNLOADS.md`](../DOWNLOADS.md)):
 - SHA-256: `753d30f3508187bd243bf8c9678510651758931d04ecf699ee0201d03fa41c7e`
 - GitHub asset updated: `2026-12-19T20:20:39Z`
 - Channel: **debug/sideload**, not a Play Store production artifact
-- Source: Codemagic build from `main` at tag target `6cc13a3892be448959c333e1e687ed222c23f93e`; it predates reviewed `main` `adc5c4fd96ee5859cbf4e285c7ceb2b533889e8d` and was built before the Codemagic pipeline ran `scripts/prepare-android-complete.mjs`. See [`../releases/release-provenance.json`](../releases/release-provenance.json).
+- Source: Codemagic build from `main` at tag target `6cc13a3892be448959c333e1e687ed222c23f93e`; it predates reviewed `main` `adc5c4fd96ee5859cbf4e285c7ceb2b533889e8d` and audit `main` `5d8b9a534cfe7a9402b513e1b5fae0cb8d052507` and was built before the Codemagic pipeline ran `scripts/prepare-android-complete.mjs`. See [`../releases/release-provenance.json`](../releases/release-provenance.json).
 
 Historical `v25.0.3` APK: `VoiceIsolate-Pro-android-debug.apk`, `101650376`
 bytes, SHA-256 `70317aaa84c3f2ca286115a878fd79978de80e8df0a2cc9538201bf9bf7dc626`,
