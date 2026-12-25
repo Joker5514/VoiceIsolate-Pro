@@ -1,0 +1,75 @@
+/**
+ * VIP-031 box 4: speaker labels stay clusters, and energy confidence is never
+ * presented as identity certainty.
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+const ROOT = path.join(__dirname, '..');
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+
+let classifySpeakerEvidence;
+let SPEAKER_UNCERTAINTY_NOTE;
+
+beforeAll(async () => {
+  ({ classifySpeakerEvidence, SPEAKER_UNCERTAINTY_NOTE } = await import('../src/core/SpeakerUncertainty.js'));
+});
+
+describe('classifySpeakerEvidence', () => {
+  test('empty detection makes no identity claim', () => {
+    const result = classifySpeakerEvidence({ speakers: [], segments: [] });
+    expect(result.level).toBe('none');
+    expect(result.identityClaim).toBe(false);
+    expect(result.note).toMatch(/Nothing here identifies a person/);
+  });
+
+  test('cluster labels stay weak even when energy confidence is high', () => {
+    const result = classifySpeakerEvidence({
+      speakers: [{ speakerId: 'S1' }, { speakerId: 'S2' }],
+      segments: [
+        { speakerId: 'S1', confidence: 0.96 },
+        { speakerId: 'S2', confidence: 0.94 },
+      ],
+      method: 'kmeans',
+    });
+    expect(result.level).toBe('weak');
+    expect(result.identityClaim).toBe(false);
+    expect(result.note).toBe(SPEAKER_UNCERTAINTY_NOTE);
+    expect(result.reasons).toEqual(expect.arrayContaining([
+      'cluster-label-not-identity',
+      'energy-confidence-not-identity',
+      'no-calibrated-identity-model',
+    ]));
+  });
+
+  test('an embedding method is still uncalibrated without labeled eval', () => {
+    const result = classifySpeakerEvidence({
+      speakers: [{ speakerId: 'S1' }],
+      segments: [{ speakerId: 'S1', confidence: 0.7 }],
+      method: 'onnx',
+    });
+    expect(result.identityClaim).toBe(false);
+    expect(result.reasons).toContain('embedding-method-still-uncalibrated');
+    expect(result.reasons).toContain('low-energy-confidence');
+    expect(result.reasons).toContain('single-cluster-unverified');
+  });
+});
+
+describe('speaker uncertainty is visible on both shells', () => {
+  test('Landing speaker status uses the shared uncertainty note', () => {
+    const landing = read('public/landing.js');
+    expect(landing).toContain("from '/src/core/SpeakerUncertainty.js'");
+    expect(landing).toContain('speakerControls.render(speakers, { segments, method })');
+    expect(landing).toContain('uncertainty.note');
+    expect(read('public/index.html')).toContain('Labels are not verified identities');
+  });
+
+  test('Engineer Voice Matrix no longer prints energy confidence as a percent identity', () => {
+    const ec = read('public/app/engineer-console.js');
+    expect(ec).toContain("from '/src/core/SpeakerUncertainty.js'");
+    expect(ec).toContain('uncertainty.note');
+    expect(ec).not.toMatch(/Math\.round\(s\.conf \* 100\)/);
+  });
+});

@@ -1,0 +1,75 @@
+# Issue #886 triage — 2026-12-25
+
+Evidence base: live `origin/main` `34003ea2ae23a98f5d5cce4fe353836fc7c9b02d`
+(merge of A2 #1065). Issue [#886](https://github.com/Joker5514/VoiceIsolate-Pro/issues/886)
+is still **OPEN**. Last issue-body refresh is 2026-11-04: **84 checked / 29
+unchecked / 113 boxes**. Later work landed on `main` without rewriting those
+checkboxes. This file records remaining work against current code, not against
+the stale November comments.
+
+Classification:
+
+- **Medusa-doable** — can proceed in this repo/VM without owner secrets, billing,
+  devices, Play Console, or a human listener.
+- **Randy-only** — needs CI billing, keystore, Play, a physical S24/device
+  matrix, signing keys, Stripe credentials, or an owner product decision.
+- **Held / other lane** — swarm lanes B1 Electron CSP, B2 speaker eval, B3
+  real-audio E2E, or already-merged A2 provenance tooling.
+
+This C1 change implements the highest-value Medusa-doable item that does not
+overlap those lanes: **VIP-031 box 4 / cross-cutting speaker uncertainty
+visibility**. It does not claim calibrated identity.
+
+## Remaining unchecked items
+
+| Item | Issue line | Current evidence on `34003ea2` | Class |
+|---|---|---|---|
+| VIP-004 listening comparisons | 85 | `docs/guides/LISTENING_RUBRIC.md` and 32 blinded pairs exist. No human listener ran them. Objective corpus eval is already checked. | Randy-only (listening) |
+| VIP-034 device-class / remaining bench | 90 | Thresholds, VM-class report, and long-file leg exist (`CORPUS_THRESHOLDS.md`, VIP-029). Other device classes are unmeasured. | Randy-only (devices) for the remainder; VM work already recorded |
+| VIP-015 labeled multi-speaker eval | 104 | `scripts/quality/speaker-eval.mjs` exists. Admitted corpus has no speaker labels. Consistency probe is not identification accuracy (`SPEAKER_FUSION.md`). | Held: B2 speaker eval. Labels themselves are Randy/external |
+| VIP-015 identification / false attribution / runtime | 105 | Same missing labels. Runtime/privacy notes exist for the optional ECAPA probe only. | Held: B2 |
+| VIP-031 uncertainty visibility | 112 | Before this change: Landing printed “N speakers detected”; Engineer Voice Matrix printed USM `confidence` as a percent; `SPEAKER_FUSION.md` already said energy confidence is not identity. | **Implemented here** as visibility only. Not calibrated. Cross-cutting line 195 stays open until labeled calibration exists |
+| VIP-013 SCNet prototype | 122 | `DEFERRED_MODELS.md`: research only, no artifact/benchmark. | Medusa-doable research, low product value until Phase 2 bars move |
+| VIP-014 BS-RoFormer / improved BSRNN | 123 | Same deferred-models doc. License/size unresolved. | Medusa-doable research, not a default-chain change |
+| VIP-017 AudioSep | 124 | Needs a product decision plus 32 kHz runtime work. | Randy-only decision, then research |
+| VIP-018 CLAP routing | 125 | Classification/routing only; not separation. | Medusa-doable research, not isolation |
+| VIP-025 packaged Electron CSP | 143 | Unpackaged Electron CSP runtime smoke exists. Packaged NSIS runtime was not produced in this VM. | Held: B1 Electron CSP |
+| VIP-025 packaged-runtime regression tests | 146 | Same packaged-build gap. | Held: B1 |
+| VIP-008 configure signing secrets | 150 | Docs + `tests/android-signing-docs.test.js` exist. No keystore in repo (correct). | Randy-only (keystore / CI secrets) |
+| VIP-008 reproducible signed artifacts | 151 | Debug APK `v25.0.2-debug-20261219` and September Windows EXE are published. Neither is a signed rebuild of current `main`. | Randy-only (signing + rebuild) |
+| VIP-008 device install/upgrade verify | 152 | No physical Android device in this environment. | Randy-only (S24 / device matrix) |
+| VIP-008 distinguish unsigned/debug | 153 | Download page already labels the APK debug/sideload and the EXE possibly unsigned. C3 owns remaining download-copy honesty. | Medusa-doable copy; C3 lane |
+| VIP-028 physical workflow runs | 157 | `DEVICE_TEST_MATRIX.md` rows are defined-not-tested. | Randy-only (devices) |
+| VIP-028 record device evidence | 158 | No device logs exist. | Randy-only |
+| VIP-028 fix device blockers | 159 | Cannot start without the runs. | Randy-only |
+| VIP-038 generate provenance for real artifacts | 169 | Schema + fail-closed validator exist. A2 #1065 added local asset-hash tooling. Published APK/EXE still stale vs `main`. Web stays `unknown`. | Rebuild/publish is Randy-only. Honesty of current downloads is C3 |
+| VIP-038 trace deployed artifacts to source | 172 | `reviewedMainSha` is still `adc5c4fd`. Strict provenance fails. | C3 can refresh docs; proving current artifacts needs rebuild/redeploy |
+| VIP-026 Stripe test mode | 181 | Code paths exist. Box requires healthy CI first. GitHub Actions jobs still fail to start (`runner_id: 0`, billing lock). | Randy-only (CI billing, then Stripe test credentials) |
+| VIP-027 auth/product decision | 182 | Auth API was deliberately deleted. No owner decision recorded. | Randy-only |
+| VIP-033 export-format decision | 183 | WAV is the shipped encoder. Extra formats need an owner pick. | Randy-only |
+| Cross-cutting format + platform matrix | 190 | Web upload path is exercised in Chromium smokes. Android/desktop/device matrix is not. | Randy-only for devices; web subset already smoked |
+| Cross-cutting NR/separation improvement | 194 | Corpus eval: no chain meets all bars (`CORPUS_EVALUATION.md`). Must not claim improvement from synthetic fixtures. | Held: B3 real-audio E2E |
+| Cross-cutting calibrated speaker uncertainty | 195 | This change makes uncertainty visible and refuses identity claims. Calibration still needs labeled speakers. | Visibility done here; calibration held for B2 + labels |
+| Cross-cutting runtime environments | 197 | Chromium on this VM only. Firefox/WebKit, packaged Electron, Android WebView, physical devices unverified. | Randy-only for devices; some browser work Medusa-doable later |
+| Cross-cutting CI / prod:verify | 198 | Local lint/jest/validate can run. Required GitHub checks do not start while the account is billing-locked. | Randy-only (CI billing) |
+| Cross-cutting artifact traceability | 199 | Published binaries predate current `main`. | C3 honesty + Randy rebuild |
+
+## Highest-value Medusa-doable pick
+
+1. **VIP-031 box 4 — make uncertainty visible** (this PR). Shared
+   `src/core/SpeakerUncertainty.js` marks every detection `identityClaim: false`.
+   Landing speaker cards/status and the Engineer Voice Matrix show that labels
+   are clusters and that energy is not identity. Engineer pills no longer print
+   energy confidence as a percent.
+2. Not picked: B1 packaged CSP, B2 labeled speaker eval, B3 real-audio E2E,
+   A2 hash tooling (merged), C2 auto-update, C3 download provenance.
+3. Deferred model prototypes (VIP-013/014/018) are doable later and are not
+   higher value than stopping an identity overclaim.
+
+## What this change does not do
+
+- It does not check issue boxes. The GitHub issue remains the checklist.
+- It does not claim calibrated uncertainty, EER, or speaker verification.
+- It does not run listening tests, device tests, or signed builds.
+- Synthetic fixtures in unit tests are labeled as unit tests, not listening
+  evidence.
