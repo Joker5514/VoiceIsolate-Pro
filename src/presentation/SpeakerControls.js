@@ -11,6 +11,8 @@
  */
 'use strict';
 
+import { classifySpeakerEvidence } from '../core/SpeakerUncertainty.js';
+
 export class SpeakerControls {
   /**
    * @param {import('../pipeline/PlaybackMixer.js').PlaybackMixer} mixer
@@ -31,12 +33,18 @@ export class SpeakerControls {
    * @param {Array<{speakerId: string, label?: string, talkTime?: number}>} [speakers]
    *        optional summary (from summarizeSpeakers) for labels/talk time;
    *        falls back to the mixer's speaker ids.
+   * @param {{ segments?: Array<object>, method?: string|null }} [evidence]
    * @returns {number} number of cards rendered
    */
-  render(speakers) {
+  render(speakers, evidence = {}) {
     this.container.textContent = '';
     const summaryById = new Map((speakers || []).map((s) => [s.speakerId, s]));
     const ids = this.mixer.speakerIds();
+    const uncertainty = classifySpeakerEvidence({
+      speakers: speakers && speakers.length ? speakers : ids.map((id) => ({ speakerId: id })),
+      segments: evidence.segments,
+      method: evidence.method,
+    });
 
     if (ids.length === 0) {
       const empty = this.doc.createElement('p');
@@ -45,6 +53,13 @@ export class SpeakerControls {
       this.container.appendChild(empty);
       return 0;
     }
+
+    const note = this.doc.createElement('p');
+    note.className = 'hint speaker-uncertainty';
+    note.setAttribute('role', 'note');
+    note.dataset.uncertainty = uncertainty.level;
+    note.textContent = uncertainty.note;
+    this.container.appendChild(note);
 
     for (const id of ids) {
       this.container.appendChild(this._buildCard(id, summaryById.get(id)));
