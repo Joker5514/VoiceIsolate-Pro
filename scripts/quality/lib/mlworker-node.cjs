@@ -108,6 +108,12 @@ async function createMlWorker({ patchSource } = {}) {
   let lastAttestation = null;
   listeners.add((m) => { if (m.type === 'model-attestation' && m.attestation) lastAttestation = m.attestation; });
 
+  // Deferred VAD trim reports arrive after 'stems' (speed lane 7); record
+  // them so tests can drain a request's report before reading inference
+  // counters instead of racing the deferred Silero session runs.
+  const vadTrimByRequest = new Map();
+  listeners.add((m) => { if (m.type === 'vad-trim') vadTrimByRequest.set(m.requestId, m); });
+
   // The real host forwards the authoritative disabled-preset list and
   // canonical Standard config from PresetCalibration — the harness does
   // the same so the worker enforces the real values here too.
@@ -164,7 +170,24 @@ async function createMlWorker({ patchSource } = {}) {
     return { ...msg, elapsedMs: performance.now() - t0 };
   }
 
-  return { separate, cancelLast, backend, manifest, batchFramesFor, send, on, selfTest, counters, resetCounters, getLastAttestation };
+  return { separate, cancelLast, backend, manifest, batchFramesFor, send, on, selfTest, counters, resetCounters, getLastAttestation, waitForVadTrim };
+
+  /**
+   * Resolve with the deferred 'vad-trim' message for a separate() result
+   * (or requestId), waiting for it if it has not landed yet. Rejects if
+   * the stems message carried no deferred report to drain.
+   */
+  async function waitForVadTrim(resultOrRequestId) {
+    const requestId = typeof resultOrRequestId === 'string'
+      ? resultOrRequestId
+      : resultOrRequestId?.requestId;
+    if (requestId == null) throw new Error('[quality] waitForVadTrim needs a separate() result or requestId');
+    if (vadTrimByRequest.has(requestId)) return vadTrimByRequest.get(requestId);
+    if (typeof resultOrRequestId === 'object' && resultOrRequestId?.vadTrim?.deferred !== true) {
+      throw new Error(`[quality] request ${requestId} has no deferred VAD report to drain`);
+    }
+    return waitFor((m) => m.type === 'vad-trim' && m.requestId === requestId);
+  }
 
   /**
    * The worker's own effective batch size for a model, in frames — the
