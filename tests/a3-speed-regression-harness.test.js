@@ -65,6 +65,30 @@ describe('A3 speed regression harness', () => {
     expect(pass).toEqual([]);
   });
 
+  test('E3 thresholds are tightened over the measured synthetic baseline', () => {
+    expect(DEFAULT_THRESHOLDS).toEqual({
+      processMsPerSec: 12000,
+      longTaskMaxMs: 5000,
+      heartbeatGapMaxMs: 7500,
+      cancelMsMax: 2000,
+    });
+    // Measured 2026-12-25 Engineer 10s synthetic cycle (commit 659a8eb):
+    // processMs 48286, long task 1383, heartbeat gap 2213, cancel 28.
+    const measured = evaluateThresholds([
+      { secs: 10, cycle: 1, processMs: 48286, longTasks: { max: 1383 }, heartbeatGaps: { max: 2213 }, cancelMs: 28 },
+    ]);
+    expect(measured).toEqual([]);
+    // Each tightened limit still trips on a real regression past it.
+    for (const run of [
+      { secs: 10, cycle: 1, processMs: 120001 },
+      { secs: 10, cycle: 1, processMs: 1, longTasks: { max: 5001 } },
+      { secs: 10, cycle: 1, processMs: 1, heartbeatGaps: { max: 7501 } },
+      { secs: 10, cycle: 1, processMs: 1, cancelMs: 2001 },
+    ]) {
+      expect(evaluateThresholds([run]).length).toBe(1);
+    }
+  });
+
   test('routing invariants stay pinned', () => {
     const hybrid = fs.readFileSync(path.join(ROOT, 'src/core/HybridRoute.js'), 'utf8');
     expect(hybrid).toMatch(/mono never routes to HTD/);
