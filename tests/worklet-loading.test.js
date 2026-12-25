@@ -30,7 +30,10 @@ describe('PlaybackMixer load path', () => {
   });
 
   test('resumes suspended AudioContext before/around addModule', () => {
-    expect(mixer).toMatch(/state === 'suspended'[\s\S]*resume/);
+    // Bounded best-effort resume covers 'interrupted' (iOS) as well as
+    // 'suspended', and runs before addModule in ensureWorkletModule.
+    expect(mixer).toMatch(/ctx\.state !== 'suspended' && ctx\.state !== 'interrupted'/);
+    expect(mixer).toMatch(/await tryBoundedResume\(ctx, resumeTimeoutMs\);[\s\S]*addModule/);
   });
 
   test('literal addModule paths remain for allowlist', () => {
