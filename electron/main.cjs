@@ -28,7 +28,7 @@ const { autoUpdater } = require('electron-updater');
 const { IPC } = require('./ipc-channels.cjs');
 const { createSamProxy, isValidWorkerPort } = require('./sam-proxy.cjs');
 const {
-  authDomain, isAppUrl, isAllowedAppPermissionRequest, isSafeExternalUrl, isAllowedAuthPopup, isAllowedAuthNavigation, resolveInsideReal,
+  authDomain, isAppUrl, isSafeExternalUrl, isAllowedAuthPopup, isAllowedAuthNavigation, resolveInsideReal,
 } = require('./navigation-policy.cjs');
 
 const ROOT = path.join(__dirname, '..');
@@ -709,21 +709,13 @@ app.whenReady().then(async () => {
   // Deny device permissions by default: live-microphone ingestion is
   // architecturally forbidden, and no shipped flow needs camera, geolocation
   // or notifications. Clipboard write stays (copy-log buttons); fullscreen
-  // stays (visualizer). Those two are granted only to the main frame of
-  // the trusted app window. Auth popups, iframes, and any other page are refused.
-  const permissionAllowed = (wc, permission, details = {}) => {
-    const trustedWindow = Boolean(mainWindow) && wc === mainWindow.webContents;
-    return trustedWindow && isAllowedAppPermissionRequest(permission, details, { isDev, devUrl: DEV_URL });
-  };
-  session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
-    callback(permissionAllowed(wc, permission, details));
+  // stays (visualizer). Everything else is refused, including for the
+  // auth popup.
+  const allowedPermissions = new Set(['clipboard-sanitized-write', 'fullscreen']);
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+    callback(allowedPermissions.has(permission));
   });
-  session.defaultSession.setPermissionCheckHandler((wc, permission, requestingOrigin, details) => (
-    permissionAllowed(wc, permission, {
-      ...(details || {}),
-      requestingUrl: details?.requestingUrl || requestingOrigin,
-    })
-  ));
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowedPermissions.has(permission));
   registerVipProtocol();
   setupAutoUpdater();
   registerIpc();

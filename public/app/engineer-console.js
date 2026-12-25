@@ -5,8 +5,8 @@
  */
 'use strict';
 
-import { mountDesktopUpdateBanner } from '/src/presentation/DesktopUpdateBanner.js';
 import { classifySpeakerEvidence } from '/src/core/SpeakerUncertainty.js';
+import { mountDesktopUpdateBanner } from '/src/presentation/DesktopUpdateBanner.js';
 
 (function installEngineerConsole() {
   if (typeof document === 'undefined') return;

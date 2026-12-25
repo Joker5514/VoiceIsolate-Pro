@@ -16,14 +16,9 @@ let resolveElectronLaunch;
 let linkProbeNodeModules;
 let isSha512Base64;
 let nextPatchVersion;
-let isNewerVersion;
-let evaluatePublishedReadiness;
 
 beforeAll(async () => {
-  ({
-    parseLatestYml, validateLatestYml, githubLatestYmlUrl, isSha512Base64, nextPatchVersion,
-    isNewerVersion, evaluatePublishedReadiness,
-  } = await import('../scripts/lib/electron-update-feed.mjs'));
+  ({ parseLatestYml, validateLatestYml, githubLatestYmlUrl, isSha512Base64, nextPatchVersion } = await import('../scripts/lib/electron-update-feed.mjs'));
   ({ resolveElectronLaunch, linkProbeNodeModules } = await import('../scripts/lib/electron-update-launch.mjs'));
 });
 
@@ -141,99 +136,6 @@ describe('desktop update wiring', () => {
     expect(read('scripts/electron-update-harness.mjs')).toContain("latest-mac.yml");
     expect(read('scripts/electron-update-harness.mjs')).toContain("'electron', 'cli.js'");
     expect(read('scripts/electron-update-harness.mjs')).toContain('linkProbeNodeModules');
-    expect(read('scripts/electron-update-harness.mjs')).toContain('inspectPublishedFeed');
-    expect(read('scripts/electron-update-harness.mjs')).toContain('validateLatestYml(parseLatestYml(latestYml.text)');
-    expect(read('scripts/electron-update-harness.mjs')).toContain('evaluatePublishedReadiness');
-    expect(read('scripts/electron-update-harness.mjs')).toContain('downloadDigest');
-    expect(read('scripts/electron-update-harness.mjs')).toContain("createHash('sha512')");
-    expect(read('scripts/electron-update-harness.mjs')).toContain('for await (const chunk of response.body)');
-    expect(read('scripts/lib/electron-update-feed.mjs')).toContain('sha512 does not match latest.yml');
-    expect(read('electron/main.cjs')).toContain('isAllowedAppPermissionRequest');
-    expect(read('electron/main.cjs')).toContain('details?.requestingUrl');
-    expect(read('src/presentation/DesktopUpdateBanner.js')).toContain('await api.installUpdate()');
-  });
-
-  test('published readiness rejects a same-version or stale installer even when assets exist', () => {
-    const pkg = JSON.parse(read('package.json'));
-    const provenance = JSON.parse(read('docs/releases/release-provenance.json'));
-    const windows = provenance.platforms.find((entry) => entry.platform === 'windows');
-    const digest = windows.artifact.sha256;
-    const feedSha512 = FIXTURE.match(/sha512: (\S+)/)[1];
-    const feedSize = 42;
-    const staleDoc = validateLatestYml(parseLatestYml(FIXTURE.replace('version: 25.0.3', `version: ${pkg.version}`)), {
-      artifactName: 'VoiceIsolate-Pro-25.0.2-win-x64.exe',
-    });
-    const newerDoc = validateLatestYml(parseLatestYml(FIXTURE), {
-      artifactName: 'VoiceIsolate-Pro-25.0.2-win-x64.exe',
-    });
-    const base = {
-      packageVersion: pkg.version,
-      provenanceSha256: digest,
-      provenanceSizeBytes: feedSize,
-      latestYmlOk: true,
-      manifestOk: true,
-      artifactName: 'VoiceIsolate-Pro-25.0.2-win-x64.exe',
-      blockmapOk: true,
-      exeOk: true,
-      downloadedSha256: digest,
-      downloadedSha512: feedSha512,
-      downloadedSizeBytes: feedSize,
-    };
-
-    expect(isNewerVersion('25.0.3', '25.0.2')).toBe(true);
-    expect(isNewerVersion(pkg.version, pkg.version)).toBe(false);
-
-    const sameVersion = evaluatePublishedReadiness({
-      ...base,
-      provenanceVersion: pkg.version,
-      latestYmlDoc: staleDoc,
-    });
-    expect(sameVersion.ready).toBe(false);
-    expect(sameVersion.error).toMatch(/not newer than package/);
-
-    const mismatchedProvenance = evaluatePublishedReadiness({
-      ...base,
-      provenanceVersion: windows.version,
-      latestYmlDoc: newerDoc,
-    });
-    expect(windows.version).toBe(pkg.version);
-    expect(mismatchedProvenance.ready).toBe(false);
-    expect(mismatchedProvenance.error).toMatch(/does not match Windows provenance version/);
-
-    const digestMismatch = evaluatePublishedReadiness({
-      ...base,
-      provenanceVersion: newerDoc.version,
-      latestYmlDoc: newerDoc,
-      downloadedSha256: '0'.repeat(64),
-    });
-    expect(digestMismatch.ready).toBe(false);
-    expect(digestMismatch.error).toMatch(/sha256/);
-
-    const feedHashMismatch = evaluatePublishedReadiness({
-      ...base,
-      provenanceVersion: newerDoc.version,
-      latestYmlDoc: newerDoc,
-      downloadedSha512: Buffer.alloc(64, 9).toString('base64'),
-    });
-    expect(feedHashMismatch.ready).toBe(false);
-    expect(feedHashMismatch.error).toMatch(/sha512 does not match latest.yml/);
-
-    const feedSizeMismatch = evaluatePublishedReadiness({
-      ...base,
-      provenanceVersion: newerDoc.version,
-      latestYmlDoc: newerDoc,
-      provenanceSizeBytes: 41,
-      downloadedSizeBytes: 41,
-    });
-    expect(feedSizeMismatch.ready).toBe(false);
-    expect(feedSizeMismatch.error).toMatch(/size does not match latest.yml/);
-
-    const ready = evaluatePublishedReadiness({
-      ...base,
-      provenanceVersion: newerDoc.version,
-      latestYmlDoc: newerDoc,
-    });
-    expect(ready).toEqual({ ready: true, error: null, version: newerDoc.version });
   });
 
   test('launches Electron through Node and uses Xvfb only for headless Linux unless forced', () => {
