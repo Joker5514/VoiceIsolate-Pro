@@ -9,7 +9,9 @@ listening quality, or a full upload → Process → export journey.
 `pnpm test:browser-compat` installs Chromium, Firefox, and WebKit, starts
 the Express dev server, and fails if a required engine cannot launch or a
 probe throws. `--allow-missing-browsers` is the explicit opt-in to skip an
-engine that cannot launch. It checks:
+engine that cannot launch. The production gate (`pnpm prod:verify`) runs
+the same smoke in its browser tier, and CI installs all three engines
+before the gate. It checks:
 
 - strict CSP (`wasm-unsafe-eval`, no `script-src` `'unsafe-inline'`)
 - COOP `same-origin` / COEP `require-corp` / `crossOriginIsolated`

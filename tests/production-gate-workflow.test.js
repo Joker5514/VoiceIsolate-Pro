@@ -24,7 +24,8 @@ describe('production gate', () => {
     'scripts/check-dsp-isolation.js', 'scripts/check-privacy-invariants.js', 'scripts/check-no-cloud-audio.js',
     'scripts/validate-model-integrity.mjs', 'scripts/verify-worklets.js', 'scripts/validate-release-provenance.mjs',
     'scripts/build.mjs', 'scripts/shell-qa-smoke.cjs', 'scripts/landing-smoke.cjs', 'scripts/quick-clean-smoke.cjs',
-    'scripts/engineer-calibration-smoke.cjs', 'scripts/privacy-runtime-smoke.cjs', 'scripts/validate-download-links.mjs',
+    'scripts/engineer-calibration-smoke.cjs', 'scripts/privacy-runtime-smoke.cjs', 'scripts/browser-compat-smoke.cjs',
+    'scripts/validate-download-links.mjs',
   ])('gate runs %s', (needle) => {
     expect(gate).toContain(needle);
   });
