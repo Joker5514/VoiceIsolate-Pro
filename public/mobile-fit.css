@@ -295,6 +295,21 @@ body.v3 .v3-lane--bg .v3-lane__name i { background: var(--vip-bgst); }
       }
     }
 
+/* Phone docks are taller than the old 53–80px reserve. Keep Reset layout,
+   export, and the last visualization block able to sit above the bar. */
+@media (max-width: 768px) {
+  html:has(body.v3) {
+    scroll-padding-bottom: calc(196px + env(safe-area-inset-bottom, 0px));
+  }
+  body.v3 {
+    padding-bottom: calc(196px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  body.v3 > details#landingTransport.pac {
+    max-width: 100%;
+    overflow-x: clip;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .vip-play-slot,
   .vip-play-target,
