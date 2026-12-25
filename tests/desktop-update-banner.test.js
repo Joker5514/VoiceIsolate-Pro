@@ -28,7 +28,7 @@ describe('DesktopUpdateBanner', () => {
     globalThis.vipDesktop = {
       checkForUpdates: jest.fn(async () => ({ ok: true, updateInfo: '25.0.3' })),
       downloadUpdate: jest.fn(async () => ({ ok: true })),
-      installUpdate: jest.fn(() => ({ ok: true })),
+      installUpdate: jest.fn(async () => ({ ok: true })),
       onUpdateStatus: (cb) => {
         listeners.push(cb);
         return () => {};
@@ -51,7 +51,36 @@ describe('DesktopUpdateBanner', () => {
     const install = [...banner.querySelectorAll('button')].find((btn) => btn.textContent === 'Restart to install');
     expect(install.hidden).toBe(false);
     install.click();
+    await Promise.resolve();
     expect(globalThis.vipDesktop.installUpdate).toHaveBeenCalled();
+    mounted.unmount();
+  });
+
+  test('install IPC failure paints an error instead of swallowing the Promise', async () => {
+    const listeners = [];
+    globalThis.vipDesktop = {
+      checkForUpdates: jest.fn(async () => ({ ok: true })),
+      downloadUpdate: jest.fn(async () => ({ ok: true })),
+      installUpdate: jest.fn(async () => ({ ok: false, reason: 'dev' })),
+      onUpdateStatus: (cb) => {
+        listeners.push(cb);
+        return () => {};
+      },
+    };
+    const mounted = mountDesktopUpdateBanner({ document });
+    const banner = document.querySelector('.vip-update-banner');
+    listeners[0]({ state: 'downloaded', version: '25.0.3' });
+    const install = [...banner.querySelectorAll('button')].find((btn) => btn.textContent === 'Restart to install');
+    install.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(globalThis.vipDesktop.installUpdate).toHaveBeenCalled();
+    expect(banner.textContent).toMatch(/Update check failed: dev/);
+    globalThis.vipDesktop.installUpdate.mockRejectedValueOnce(new Error('ipc closed'));
+    install.click();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(banner.textContent).toMatch(/Update check failed: ipc closed/);
     mounted.unmount();
   });
 

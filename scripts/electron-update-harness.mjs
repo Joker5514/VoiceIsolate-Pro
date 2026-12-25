@@ -19,6 +19,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
+  evaluatePublishedReadiness,
   githubBlockmapUrl,
   githubLatestYmlUrl,
   nextPatchVersion,
@@ -77,24 +78,44 @@ async function getText(url) {
   return { url, status: response.status, ok: response.ok, text };
 }
 
+async function downloadDigest(url) {
+  const response = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(120000) });
+  if (!response.ok) {
+    return { url, status: response.status, ok: false, sha256: null, sizeBytes: null };
+  }
+  const bytes = Buffer.from(await response.arrayBuffer());
+  return {
+    url,
+    status: response.status,
+    ok: true,
+    sha256: crypto.createHash('sha256').update(bytes).digest('hex'),
+    sizeBytes: bytes.length,
+  };
+}
+
 async function inspectPublishedFeed() {
+  const windows = provenance.platforms?.find((entry) => entry.platform === 'windows') || {};
   const latestYmlUrl = githubLatestYmlUrl(OWNER, REPO, provenance.tag);
   const latestYml = await getText(latestYmlUrl);
-  const exe = await head(`https://github.com/${OWNER}/${REPO}/releases/download/${provenance.tag}/${PUBLISHED_EXE_NAME}`);
+  const exeUrl = `https://github.com/${OWNER}/${REPO}/releases/download/${provenance.tag}/${PUBLISHED_EXE_NAME}`;
+  const exe = await head(exeUrl);
   const blockmap = await head(githubBlockmapUrl(OWNER, REPO, provenance.tag, PUBLISHED_EXE_NAME));
   let manifest = { ok: false, error: latestYml.ok ? null : `latest.yml HTTP ${latestYml.status}` };
+  let downloaded = { ok: false, sha256: null, sizeBytes: null };
+  let latestYmlDoc = null;
   if (latestYml.ok) {
     try {
-      const doc = validateLatestYml(parseLatestYml(latestYml.text), { artifactName: PUBLISHED_EXE_NAME });
+      latestYmlDoc = validateLatestYml(parseLatestYml(latestYml.text), { artifactName: PUBLISHED_EXE_NAME });
       const referenced = [];
-      for (const file of doc.files) {
+      for (const file of latestYmlDoc.files) {
         const assetUrl = `https://github.com/${OWNER}/${REPO}/releases/download/${provenance.tag}/${file.url}`;
         referenced.push(await head(assetUrl));
       }
+      downloaded = await downloadDigest(exeUrl);
       manifest = {
         ok: referenced.every((entry) => entry.ok),
-        version: doc.version,
-        files: doc.files.map((file) => file.url),
+        version: latestYmlDoc.version,
+        files: latestYmlDoc.files.map((file) => file.url),
         referenced,
         error: referenced.every((entry) => entry.ok) ? null : 'latest.yml references a missing release asset',
       };
@@ -102,12 +123,29 @@ async function inspectPublishedFeed() {
       manifest = { ok: false, error: error?.message || String(error) };
     }
   }
+  const readiness = evaluatePublishedReadiness({
+    packageVersion: pkg.version,
+    provenanceVersion: windows.version,
+    provenanceSha256: windows.artifact?.sha256,
+    provenanceSizeBytes: windows.artifact?.sizeBytes,
+    latestYmlOk: latestYml.ok,
+    manifestOk: manifest.ok,
+    manifestError: manifest.error,
+    latestYmlDoc,
+    artifactName: PUBLISHED_EXE_NAME,
+    blockmapOk: blockmap.ok,
+    exeOk: exe.ok && downloaded.ok,
+    downloadedSha256: downloaded.sha256,
+    downloadedSizeBytes: downloaded.sizeBytes,
+  });
   return {
     latestYml: { url: latestYml.url, status: latestYml.status, ok: latestYml.ok },
     blockmap,
     exe,
+    downloaded: { sha256: downloaded.sha256, sizeBytes: downloaded.sizeBytes, ok: downloaded.ok },
     manifest,
-    ready: latestYml.ok && manifest.ok && blockmap.ok && exe.ok,
+    readiness,
+    ready: readiness.ready,
   };
 }
 
@@ -254,7 +292,7 @@ async function main() {
     return;
   }
   if (!summary.publishedUpdaterReady) {
-    console.error('[update-harness] SYNTHETIC_OK_PUBLISHED_NOT_READY: local latest.yml feed check passed, but the published GitHub release is missing latest.yml and/or the Windows .blockmap. This is not production updater readiness.');
+    console.error(`[update-harness] SYNTHETIC_OK_PUBLISHED_NOT_READY: local latest.yml feed check passed, but the published GitHub release is not updater-ready (${published.readiness?.error || 'unknown'}). This is not production updater readiness.`);
     process.exitCode = 2;
     return;
   }

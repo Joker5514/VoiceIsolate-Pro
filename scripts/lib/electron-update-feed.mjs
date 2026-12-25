@@ -86,6 +86,84 @@ export function nextPatchVersion(version) {
   return `${major}.${minor}.${patch + 1}`;
 }
 
+function versionCore(version) {
+  if (typeof version !== 'string' || !SEMVER_RE.test(version)) {
+    fail(`cannot compare non-semver version: ${version}`);
+  }
+  return version.split(/[+-]/)[0].split('.').map(Number);
+}
+
+/** True only when `candidate` is a strictly newer major.minor.patch than `baseline`. */
+export function isNewerVersion(candidate, baseline) {
+  const left = versionCore(candidate);
+  const right = versionCore(baseline);
+  for (let i = 0; i < 3; i += 1) {
+    if (left[i] !== right[i]) return left[i] > right[i];
+  }
+  return false;
+}
+
+/**
+ * Published updater readiness. Asset HTTP 200 is not enough: the feed must
+ * advertise a version newer than the installed package, match the recorded
+ * Windows provenance version, and the downloaded installer must match that
+ * provenance digest and size. A stale 25.0.2 EXE under tag v25.0.3 cannot
+ * become ready by uploading latest.yml alone.
+ *
+ * @param {{
+ *   packageVersion: string,
+ *   provenanceVersion?: string,
+ *   provenanceSha256?: string,
+ *   provenanceSizeBytes?: number,
+ *   latestYmlOk: boolean,
+ *   manifestOk?: boolean,
+ *   manifestError?: string,
+ *   latestYmlDoc?: object,
+ *   artifactName: string,
+ *   blockmapOk: boolean,
+ *   exeOk: boolean,
+ *   downloadedSha256?: string,
+ *   downloadedSizeBytes?: number,
+ * }} input
+ */
+export function evaluatePublishedReadiness(input) {
+  if (!input?.latestYmlOk) {
+    return { ready: false, error: 'published latest.yml is missing' };
+  }
+  if (input.manifestOk === false) {
+    return { ready: false, error: input.manifestError || 'published latest.yml failed validation' };
+  }
+  if (!input.blockmapOk || !input.exeOk) {
+    return { ready: false, error: 'published installer or .blockmap is missing' };
+  }
+  let doc;
+  try {
+    doc = validateLatestYml(input.latestYmlDoc, { artifactName: input.artifactName });
+  } catch (error) {
+    return { ready: false, error: error?.message || String(error) };
+  }
+  if (!isNewerVersion(doc.version, input.packageVersion)) {
+    return {
+      ready: false,
+      error: `published latest.yml version ${doc.version} is not newer than package ${input.packageVersion}`,
+    };
+  }
+  if (!input.provenanceVersion || doc.version !== input.provenanceVersion) {
+    return {
+      ready: false,
+      error: `published latest.yml version ${doc.version} does not match Windows provenance version ${input.provenanceVersion || 'missing'}`,
+    };
+  }
+  if (!input.provenanceSha256 || !input.downloadedSha256
+    || input.downloadedSha256 !== input.provenanceSha256) {
+    return { ready: false, error: 'published installer sha256 does not match Windows provenance' };
+  }
+  if (!Number.isInteger(input.provenanceSizeBytes) || input.downloadedSizeBytes !== input.provenanceSizeBytes) {
+    return { ready: false, error: 'published installer size does not match Windows provenance' };
+  }
+  return { ready: true, error: null, version: doc.version };
+}
+
 /**
  * @param {object} doc
  * @param {{ version?: string, artifactName?: string }} [expect]
