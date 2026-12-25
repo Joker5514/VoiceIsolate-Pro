@@ -58,7 +58,9 @@ export function classifySpeakerEvidence(input = {}) {
   for (const segment of segments) {
     const raw = segment?.confidence;
     if (typeof raw !== 'number' || !Number.isFinite(raw)) continue;
-    confidences.push(raw);
+    // Energy confidence is a 0..1 quantity; clamp producer overshoot so a
+    // stray >1 (or negative) value cannot skew the mean or the weak flag.
+    confidences.push(Math.min(1, Math.max(0, raw)));
   }
   const meanEnergyConfidence = confidences.length
     ? confidences.reduce((sum, value) => sum + value, 0) / confidences.length

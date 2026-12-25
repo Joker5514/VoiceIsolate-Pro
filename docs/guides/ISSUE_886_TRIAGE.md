@@ -1,7 +1,8 @@
 # Issue #886 triage — 2026-12-25
 
-Evidence base: live `origin/main` `34003ea2ae23a98f5d5cce4fe353836fc7c9b02d`
-(merge of A2 #1065). Issue [#886](https://github.com/Joker5514/VoiceIsolate-Pro/issues/886)
+Evidence base: live `origin/main` `5d8b9a534cfe7a9402b513e1b5fae0cb8d052507`
+(merge of B1 #1073, which includes B3 #1072; originally triaged against
+`34003ea2`, merge of A2 #1065, and refreshed after B1/B3 merged). Issue [#886](https://github.com/Joker5514/VoiceIsolate-Pro/issues/886)
 is still **OPEN**. Last issue-body refresh is 2026-11-04: **84 checked / 29
 unchecked / 113 boxes**. Later work landed on `main` without rewriting those
 checkboxes. This file records remaining work against current code, not against
@@ -18,8 +19,10 @@ Classification:
   devices, Play Console, or a human listener.
 - **Randy-only** — needs CI billing, keystore, Play, a physical S24/device
   matrix, signing keys, Stripe credentials, or an owner product decision.
-- **Held / other lane** — swarm lanes B1 Electron CSP, B2 speaker eval, B3
-  real-audio E2E, or already-merged A2 provenance tooling.
+- **Held / other lane** — swarm lane B2 speaker eval, C2/C3 lanes, or
+  already-merged work (A2 provenance tooling, B1 Electron CSP #1073,
+  B3 synthetic audio E2E #1072). Merged lanes are recorded below; merging
+  them did not by itself close their #886 boxes.
 
 This C1 change implements the highest-value Medusa-doable item that does not
 overlap those lanes: **VIP-031 box 4 / cross-cutting speaker uncertainty
@@ -27,7 +30,7 @@ visibility**. It does not claim calibrated identity.
 
 ## Remaining unchecked items
 
-| Item | Issue line | Current evidence on `34003ea2` | Class |
+| Item | Issue line | Current evidence on `5d8b9a5` | Class |
 |---|---|---|---|
 | VIP-004 listening comparisons | 85 | `docs/guides/LISTENING_RUBRIC.md` and 32 blinded pairs exist. No human listener ran them. Objective corpus eval is already checked. | Randy-only (listening) |
 | VIP-034 device-class / remaining bench | 90 | Thresholds, VM-class report, and long-file leg exist (`CORPUS_THRESHOLDS.md`, VIP-029). Other device classes are unmeasured. | Randy-only (devices) for the remainder; VM work already recorded |
@@ -38,8 +41,8 @@ visibility**. It does not claim calibrated identity.
 | VIP-014 BS-RoFormer / improved BSRNN | 123 | Same deferred-models doc. License/size unresolved. | Medusa-doable research, not a default-chain change |
 | VIP-017 AudioSep | 124 | Needs a product decision plus 32 kHz runtime work. | Randy-only decision, then research |
 | VIP-018 CLAP routing | 125 | Classification/routing only; not separation. | Medusa-doable research, not isolation |
-| VIP-025 packaged Electron CSP | 143 | Unpackaged Electron CSP runtime smoke exists. Packaged NSIS runtime was not produced in this VM. | Held: B1 Electron CSP |
-| VIP-025 packaged-runtime regression tests | 146 | Same packaged-build gap. | Held: B1 |
+| VIP-025 packaged Electron CSP | 143 | B1 merged (#1073, `a49b45e`): strict CSP on every surface, `unsafe-inline` script exception retired, Engineer inline blocks extracted to same-origin files (`engineer-boot.js`). Packaged NSIS runtime was still not produced in this VM, so packaged-runtime CSP remains unverified here. | B1 merged; packaged build/device verification Randy-only |
+| VIP-025 packaged-runtime regression tests | 146 | B1 merged (#1073) updated `tests/electron-vip-csp.test.js` and the CSP runtime smokes for the strict policy. A regression run against a packaged build still has the same packaged-build gap. | B1 merged; packaged run Randy-only |
 | VIP-008 configure signing secrets | 150 | Docs + `tests/android-signing-docs.test.js` exist. No keystore in repo (correct). | Randy-only (keystore / CI secrets) |
 | VIP-008 reproducible signed artifacts | 151 | Debug APK `v25.0.2-debug-20261219` and September Windows EXE are published. Neither is a signed rebuild of current `main`. | Randy-only (signing + rebuild) |
 | VIP-008 device install/upgrade verify | 152 | No physical Android device in this environment. | Randy-only (S24 / device matrix) |
@@ -53,9 +56,9 @@ visibility**. It does not claim calibrated identity.
 | VIP-027 auth/product decision | 182 | Auth API was deliberately deleted. No owner decision recorded. | Randy-only |
 | VIP-033 export-format decision | 183 | WAV is the shipped encoder. Extra formats need an owner pick. | Randy-only |
 | Cross-cutting format + platform matrix | 190 | Web upload path is exercised in Chromium smokes. Android/desktop/device matrix is not. | Randy-only for devices; web subset already smoked |
-| Cross-cutting NR/separation improvement | 194 | Corpus eval: no chain meets all bars (`CORPUS_EVALUATION.md`). Must not claim improvement from synthetic fixtures. | Held: B3 real-audio E2E |
+| Cross-cutting NR/separation improvement | 194 | B3 merged (#1072, `944da8d`): synthetic upload→process→download E2E with checksum/SI-SDR (`docs/B3_AUDIO_E2E_DEC25.md`), explicitly not recorded speech and not a quality claim. Corpus eval still: no chain meets all bars (`CORPUS_EVALUATION.md`). Must not claim improvement from synthetic fixtures. | B3 synthetic E2E merged; real-audio improvement still unproven (labels/listening Randy/external) |
 | Cross-cutting calibrated speaker uncertainty | 195 | This change makes uncertainty visible and refuses identity claims. Calibration still needs labeled speakers. | Visibility done here; calibration held for B2 + labels |
-| Cross-cutting runtime environments | 197 | Chromium on this VM only. Firefox/WebKit, packaged Electron, Android WebView, physical devices unverified. | Randy-only for devices; some browser work Medusa-doable later |
+| Cross-cutting runtime environments | 197 | Chromium on this VM only (incl. B1 strict-CSP runtime smoke). Firefox/WebKit, packaged Electron, Android WebView, physical devices unverified. | Randy-only for devices; some browser work Medusa-doable later |
 | Cross-cutting CI / prod:verify | 198 | Local lint/jest/validate can run. Required GitHub checks do not start while the account is billing-locked. | Randy-only (CI billing) |
 | Cross-cutting artifact traceability | 199 | Published binaries predate current `main`. | C3 honesty + Randy rebuild |
 
@@ -66,8 +69,10 @@ visibility**. It does not claim calibrated identity.
    Landing speaker cards/status and the Engineer Voice Matrix show that labels
    are clusters and that energy is not identity. Engineer pills no longer print
    energy confidence as a percent.
-2. Not picked: B1 packaged CSP, B2 labeled speaker eval, B3 real-audio E2E,
-   A2 hash tooling (merged), C2 auto-update, C3 download provenance.
+2. Not picked: B2 labeled speaker eval, C2 auto-update, C3 download
+   provenance. B1 strict CSP (#1073), B3 synthetic audio E2E (#1072), and
+   A2 hash tooling are merged; their remaining gaps are recorded above
+   (packaged runtime, real-audio quality) and are not claimed closed here.
 3. Deferred model prototypes (VIP-013/014/018) are doable later and are not
    higher value than stopping an identity overclaim.
 

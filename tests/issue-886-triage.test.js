@@ -57,9 +57,14 @@ describe('Issue #886 triage', () => {
     expect(triage).toMatch(/Randy-only \(keystore/);
     expect(triage).toMatch(/Randy-only \(S24/);
     expect(triage).toMatch(/Randy-only \(listening\)/);
-    expect(triage).toContain('Held: B1 Electron CSP');
     expect(triage).toContain('Held: B2 speaker eval');
-    expect(triage).toContain('Held: B3 real-audio E2E');
+    // B1/B3 merged after the original triage: record the merges without
+    // claiming their remaining packaged/real-audio gaps are closed.
+    expect(triage).toContain('B1 merged (#1073');
+    expect(triage).toContain('packaged-runtime CSP remains unverified');
+    expect(triage).toContain('B3 merged (#1072');
+    expect(triage).toContain('not recorded speech and not a quality claim');
+    expect(triage).toContain('5d8b9a534cfe7a9402b513e1b5fae0cb8d052507');
   });
 
   test('does not claim calibrated identity or a closed issue', () => {

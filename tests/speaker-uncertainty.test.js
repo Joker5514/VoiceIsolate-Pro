@@ -70,6 +70,20 @@ describe('classifySpeakerEvidence', () => {
     expect(result.meanEnergyConfidence).toBeCloseTo(0.96);
     expect(result.reasons).not.toContain('low-energy-confidence');
   });
+
+  test('out-of-range confidence is clamped to 0..1 before averaging', () => {
+    const result = classifySpeakerEvidence({
+      speakers: [{ speakerId: 'S1' }, { speakerId: 'S2' }],
+      segments: [
+        { speakerId: 'S1', confidence: 1.4 },
+        { speakerId: 'S2', confidence: -0.5 },
+      ],
+      method: 'kmeans',
+    });
+    expect(result.meanEnergyConfidence).toBeCloseTo(0.5);
+    expect(result.identityClaim).toBe(false);
+    expect(result.reasons).toContain('low-energy-confidence');
+  });
 });
 
 describe('speaker uncertainty is visible on both shells', () => {
@@ -86,5 +100,20 @@ describe('speaker uncertainty is visible on both shells', () => {
     expect(ec).toContain("from '/src/core/SpeakerUncertainty.js'");
     expect(ec).toContain('uncertainty.note');
     expect(ec).not.toMatch(/Math\.round\(s\.conf \* 100\)/);
+  });
+
+  test('engineer-console top-level import loads as a module under strict CSP', () => {
+    // B1 (#1073): engineer-boot.js is a same-origin module script and
+    // dynamic-imports engineer-console.js, so its top-level
+    // /src/core/SpeakerUncertainty.js import is a module import covered by
+    // script-src 'self' — not an inline/classic script needing unsafe-inline.
+    const boot = read('public/app/engineer-boot.js');
+    expect(boot).toContain("import('./engineer-console.js')");
+    const html = read('public/app/index.html');
+    expect(html).toContain('<script type="module" src="./engineer-boot.js"></script>');
+    const headers = read('server/securityHeaders.js');
+    const scriptSrc = headers.match(/"script-src [^"]*"/)?.[0] || '';
+    expect(scriptSrc).toContain(`"script-src 'self'`);
+    expect(scriptSrc).not.toContain("'unsafe-inline'");
   });
 });
