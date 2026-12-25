@@ -9,7 +9,9 @@
 import { PerformanceTier, readDeviceSignals, selectPerformanceTier } from './PerformanceTier.js';
 import { MAX_INFERENCE_WINDOW_FRAMES } from './IngestionBudget.js';
 
-export const DEVICE_PROFILE_KEY = 'vip-device-profile-v1';
+// v2: v1 profiles may carry a tier downgraded by the old probe default
+// (webgpu.available=false when WebGPU was merely unprobed/unknown).
+export const DEVICE_PROFILE_KEY = 'vip-device-profile-v2';
 export const TuneTier = Object.freeze({ FAST: 'FAST', BALANCED: 'BALANCED', QUALITY: 'QUALITY' });
 
 const PRESETS = Object.freeze({
@@ -69,7 +71,9 @@ export const DEVICE_PROFILE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 function fingerprint(s) {
   return [s.deviceMemory || 0, s.hardwareConcurrency || 0, s.coarsePointer ? 1 : 0,
     s.saveData ? 1 : 0, Math.round((Number(s.viewportWidth)||0)/200),
-    s.webgpu?.available ? 1 : 0, s.webgpu?.isFallbackAdapter ? 1 : 0,
+    // Tri-state: confirmed available / confirmed unavailable / unknown.
+    s.webgpu?.available === true ? 2 : s.webgpu?.available === false ? 0 : 1,
+    s.webgpu?.isFallbackAdapter ? 1 : 0,
     s.webgpu?.maxBufferSize || 0, s.modelId || '', s.diarizerOptIn ? 1 : 0,
     s.params ? JSON.stringify(s.params) : ''].join('|');
 }
@@ -89,14 +93,23 @@ export function cacheTuning(storage, signals, tuning) {
 
 /** Guarded async probes; every failure degrades to fewer signals, never throws. */
 export async function probeDevice(g = globalThis, { benchmark } = {}) {
-  const signals = { ...readDeviceSignals(g), webgpu: { available: false }, battery: null };
+  // WebGPU starts UNKNOWN (available undefined), not unavailable: tuneDevice
+  // downgrades only on a confirmed `available === false`. Defaulting to
+  // false made every unprobed device (no navigator.gpu, e.g. Node/tests or
+  // browsers without the API surface) indistinguishable from a device where
+  // requestAdapter() proved there is no adapter, downgrading all of them.
+  const signals = { ...readDeviceSignals(g), webgpu: {}, battery: null };
   try {
-    const adapter = await g.navigator?.gpu?.requestAdapter?.();
-    if (adapter) signals.webgpu = { available: true,
-      isFallbackAdapter: Boolean(adapter.isFallbackAdapter),
-      maxBufferSize: adapter.limits?.maxBufferSize,
-      maxStorageBufferBindingSize: adapter.limits?.maxStorageBufferBindingSize };
-  } catch { /* wasm fallback */ }
+    const gpu = g.navigator?.gpu;
+    if (typeof gpu?.requestAdapter === 'function') {
+      const adapter = await gpu.requestAdapter();
+      if (adapter) signals.webgpu = { available: true,
+        isFallbackAdapter: Boolean(adapter.isFallbackAdapter),
+        maxBufferSize: adapter.limits?.maxBufferSize,
+        maxStorageBufferBindingSize: adapter.limits?.maxStorageBufferBindingSize };
+      else signals.webgpu = { available: false }; // confirmed: no adapter
+    }
+  } catch { signals.webgpu = { available: false }; /* confirmed failure: wasm */ }
   try {
     const bat = await g.navigator?.getBattery?.();
     if (bat) signals.battery = { level: bat.level, charging: bat.charging };
