@@ -138,6 +138,9 @@ describe('main.cjs wiring', () => {
   test('device permissions are denied by default', () => {
     expect(src).toMatch(/setPermissionRequestHandler/);
     expect(src).toMatch(/setPermissionCheckHandler/);
+    expect(src).toMatch(/isAllowedAppPermissionRequest/);
+    expect(src).toMatch(/requestingUrl/);
+    expect(read('electron/navigation-policy.cjs')).toMatch(/isMainFrame !== true/);
     expect(src).toMatch(/will-attach-webview/);
   });
 

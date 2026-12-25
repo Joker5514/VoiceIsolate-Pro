@@ -28,7 +28,7 @@ const { autoUpdater } = require('electron-updater');
 const { IPC } = require('./ipc-channels.cjs');
 const { createSamProxy, isValidWorkerPort } = require('./sam-proxy.cjs');
 const {
-  authDomain, isAppUrl, isSafeExternalUrl, isAllowedAuthPopup, isAllowedAuthNavigation, resolveInsideReal,
+  authDomain, isAppUrl, isAllowedAppPermissionRequest, isSafeExternalUrl, isAllowedAuthPopup, isAllowedAuthNavigation, resolveInsideReal,
 } = require('./navigation-policy.cjs');
 
 const ROOT = path.join(__dirname, '..');
@@ -71,10 +71,17 @@ protocol.registerSchemesAsPrivileged([
   },
 ]);
 
+// Download AND install are user-initiated only (banner buttons -> IPC).
+// autoInstallOnAppQuit must stay false: true would install a downloaded
+// update on quit without the user choosing Restart to install.
 autoUpdater.autoDownload = false;
-autoUpdater.autoInstallOnAppQuit = true;
+autoUpdater.autoInstallOnAppQuit = false;
+
+/** @type {object|null} */
+let lastUpdateStatus = null;
 
 function sendUpdateStatus(payload) {
+  lastUpdateStatus = payload && typeof payload === 'object' ? { ...payload } : null;
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(IPC.UPDATE_STATUS, payload);
   }
@@ -483,6 +490,8 @@ function registerIpc() {
     return { ok: true };
   });
 
+  handleTrusted(IPC.UPDATE_STATUS_GET, () => lastUpdateStatus);
+
   // ── Local SAM-Audio worker (Option B) ───────────────────────────────────
   handleTrusted(IPC.SAM_WORKER_STATUS, async () => {
     const running = !!(samWorkerProc && !samWorkerProc.killed);
@@ -700,13 +709,21 @@ app.whenReady().then(async () => {
   // Deny device permissions by default: live-microphone ingestion is
   // architecturally forbidden, and no shipped flow needs camera, geolocation
   // or notifications. Clipboard write stays (copy-log buttons); fullscreen
-  // stays (visualizer). Everything else is refused, including for the
-  // auth popup.
-  const allowedPermissions = new Set(['clipboard-sanitized-write', 'fullscreen']);
-  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
-    callback(allowedPermissions.has(permission));
+  // stays (visualizer). Those two are granted only to the main frame of
+  // the trusted app window. Auth popups, iframes, and any other page are refused.
+  const permissionAllowed = (wc, permission, details = {}) => {
+    const trustedWindow = Boolean(mainWindow) && wc === mainWindow.webContents;
+    return trustedWindow && isAllowedAppPermissionRequest(permission, details, { isDev, devUrl: DEV_URL });
+  };
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+    callback(permissionAllowed(wc, permission, details));
   });
-  session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowedPermissions.has(permission));
+  session.defaultSession.setPermissionCheckHandler((wc, permission, requestingOrigin, details) => (
+    permissionAllowed(wc, permission, {
+      ...(details || {}),
+      requestingUrl: details?.requestingUrl || requestingOrigin,
+    })
+  ));
   registerVipProtocol();
   setupAutoUpdater();
   registerIpc();

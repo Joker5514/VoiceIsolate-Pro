@@ -36,6 +36,28 @@ function isAppUrl(url, { isDev = false, devUrl = '' } = {}) {
   return false;
 }
 
+const ALLOWED_APP_PERMISSIONS = new Set(['clipboard-sanitized-write', 'fullscreen']);
+
+/**
+ * Clipboard write and fullscreen are allowed only for the trusted app
+ * document. Auth popups and any other origin are denied.
+ */
+function isAllowedAppPermission(permission, url, opts = {}) {
+  return ALLOWED_APP_PERMISSIONS.has(permission) && isAppUrl(url, opts);
+}
+
+/**
+ * Permission grants are frame-aware. A Google/Drive iframe shares the main
+ * window's webContents, so the top-level vip://app URL is not enough.
+ * Only the main frame of the trusted app document may receive clipboard
+ * write or fullscreen.
+ */
+function isAllowedAppPermissionRequest(permission, details = {}, opts = {}) {
+  if (details.isMainFrame !== true) return false;
+  const url = details.requestingUrl || details.requestingOrigin || '';
+  return isAllowedAppPermission(permission, url, opts);
+}
+
 /**
  * `shell.openExternal` hands a URL to the OS; a `file:` or registered custom
  * scheme there can launch local programs. Only web and mail links qualify.
@@ -124,5 +146,5 @@ async function resolveInsideReal(fsp, dir, relativePath) {
 }
 
 module.exports = {
-  authDomain, isAppUrl, isSafeExternalUrl, isAllowedAuthPopup, isAllowedAuthNavigation, resolveInside, resolveInsideReal,
+  authDomain, isAppUrl, isAllowedAppPermission, isAllowedAppPermissionRequest, isSafeExternalUrl, isAllowedAuthPopup, isAllowedAuthNavigation, resolveInside, resolveInsideReal,
 };

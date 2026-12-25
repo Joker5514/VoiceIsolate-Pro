@@ -28,6 +28,7 @@ const IPC = Object.freeze({
   UPDATE_DOWNLOAD: 'vip:update-download',
   UPDATE_INSTALL: 'vip:update-install',
   UPDATE_STATUS: 'vip:update-status',
+  UPDATE_STATUS_GET: 'vip:update-status-get',
   SAM_WORKER_STATUS: 'vip:sam-worker-status',
   SAM_WORKER_START: 'vip:sam-worker-start',
   SAM_WORKER_STOP: 'vip:sam-worker-stop',
@@ -100,6 +101,9 @@ const vipDesktop = Object.freeze({
     ipcRenderer.on(IPC.UPDATE_STATUS, handler);
     return () => ipcRenderer.removeListener(IPC.UPDATE_STATUS, handler);
   },
+
+  /** Last updater status, including events that arrived before the banner subscribed. */
+  getUpdateStatus: () => ipcRenderer.invoke(IPC.UPDATE_STATUS_GET),
 
   /** Local SAM-Audio worker status (never exposes shell/python paths to UI logs). */
   samWorkerStatus: () => ipcRenderer.invoke(IPC.SAM_WORKER_STATUS),

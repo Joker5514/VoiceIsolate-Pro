@@ -5,6 +5,7 @@
  */
 'use strict';
 
+import { mountDesktopUpdateBanner } from '/src/presentation/DesktopUpdateBanner.js';
 import { classifySpeakerEvidence } from '/src/core/SpeakerUncertainty.js';
 
 (function installEngineerConsole() {
@@ -40,6 +41,7 @@ import { classifySpeakerEvidence } from '/src/core/SpeakerUncertainty.js';
       injectSummaryCards();
       wireViewToggle();
       wireFocusExplain();
+      mountDesktopUpdateBanner();
       installPrecisionStudioShell();
       installWorkstation();
       installPanelResize();
