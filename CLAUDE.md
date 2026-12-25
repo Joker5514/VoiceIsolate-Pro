@@ -64,7 +64,7 @@ post-process, dewhistle, and reconcile their Live-Mix residual before playback.
 | Client-side authentication or tier gating as a security boundary | All auth/licensing decisions are server-side (JWT). Client code may only *display* state. |
 | Hardcoded secrets, seeded credentials, dev-bypass license stubs | Secrets come from environment variables only (see `.env.example`). |
 | Loading ONNX Runtime, Three.js, or any library from a CDN | Vendored locally under `public/lib/`. CSP blocks third-party script origins. |
-| `'unsafe-inline'` in `script-src` for new surfaces | `server/securityHeaders.js` enforces strict CSP. Only the legacy `/app/` shell has a temporary, explicitly-scoped exception. |
+| `'unsafe-inline'` in `script-src` on any surface | `server/securityHeaders.js` enforces one strict CSP everywhere; the `/app/` shell's inline blocks were extracted to same-origin files, so no path carries an exception. |
 | Sending audio to a server for **processing / inference** | 100% local processing is the product's core promise. Optional **user-initiated** Google Drive import/export (ADR-002) is file I/O only — never automatic, never during Process. |
 
 ### 1.2 Master Blueprint v2.1 — Cross-Platform Mandate
@@ -363,8 +363,8 @@ explicit architecture change.
   defined for the dev server. `server.js` must `app.use()` it first.
 - Enforced headers: `Cross-Origin-Opener-Policy: same-origin`,
   `Cross-Origin-Embedder-Policy: require-corp`, strict
-  `Content-Security-Policy` (no `'unsafe-inline'` scripts outside the scoped
-  legacy exception), `X-Content-Type-Options: nosniff`,
+  `Content-Security-Policy` (no `'unsafe-inline'` scripts on any path),
+  `X-Content-Type-Options: nosniff`,
   `X-Frame-Options: DENY`, `Permissions-Policy: microphone=()`.
 - Server secrets actually read by code: `LICENSE_JWT_SECRET` (license + sync JWT
   signing, HMAC-SHA256) and the Stripe pair `STRIPE_SECRET_KEY` /
@@ -680,8 +680,8 @@ webPreferences: {
 - File I/O and model cache: main process with native dialogs (`vip:open-file`, `vip:save-file`, `vip:model-cache-path`).
 - Local SAM-Audio worker: the renderer never fetches `127.0.0.1`. `services/sam-audio/server.py`
   answers no CORS and refuses any request carrying an `Origin`, so no page (web or `vip://app`) can
-  read it; on the web the CSP `connect-src` also blocks it, but the `vip://` handler sets **no CSP**,
-  so do not rely on one in Electron. Separation and cancellation go through
+  read it; the web and `vip://` CSPs also block it via `connect-src`
+  (`electron/vip-csp.cjs`, one strict policy, no inline-script exception). Separation and cancellation go through
   `vip:sam-worker-separate` / `vip:sam-worker-cancel` → `electron/sam-proxy.cjs`, which validates the
   request, refuses ports below 1024, confirms `/health` reports `sam-audio-worker` before sending PCM,
   caps concurrent jobs and response size, and talks to a fixed loopback host and fixed paths. Text

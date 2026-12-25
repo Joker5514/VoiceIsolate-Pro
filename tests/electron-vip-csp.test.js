@@ -1,15 +1,18 @@
 /**
  * tests/electron-vip-csp.test.js
  *
- * VIP-025 (IMPLEMENTATION_READINESS_AUDIT_2026-11-02): the vip:// custom
- * protocol now serves a Content Security Policy. Pins:
- *  - strict policy for landing / new surfaces (no inline scripts);
- *  - the web-parity legacy 'unsafe-inline' exception is scoped to exactly
- *    /app, /blueprint, /docs (the Engineer shell still has inline <script>);
+ * VIP-025 / tracker #886: the vip:// custom protocol serves ONE strict
+ * Content Security Policy on every response. The Engineer shell's inline
+ * blocks and import map were extracted to same-origin files, retiring the
+ * scoped 'unsafe-inline' exception. Pins:
+ *  - no 'unsafe-inline' / 'unsafe-eval' scripts, no inline handlers;
+ *  - WASM, workers/worklets, auth and Drive flows still allowed;
  *  - no Google Fonts origins and no CDN model hosts;
- *  - Google auth/Drive origins survive (desktop runs the same flows);
- *  - main.cjs wires the policy into the protocol handler and keeps
- *    bypassCSP: false so Chromium enforces it.
+ *  - shipped HTML carries no inline <script> and no on* handlers, so the
+ *    strict policy cannot silently break a surface;
+ *  - main.cjs wiring: bypassCSP false, packaged builds cannot be flipped
+ *    into dev mode by env, vip:// host pinned to "app", error responses
+ *    carry the headers, device permissions denied by default.
  */
 'use strict';
 
@@ -18,6 +21,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const csp = require('../electron/vip-csp.cjs');
+const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 function directives(policy) {
   const out = {};
@@ -29,16 +33,19 @@ function directives(policy) {
 }
 
 describe('vip:// Content Security Policy (VIP-025)', () => {
-  test('strict policy carries no inline-script allowance', () => {
+  test('strict policy carries no inline-script or eval allowance', () => {
     const d = directives(csp.VIP_CSP);
     expect(d['script-src']).not.toContain("'unsafe-inline'");
+    expect(d['script-src']).not.toContain("'unsafe-eval'");
     expect(d['script-src']).toContain("'self'");
     expect(d['script-src']).toContain("'wasm-unsafe-eval'");
+    expect(d['script-src-attr']).toBe("'none'");
   });
 
   test('policy keeps WASM, workers, auth and Drive flows working', () => {
     const d = directives(csp.VIP_CSP);
     expect(d['worker-src']).toContain("'self'");
+    expect(d['worker-src']).toContain('blob:');
     expect(d['worker-src']).toContain("'wasm-unsafe-eval'");
     expect(d['connect-src']).toContain('https://www.googleapis.com');
     expect(d['connect-src']).toContain('https://identitytoolkit.googleapis.com');
@@ -53,65 +60,85 @@ describe('vip:// Content Security Policy (VIP-025)', () => {
     expect(csp.VIP_CSP).not.toContain('blob.vercel-storage.com');
   });
 
-  test('legacy inline exception is scoped to exactly /app, /blueprint, /docs', () => {
-    expect(csp.isLegacyInlinePath('/app')).toBe(true);
-    expect(csp.isLegacyInlinePath('/app/index.html')).toBe(true);
-    expect(csp.isLegacyInlinePath('/app/')).toBe(true);
-    expect(csp.isLegacyInlinePath('/blueprint/x.html')).toBe(true);
-    expect(csp.isLegacyInlinePath('/docs/guide.html')).toBe(true);
-    // Boundaries: sibling paths must NOT get the exception.
-    expect(csp.isLegacyInlinePath('/index.html')).toBe(false);
-    expect(csp.isLegacyInlinePath('/apple/index.html')).toBe(false);
-    expect(csp.isLegacyInlinePath('/download/index.html')).toBe(false);
-    expect(csp.isLegacyInlinePath('/')).toBe(false);
-  });
-
-  test('encoded traversal cannot smuggle the legacy exception onto strict content', () => {
-    // The handler decodes %2f before resolving the file, so the scope
-    // decision must be made on the normalized path, not the URL spelling:
-    // vip://app/app/..%2findex.html serves the LANDING page and must get
-    // the strict policy, not the /app exception. Same for the Windows
-    // backslash variant (the packaged app runs on Windows).
-    const scriptSrc = (url) => directives(csp.vipSecurityHeaders(url)['Content-Security-Policy'])['script-src'];
-    expect(scriptSrc('vip://app/app/..%2findex.html')).not.toContain("'unsafe-inline'");
-    expect(scriptSrc('vip://app/app/..%5cindex.html')).not.toContain("'unsafe-inline'");
-    expect(scriptSrc('vip://app/app/%2e%2e/index.html')).not.toContain("'unsafe-inline'");
-    // Genuine legacy content reached through a normalized legacy path
-    // keeps the exception.
-    expect(scriptSrc('vip://app/%2e%2e/app/index.html')).toContain("'unsafe-inline'");
-    expect(scriptSrc('vip://app/app/%2e/index.html')).toContain("'unsafe-inline'");
-  });
-
-  test('legacy scope grants the same temporary exception the web grants', () => {
-    const legacy = directives(csp.vipSecurityHeaders('vip://app/app/index.html')['Content-Security-Policy']);
-    const strict = directives(csp.vipSecurityHeaders('vip://app/index.html')['Content-Security-Policy']);
-    expect(legacy['script-src']).toContain("'unsafe-inline'");
-    expect(strict['script-src']).not.toContain("'unsafe-inline'");
-    // Everything else is identical: the exception is the only difference.
-    expect({ ...legacy, 'script-src': undefined }).toEqual({ ...strict, 'script-src': undefined });
-  });
-
-  test('every response gets the hardening header set', () => {
-    const headers = csp.vipSecurityHeaders('vip://app/index.html');
+  test('every response gets the same strict policy and hardening set', () => {
+    const headers = csp.vipSecurityHeaders();
+    expect(headers['Content-Security-Policy']).toBe(csp.VIP_CSP);
     expect(headers['Cross-Origin-Opener-Policy']).toBe('same-origin');
     expect(headers['Cross-Origin-Embedder-Policy']).toBe('require-corp');
     expect(headers['Cross-Origin-Resource-Policy']).toBe('same-origin');
     expect(headers['X-Content-Type-Options']).toBe('nosniff');
+    expect(headers['X-Frame-Options']).toBe('DENY');
+    expect(headers['Permissions-Policy']).toContain('microphone=()');
     expect(headers['Content-Security-Policy']).toContain("object-src 'none'");
     expect(headers['Content-Security-Policy']).toContain("frame-ancestors 'none'");
+  });
+
+  test('shipped HTML has no inline scripts or inline handlers to break', () => {
+    const htmlFiles = [];
+    const walk = (dir) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, e.name);
+        if (e.isDirectory()) walk(full);
+        else if (e.name.endsWith('.html')) htmlFiles.push(full);
+      }
+    };
+    walk(path.join(ROOT, 'public'));
+    expect(htmlFiles.length).toBeGreaterThan(0);
+    for (const file of htmlFiles) {
+      const html = fs.readFileSync(file, 'utf8');
+      const rel = path.relative(ROOT, file);
+      for (const m of html.matchAll(/<script([^>]*)>/g)) {
+        expect(`${rel}: ${m[0]}`).toMatch(/src=/);
+      }
+      expect(html).not.toMatch(/\son[a-z]+=/i);
+      expect(html).not.toContain('type="importmap"');
+    }
+  });
+
+  test('extracted Engineer boot files exist and are wired from the shell', () => {
+    const html = read('public/app/index.html');
+    for (const f of ['three-loader.js', 'engineer-boot.js', 'module-error-guard.js',
+      'boot-splash-dismiss.js', 'resize-observer-guard.js']) {
+      expect(fs.existsSync(path.join(ROOT, 'public/app', f))).toBe(true);
+      expect(html).toContain(`src="./${f}"`);
+    }
+    // Import map retired: the loader imports the vendored path directly.
+    expect(read('public/app/three-loader.js')).toContain("import('/lib/three.module.min.js')");
+    // Paywall actions ride data attributes, not inline onclick.
+    const paywall = read('public/app/paywall.js');
+    expect(paywall).not.toContain('onclick=');
+    expect(paywall).toContain('data-paywall-action');
   });
 });
 
 describe('main.cjs wiring', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'electron', 'main.cjs'), 'utf8');
+  const src = read('electron/main.cjs');
 
-  test('protocol handler sets the CSP from vip-csp.cjs', () => {
+  test('protocol handler sets the CSP from vip-csp.cjs, errors included', () => {
     expect(src).toMatch(/require\('\.\/vip-csp\.cjs'\)/);
-    expect(src).toMatch(/vipSecurityHeaders\(request\.url\)/);
+    expect(src).toMatch(/vipSecurityHeaders\(\)/);
+    // 404/405 responses carry the headers too.
+    expect(src).toMatch(/status: 404,[\s\S]{0,160}vipSecurityHeaders\(\)/);
+    expect(src).toMatch(/status: 405/);
   });
 
   test('CSP is enforced (bypassCSP stays false)', () => {
     expect(src).toMatch(/bypassCSP:\s*false/);
+  });
+
+  test('packaged builds cannot be flipped into dev mode by the environment', () => {
+    expect(src).toMatch(/const isDev = !app\.isPackaged;/);
+    expect(src).not.toMatch(/VIP_ELECTRON_DEV === '1' \|\|/);
+  });
+
+  test('vip:// host is pinned to the app origin', () => {
+    expect(src).toMatch(/u\.hostname !== 'app'/);
+  });
+
+  test('device permissions are denied by default', () => {
+    expect(src).toMatch(/setPermissionRequestHandler/);
+    expect(src).toMatch(/setPermissionCheckHandler/);
+    expect(src).toMatch(/will-attach-webview/);
   });
 
   test('the hardened SAM proxy is still the only renderer path to the local worker', () => {

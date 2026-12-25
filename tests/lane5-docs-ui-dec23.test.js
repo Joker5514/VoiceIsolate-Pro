@@ -28,21 +28,21 @@ test('privacy draft page exists, script-free, owner-review marked, linked', () =
   expect(vercel.rewrites[0].source).toContain('privacy/');
 });
 
-test('CSP: unsafe-inline scripts scoped to /app only; blueprint/docs script-free', () => {
+test('CSP: no unsafe-inline scripts on any path; blueprint/docs script-free', () => {
   const vercel = JSON.parse(read('vercel.json'));
-  const legacy = vercel.headers.find((h) => h.source.includes('app') && h.source.includes('(?:/.*)?'));
-  const legacyCsp = legacy.headers.find((h) => h.key === 'Content-Security-Policy').value;
-  expect(legacy.source).not.toMatch(/blueprint|docs/);
-  expect(legacyCsp).toMatch(/script-src[^;]*'unsafe-inline'/); // /app boot inline scripts remain
-  const strict = vercel.headers.find((h) => h.source.startsWith('/((?!api/)'));
-  const strictCsp = strict.headers.find((h) => h.key === 'Content-Security-Policy').value;
-  expect(strictCsp.match(/script-src[^;]*/)[0]).not.toContain('unsafe-inline');
-  expect(read('server/securityHeaders.js')).toMatch(/LEGACY_INLINE_PREFIXES = \['\/app'\]/);
+  for (const h of vercel.headers) {
+    const csp = h.headers.find((x) => x.key === 'Content-Security-Policy');
+    if (csp) expect(csp.value.match(/script-src[^;]*/)[0]).not.toContain('unsafe-inline');
+  }
+  expect(read('server/securityHeaders.js')).not.toMatch(/LEGACY_INLINE/);
+  expect(read('electron/vip-csp.cjs')).not.toMatch(/LEGACY_INLINE/);
   for (const f of ['public/blueprint/index.html', 'public/docs/claude-guide.html', 'public/privacy/index.html']) {
     expect(read(f)).not.toMatch(/<script/);
   }
-  // Blocker pinned: /app still has inline scripts, so its exception stays.
-  expect(read('public/app/index.html')).toMatch(/<script type="importmap">/);
+  // The former blocker is gone: /app boot code lives in external files.
+  const appHtml = read('public/app/index.html');
+  expect(appHtml).not.toMatch(/<script type="importmap">/);
+  expect(appHtml).toContain('src="./engineer-boot.js"');
 });
 
 test('local claims scoped to audio; optional cloud features disclosed', () => {

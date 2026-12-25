@@ -6,6 +6,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -142,7 +143,7 @@ describe('Vercel download redirects', () => {
     const html = read('public/download/index.html');
     expect(html).not.toContain('verified members of GitHub Release v25.0.3');
     expect(html).toContain('v25.0.2-debug-20261219');
-    expect(html).toContain('34003ea2');
+    expect(html).toContain(provenance.auditMain.sha.slice(0, 8));
     expect(html).toMatch(/not a member of GitHub Release/);
     expect(html).toContain('Windows installer: v25.0.3');
     expect(html).toContain('Android APK: v25.0.2-debug-20261219');
@@ -156,6 +157,75 @@ describe('Vercel download redirects', () => {
     );
     expect(downloads).not.toMatch(/Android pinned `v25\.0\.3`/);
     expect(downloads).toContain(`| Windows pinned \`${TAG}\` | ${EXE_PINNED} |`);
+  });
+
+  test('explicit version-mismatch installer redirects do not serve a different file via releases/latest', () => {
+    const vercel = JSON.parse(read('vercel.json'));
+    const redirects = vercel.redirects || [];
+    for (const stale of ['25.0.0', '25.0.1']) {
+      expect(
+        redirects.find((entry) => entry.source === `/download/VoiceIsolate-Pro-${stale}-win-x64.exe`),
+      ).toBeUndefined();
+    }
+    for (const entry of redirects) {
+      const sourceVersion = String(entry.source).match(/VoiceIsolate-Pro-(\d+\.\d+\.\d+)-win-x64\.exe/)?.[1];
+      if (sourceVersion && String(entry.destination).includes('/releases/latest/')) {
+        expect(String(entry.destination).endsWith(`/VoiceIsolate-Pro-${sourceVersion}-win-x64.exe`)).toBe(true);
+      }
+    }
+  });
+
+  test('download/README Android row names the prerelease, not v25.0.3, and latest labels are explicit', () => {
+    const readme = read('download/README.md');
+    expect(readme).toContain(`| Pinned \`${APK_TAG}\` | ${APK_URL} |`);
+    expect(readme).not.toMatch(/Pinned `v25\.0\.3` \| https:\/\/github\.com\/[^|]*app-debug\.apk/);
+    expect(readme).not.toContain('Latest published release');
+    const downloads = read('docs/DOWNLOADS.md');
+    expect(downloads).not.toContain('| Android latest |');
+    expect(downloads).not.toContain('| Windows latest |');
+    expect(downloads).toContain('not `releases/latest`');
+  });
+
+  test('behind-counts derive from the provenance audit snapshot, verified against git when history is present', () => {
+    const audit = provenance.auditMain;
+    expect(audit.sha).toMatch(/^[0-9a-f]{40}$/);
+    const counts = audit.behindCounts;
+    const platformSync = read('docs/releases/PLATFORM_SYNC.md');
+    expect(platformSync).toContain(audit.sha);
+    expect(platformSync).toContain(`${counts.reviewedMain} commits after reviewed source`);
+    expect(platformSync).toContain(`${counts.androidSource} commits behind audit \`main\` \`${audit.sha.slice(0, 8)}\``);
+    expect(platformSync).toContain(`${counts.windowsReleaseNoteSource} commits behind audit \`main\` \`${audit.sha.slice(0, 8)}\``);
+    expect(read('docs/DOWNLOADS.md')).toContain(audit.sha);
+    expect(read('download/README.md')).toContain(audit.sha);
+    // Arithmetic: platform sources are older than reviewed main by the
+    // recorded reviewed-main gaps (56 Android / 473 Windows).
+    expect(counts.androidSource - counts.reviewedMain).toBe(56);
+    expect(counts.windowsReleaseNoteSource - counts.reviewedMain).toBe(473);
+    // Computed check when full history is available (CI checkouts are
+    // shallow, so missing objects skip rather than fail).
+    const android = provenance.platforms.find((entry) => entry.platform === 'android');
+    const windows = provenance.platforms.find((entry) => entry.platform === 'windows');
+    const cases = [
+      [provenance.reviewedMainSha, counts.reviewedMain],
+      [android.sourceSha, counts.androidSource],
+      // Windows sourceSha is the release-note source commit.
+      [windows.sourceSha, counts.windowsReleaseNoteSource],
+    ];
+    for (const [from, expected] of cases) {
+      let actual = null;
+      try {
+        actual = Number(execFileSync(
+          'git',
+          ['rev-list', '--count', `${from}..${audit.sha}`],
+          { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+        ).trim());
+      } catch {
+        actual = null;
+      }
+      if (actual !== null && Number.isInteger(actual)) {
+        expect(actual).toBe(expected);
+      }
+    }
   });
 
   test('provenance generatedAt is a real UTC timestamp that is not in the future', () => {
