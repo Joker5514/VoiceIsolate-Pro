@@ -26,9 +26,8 @@
  * Firebase/Blob/Drive/RevenueCat origins; that config is pinned
  * statically by tests/deployment-config.test.js. This smoke verifies
  * the dev-server policy that the browser tier actually serves.
- * Firefox/WebKit are not run here (no such browsers in this VM);
- * Chromium is the browser available, and the policy is server-sent,
- * so its directives are browser-independent.
+ * This smoke stays Chromium-only. Firefox/WebKit capability probes live in
+ * scripts/browser-compat-smoke.cjs and do not replace a Safari device run.
  */
 const { spawn } = require('child_process');
 const http = require('http');

@@ -113,6 +113,69 @@ export async function resumeAudioContext(ctx, signal) {
   });
 }
 
+/**
+ * Decode can succeed on a suspended context (Firefox keeps decoding while
+ * resume() never settles without an audio device). A hung resume must not
+ * abort import. Abort still cancels. Capture/playback still uses the
+ * throwing resumeAudioContext path.
+ */
+async function resumeAudioContextForDecode(ctx, signal) {
+  try {
+    await resumeAudioContext(ctx, signal);
+  } catch (error) {
+    if (error?.name === 'AbortError' || error?.code === 'ABORT_ERR') throw error;
+  }
+}
+
+/**
+ * Media-element capture calls play(). On engines whose canPlayType() is empty
+ * for the file, that call can take down the renderer (Linux Playwright WebKit
+ * WAV). Skip the fallback and surface the original decode error instead.
+ * Missing canPlayType (unit-test doubles) keeps the historical fallback.
+ */
+function mediaElementCanPlay(blob, kind) {
+  const doc = globalThis.document;
+  if (!doc?.createElement) return true;
+  try {
+    const media = doc.createElement(kind === 'video' ? 'video' : 'audio');
+    if (typeof media.canPlayType !== 'function') return true;
+    const mime = String(blob?.type || '').trim();
+    if (mime && media.canPlayType(mime)) return true;
+    const name = String(blob?.name || '');
+    const ext = (name.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase();
+    const byExt = {
+      wav: 'audio/wav', wave: 'audio/wav', mp3: 'audio/mpeg', m4a: 'audio/mp4',
+      aac: 'audio/aac', ogg: 'audio/ogg', oga: 'audio/ogg', opus: 'audio/ogg',
+      flac: 'audio/flac', webm: kind === 'video' ? 'video/webm' : 'audio/webm',
+      mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime',
+    };
+    if (ext && byExt[ext] && media.canPlayType(byExt[ext])) return true;
+    if (!mime && !ext) return true;
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/** Promise + callback decodeAudioData, including engines that return no Promise. */
+function decodeAudioDataCompat(ctx, arrayBuffer) {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const onOk = (decoded) => {
+      if (settled) return;
+      settled = true;
+      resolve(decoded);
+    };
+    const onErr = (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err instanceof Error ? err : new Error(String(err || 'decodeAudioData failed')));
+    };
+    const ret = ctx.decodeAudioData(arrayBuffer, onOk, onErr);
+    if (ret && typeof ret.then === 'function') ret.then(onOk, onErr);
+  });
+}
+
 function closeOwnedAudioContext(ctx) {
   try {
     const closing = ctx?.close?.();
@@ -200,6 +263,9 @@ export async function decodeBlobToAudioBuffer(blob, hooks = {}) {
     }
     const local = await _decodeWithWebCodecs(blob, onProgress, signal, maxCaptureBytes);
     if (local) return local;
+    if (!mediaElementCanPlay(blob, kind)) {
+      throw new Error(`[VIP][FileIngestion] Could not decode '${blob.name || 'file'}'. This browser cannot play the file type.`);
+    }
     return _decodeViaMediaElement(blob, kind, onProgress, audioContext, signal, { maxCaptureBytes });
   }
 
@@ -221,6 +287,9 @@ export async function decodeBlobToAudioBuffer(blob, hooks = {}) {
   try {
     // Must await — otherwise rejections bypass this catch and surface as
     // unhandled rejections, leaving upload UI stuck mid-decode.
+    if (!mediaElementCanPlay(blob, kind)) {
+      throw primaryErr || new Error('decodeAudioData failed');
+    }
     return await _decodeViaMediaElement(blob, kind, onProgress, audioContext, signal, { maxCaptureBytes });
   } catch (fallbackErr) {
     if (isTerminalOperationError(fallbackErr)) throw fallbackErr;
@@ -304,26 +373,12 @@ async function decodeAudioBufferSafe(ctx, arrayBuffer, { timeoutMs, signal } = {
       signal,
     });
   }
-  await resumeAudioContext(ctx, signal);
+  await resumeAudioContextForDecode(ctx, signal);
   // Keep one compressed-input copy for the Android/Chromium retry. Some
   // decodeAudioData implementations detach the buffer even when decode fails.
   let retryBuffer = null;
   try { retryBuffer = arrayBuffer.slice(0); } catch { /* retry unavailable */ }
-  const decodeOnce = (context, buf) => runBounded(() => new Promise((resolve, reject) => {
-    let callbackSettled = false;
-    const onOk = (decoded) => {
-      if (callbackSettled) return;
-      callbackSettled = true;
-      resolve(decoded);
-    };
-    const onErr = (err) => {
-      if (callbackSettled) return;
-      callbackSettled = true;
-      reject(err instanceof Error ? err : new Error(String(err || 'decodeAudioData failed')));
-    };
-    const ret = context.decodeAudioData(buf, onOk, onErr);
-    if (ret && typeof ret.then === 'function') ret.then(onOk, onErr);
-  }), {
+  const decodeOnce = (context, buf) => runBounded(() => decodeAudioDataCompat(context, buf), {
     timeoutMs,
     timeoutMessage: '[VIP][FileIngestion] decodeAudioData timeout',
     timeoutCode: 'DECODE_TIMEOUT',
@@ -337,7 +392,7 @@ async function decodeAudioBufferSafe(ctx, arrayBuffer, { timeoutMs, signal } = {
     if (!Ctx || !retryBuffer?.byteLength) throw firstErr;
     const fresh = getSharedAudioContext(Ctx, 'retry');
     try {
-      await resumeAudioContext(fresh, signal);
+      await resumeAudioContextForDecode(fresh, signal);
       return await decodeOnce(fresh, retryBuffer);
     } catch (retryError) {
       if (isTerminalOperationError(retryError)) throw retryError;
@@ -407,7 +462,7 @@ export async function probeDecodedDuration(blob, signal = null, timeoutMs = META
     let ctx = null;
     try {
       ctx = make();
-      const buffer = await runBounded(() => ctx.decodeAudioData(bytes.slice(0)), { timeoutMs, signal, timeoutCode: 'MEDIA_METADATA_TIMEOUT', timeoutMessage: '[VIP][FileIngestion] decoded duration probe timeout' });
+      const buffer = await runBounded(() => decodeAudioDataCompat(ctx, bytes.slice(0)), { timeoutMs, signal, timeoutCode: 'MEDIA_METADATA_TIMEOUT', timeoutMessage: '[VIP][FileIngestion] decoded duration probe timeout' });
       if (Number.isFinite(buffer?.duration) && buffer.duration > 0) return buffer.duration;
     } catch (error) {
       if (error?.name === 'AbortError' || error?.code === 'ABORT_ERR') throw error;

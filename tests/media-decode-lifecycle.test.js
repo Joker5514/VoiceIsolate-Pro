@@ -131,6 +131,48 @@ describe('media decode lifecycle', () => {
     expect(jest.getTimerCount()).toBe(0);
   });
 
+  test('a hanging AudioContext resume still decodes instead of aborting import', async () => {
+    jest.useFakeTimers();
+    const decoded = { duration: 1, sampleRate: 48000, length: 48000 };
+    const context = {
+      state: 'suspended',
+      resume: jest.fn(() => new Promise(() => {})),
+      decodeAudioData: jest.fn((buffer, onSuccess) => onSuccess(decoded)),
+      close: jest.fn().mockResolvedValue(undefined),
+    };
+    replaceGlobal('AudioContext', jest.fn(() => context));
+    const pending = decodeBlobToAudioBuffer(namedBlob('firefox-resume.wav'), {
+      decodeTimeoutMs: 1000,
+    });
+    await flushMicrotasks();
+    expect(context.resume).toHaveBeenCalledTimes(1);
+    expect(context.decodeAudioData).not.toHaveBeenCalled();
+
+    await jest.advanceTimersByTimeAsync(10_000);
+    await flushMicrotasks();
+
+    await expect(pending).resolves.toBe(decoded);
+    expect(context.decodeAudioData).toHaveBeenCalledTimes(1);
+  });
+
+  test('skips media-element capture when canPlayType cannot play the file', async () => {
+    const context = {
+      state: 'running',
+      decodeAudioData: jest.fn((buffer, onSuccess, onError) => onError(new Error('primary failed'))),
+      close: jest.fn().mockResolvedValue(undefined),
+    };
+    replaceGlobal('AudioContext', jest.fn(() => context));
+    const createElement = jest.fn(() => ({ canPlayType: jest.fn(() => '') }));
+    replaceGlobal('document', {
+      body: { appendChild: jest.fn() },
+      createElement,
+    });
+
+    await expect(decodeBlobToAudioBuffer(namedBlob('unplayable.wav'))).rejects.toThrow(/primary failed|Could not decode/);
+    expect(createElement).toHaveBeenCalled();
+    expect(createElement.mock.results.every((result) => result.value.canPlayType)).toBe(true);
+  });
+
   test('callback and Promise decode APIs still settle exactly once', async () => {
     const decoded = { duration: 1, sampleRate: 48000, length: 48000 };
     const context = {

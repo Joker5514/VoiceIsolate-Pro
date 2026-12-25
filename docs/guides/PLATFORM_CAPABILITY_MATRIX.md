@@ -22,8 +22,10 @@
 
 Browser tier 11/11 in Chromium on the PR branch (incl. CSP +
 privacy smokes); corpus baseline, stress sweep, diarization and
-ECAPA evals measured on the same branch. Firefox/WebKit not run
-here; Android/desktop artifacts not built here. Full refresh:
+ECAPA evals measured on the same branch. Linux Playwright
+Firefox/WebKit capability probes are separate from Chromium
+journeys; Safari devices and full Firefox/WebKit journeys stay
+unverified. Android/desktop artifacts not built here. Full refresh:
 [`VERIFICATION_STATE.md`](VERIFICATION_STATE.md). The published
 `v25.0.3` artifacts predate current source and are not
 synchronized with it (`releases/PLATFORM_SYNC.md`).

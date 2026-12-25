@@ -36,7 +36,7 @@ CONSTRAINED 512 MB file / 192 MB decoded / 64 MB warn, BALANCED
 | Android low-tier device (CONSTRAINED profile) | CONSTRAINED | DEFINED — no device available here |
 | Android mid-tier device (BALANCED profile) | BALANCED | DEFINED — no device available here |
 | Android high-tier device (HIGH profile; S24 Ultra is the obvious candidate) | HIGH | DEFINED — needs the owner's device; not tested |
-| Firefox / Safari (desktop + mobile web) | varies | DEFINED — never verified; unsupported until a run exists |
+| Firefox / Safari (desktop + mobile web) | varies | PARTIAL — Linux Playwright Firefox/WebKit capability probes exist (`pnpm test:browser-compat`); Safari devices, listening, and full upload→Process→export journeys remain unverified |
 | Android WebView / Capacitor shell on each Android tier above | tier's own | DEFINED — the shipped Android path; needs devices |
 
 ## What a device run must cover (VIP-028 box 2)
@@ -57,8 +57,8 @@ linking the commit); a verbal "it worked" is not a record.
 
 - No device below the CONSTRAINED profile has ever been exercised;
   behavior under 2 GB RAM / 2 cores is untested, not "supported".
-- Firefox/Safari are untested: any capability claim about them is
-  unverified until a matrix run exists.
+- Firefox/Safari full journeys are untested. Linux Playwright capability
+  probes are not a Safari device run and are not a listening test.
 - Thermal-state adaptation does not exist (no web API exposes it —
   see RESOURCE_ADAPTATION.md); sustained-load behavior on phones is
   therefore an open test area, not a handled case.

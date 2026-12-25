@@ -102,6 +102,11 @@ app.use(express.static(join(__dirname, 'public'), {
     if (filePath.endsWith('.js') && filePath.includes('worker')) {
       res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     }
+    // Firefox refuses streaming WASM compile unless the response is
+    // application/wasm. Pin it even if the host MIME map drifts.
+    if (filePath.endsWith('.wasm')) {
+      res.setHeader('Content-Type', 'application/wasm');
+    }
   }
 }));
 
