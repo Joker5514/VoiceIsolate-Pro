@@ -110,7 +110,7 @@ Local feed check (no signing keys, no publish):
 pnpm electron:update-harness
 ```
 
-The harness serves a synthetic `latest.yml` on localhost and asks unpackaged Electron to read it. It also HEADs the published GitHub `latest.yml` and `.blockmap`. As of the `v25.0.3` release those updater assets are absent, so a packaged app cannot complete a GitHub update check until the EXE, `latest.yml`, and `.blockmap` are uploaded together.
+The harness serves a synthetic `latest.yml` on localhost and asks unpackaged Electron to read it. It also HEADs the published GitHub `latest.yml` and `.blockmap`. Headless Linux uses `xvfb-run`; Windows and macOS launch Electron directly (`VIP_XVFB=0` disables Xvfb, `VIP_XVFB=1` forces it). Exit `0` means the synthetic feed and the published updater assets both passed. Exit `2` means the synthetic feed passed and the published release is still missing updater assets. As of the `v25.0.3` release those updater assets are absent, so a packaged app cannot complete a GitHub update check until the EXE, `latest.yml`, and `.blockmap` are uploaded together.
 
 ## Code signing
 

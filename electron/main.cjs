@@ -70,7 +70,11 @@ protocol.registerSchemesAsPrivileged([
 autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = true;
 
+/** @type {object|null} */
+let lastUpdateStatus = null;
+
 function sendUpdateStatus(payload) {
+  lastUpdateStatus = payload && typeof payload === 'object' ? { ...payload } : null;
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send(IPC.UPDATE_STATUS, payload);
   }
@@ -460,6 +464,8 @@ function registerIpc() {
     autoUpdater.quitAndInstall();
     return { ok: true };
   });
+
+  handleTrusted(IPC.UPDATE_STATUS_GET, () => lastUpdateStatus);
 
   // ── Local SAM-Audio worker (Option B) ───────────────────────────────────
   handleTrusted(IPC.SAM_WORKER_STATUS, async () => {

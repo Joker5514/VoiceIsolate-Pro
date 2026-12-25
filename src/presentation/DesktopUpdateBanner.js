@@ -99,11 +99,28 @@ export function mountDesktopUpdateBanner(opts = {}) {
     api.installUpdate();
   });
 
+  let sawLiveStatus = false;
   const unsubscribe = typeof api.onUpdateStatus === 'function'
-    ? api.onUpdateStatus((status) => paint(status))
+    ? api.onUpdateStatus((status) => {
+      sawLiveStatus = true;
+      paint(status);
+    })
     : () => {};
 
-  paint({ state: 'idle' });
+  const replayCachedStatus = async () => {
+    if (typeof api.getUpdateStatus !== 'function') {
+      if (!sawLiveStatus) paint({ state: 'idle' });
+      return;
+    }
+    try {
+      const cached = await api.getUpdateStatus();
+      if (!sawLiveStatus) paint(cached && cached.state ? cached : { state: 'idle' });
+    } catch {
+      if (!sawLiveStatus) paint({ state: 'idle' });
+    }
+  };
+  void replayCachedStatus();
+
   return {
     unmount() {
       unsubscribe();

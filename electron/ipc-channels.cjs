@@ -16,6 +16,7 @@ const IPC = Object.freeze({
   UPDATE_DOWNLOAD: 'vip:update-download',
   UPDATE_INSTALL: 'vip:update-install',
   UPDATE_STATUS: 'vip:update-status',
+  UPDATE_STATUS_GET: 'vip:update-status-get',
   // Local SAM-Audio worker (Option B) — main process only spawns localhost worker
   SAM_WORKER_STATUS: 'vip:sam-worker-status',
   SAM_WORKER_START: 'vip:sam-worker-start',

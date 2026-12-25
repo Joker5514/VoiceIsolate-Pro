@@ -54,4 +54,24 @@ describe('DesktopUpdateBanner', () => {
     expect(globalThis.vipDesktop.installUpdate).toHaveBeenCalled();
     mounted.unmount();
   });
+
+  test('replays a startup update status that arrived before the banner subscribed', async () => {
+    globalThis.vipDesktop = {
+      checkForUpdates: jest.fn(async () => ({ ok: true })),
+      downloadUpdate: jest.fn(async () => ({ ok: true })),
+      installUpdate: jest.fn(() => ({ ok: true })),
+      onUpdateStatus: () => () => {},
+      getUpdateStatus: jest.fn(async () => ({ state: 'available', version: '25.0.3' })),
+    };
+    const mounted = mountDesktopUpdateBanner({ document });
+    await Promise.resolve();
+    await Promise.resolve();
+    const banner = document.querySelector('.vip-update-banner');
+    expect(banner.hidden).toBe(false);
+    expect(banner.textContent).toMatch(/Desktop update 25\.0\.3 is available/);
+    const download = [...banner.querySelectorAll('button')].find((btn) => btn.textContent === 'Download update');
+    expect(download.hidden).toBe(false);
+    expect(globalThis.vipDesktop.getUpdateStatus).toHaveBeenCalled();
+    mounted.unmount();
+  });
 });

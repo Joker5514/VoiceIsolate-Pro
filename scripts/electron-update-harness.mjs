@@ -24,6 +24,7 @@ import {
   parseLatestYml,
   validateLatestYml,
 } from './lib/electron-update-feed.mjs';
+import { resolveElectronLaunch } from './lib/electron-update-launch.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
@@ -96,10 +97,9 @@ function runElectronProbe(feedUrl, probeDir) {
     VIP_UPDATE_PROBE_OUT: outPath,
     ELECTRON_DISABLE_SECURITY_WARNINGS: '1',
   };
-  const command = process.env.VIP_XVFB === '0' ? electronBin : 'xvfb-run';
-  const args = process.env.VIP_XVFB === '0'
-    ? [probeDir]
-    : ['-a', electronBin, probeDir];
+  const launch = resolveElectronLaunch({ electronBin });
+  const command = launch.command;
+  const args = [...launch.args, probeDir];
   // spawn, not spawnSync: the local feed lives in this process and must keep
   // answering while Electron checks latest.yml.
   return new Promise((resolve) => {
@@ -154,25 +154,25 @@ async function main() {
   ]));
 
   const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vip-update-probe-'));
-  fs.writeFileSync(path.join(probeDir, 'package.json'), JSON.stringify({
-    name: 'vip-update-probe',
-    version: '25.0.2',
-    main: 'probe.cjs',
-  }));
-  fs.copyFileSync(path.join(ROOT, 'scripts/electron-update-probe.cjs'), path.join(probeDir, 'probe.cjs'));
-  fs.writeFileSync(path.join(probeDir, 'dev-app-update.yml'), [
-    'provider: generic',
-    `url: ${url}`,
-    '',
-  ].join('\n'));
-  // electron-updater resolves from the probe app; point it at the repo install.
-  fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(probeDir, 'node_modules'));
-
   let probe;
   try {
+    fs.writeFileSync(path.join(probeDir, 'package.json'), JSON.stringify({
+      name: 'vip-update-probe',
+      version: '25.0.2',
+      main: 'probe.cjs',
+    }));
+    fs.copyFileSync(path.join(ROOT, 'scripts/electron-update-probe.cjs'), path.join(probeDir, 'probe.cjs'));
+    fs.writeFileSync(path.join(probeDir, 'dev-app-update.yml'), [
+      'provider: generic',
+      `url: ${url}`,
+      '',
+    ].join('\n'));
+    // electron-updater resolves from the probe app; point it at the repo install.
+    fs.symlinkSync(path.join(ROOT, 'node_modules'), path.join(probeDir, 'node_modules'));
     probe = await runElectronProbe(url, probeDir);
   } finally {
     server.close();
+    fs.rmSync(probeDir, { recursive: true, force: true });
   }
 
   const published = {
@@ -208,9 +208,12 @@ async function main() {
     return;
   }
   if (!summary.publishedUpdaterReady) {
-    console.error('[update-harness] published GitHub release is missing latest.yml and/or the Windows .blockmap; packaged auto-update cannot succeed until those assets are uploaded');
+    console.error('[update-harness] SYNTHETIC_OK_PUBLISHED_NOT_READY: local latest.yml feed check passed, but the published GitHub release is missing latest.yml and/or the Windows .blockmap. This is not production updater readiness.');
+    process.exitCode = 2;
+    return;
   }
   console.log('[update-harness] local latest.yml feed check: OK');
+  console.log('[update-harness] published updater assets: OK');
 }
 
 main().catch((error) => {

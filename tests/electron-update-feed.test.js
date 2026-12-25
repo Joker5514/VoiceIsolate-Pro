@@ -12,9 +12,11 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 let parseLatestYml;
 let validateLatestYml;
 let githubLatestYmlUrl;
+let resolveElectronLaunch;
 
 beforeAll(async () => {
   ({ parseLatestYml, validateLatestYml, githubLatestYmlUrl } = await import('../scripts/lib/electron-update-feed.mjs'));
+  ({ resolveElectronLaunch } = await import('../scripts/lib/electron-update-launch.mjs'));
 });
 
 const FIXTURE = `version: 25.0.3
@@ -55,8 +57,30 @@ describe('desktop update wiring', () => {
     expect(read('electron/electron-builder.yml')).toContain('provider: github');
     expect(read('scripts/electron-build-win.mjs')).toContain("files.includes('latest.yml')");
     expect(read('electron/preload.cjs')).toContain('checkForUpdates');
+    expect(read('electron/preload.cjs')).toContain('getUpdateStatus');
+    expect(read('electron/main.cjs')).toContain('lastUpdateStatus');
+    expect(read('electron/main.cjs')).toContain('IPC.UPDATE_STATUS_GET');
     expect(read('src/presentation/DesktopUpdateBanner.js')).toContain('api.downloadUpdate');
+    expect(read('src/presentation/DesktopUpdateBanner.js')).toContain('api.getUpdateStatus');
     expect(read('package.json')).toContain('electron:update-harness');
     expect(read('scripts/electron-update-probe.cjs')).toContain("autoUpdater.channel = 'latest'");
+    expect(read('scripts/electron-update-harness.mjs')).toContain('SYNTHETIC_OK_PUBLISHED_NOT_READY');
+    expect(read('scripts/electron-update-harness.mjs')).toContain('fs.rmSync(probeDir');
+  });
+
+  test('Xvfb is used only for headless Linux unless forced', () => {
+    const electronBin = '/tmp/electron';
+    expect(resolveElectronLaunch({ platform: 'win32', env: {}, electronBin }))
+      .toEqual({ command: electronBin, args: [] });
+    expect(resolveElectronLaunch({ platform: 'darwin', env: {}, electronBin }))
+      .toEqual({ command: electronBin, args: [] });
+    expect(resolveElectronLaunch({ platform: 'linux', env: { DISPLAY: ':0' }, electronBin }))
+      .toEqual({ command: electronBin, args: [] });
+    expect(resolveElectronLaunch({ platform: 'linux', env: {}, electronBin }))
+      .toEqual({ command: 'xvfb-run', args: ['-a', electronBin] });
+    expect(resolveElectronLaunch({ platform: 'linux', env: { VIP_XVFB: '0' }, electronBin }))
+      .toEqual({ command: electronBin, args: [] });
+    expect(resolveElectronLaunch({ platform: 'win32', env: { VIP_XVFB: '1' }, electronBin }))
+      .toEqual({ command: 'xvfb-run', args: ['-a', electronBin] });
   });
 });
