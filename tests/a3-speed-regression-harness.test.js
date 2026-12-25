@@ -89,6 +89,10 @@ describe('A3 speed regression harness', () => {
     expect(landing).toMatch(/applyPhoneHeadCapSwitch\(processPlan\.processingConfig \|\| null\)/);
     const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
     expect(pkg.scripts['perf:head-cap-checksum']).toBe('node scripts/perf/head-cap-checksum.cjs');
+    const checksum = fs.readFileSync(path.join(ROOT, 'scripts/perf/head-cap-checksum.cjs'), 'utf8');
+    expect(checksum).not.toMatch(/\/opt\/cursor/);
+    expect(checksum).toMatch(/flagOffMatchesBase && report\.flagOnMatchesFlagOff/);
+    expect(checksum).toMatch(/if \(!report\.identical\) process\.exit\(1\)/);
   });
 
   test('phone-head helper stays inert unless localStorage is exactly 1', async () => {

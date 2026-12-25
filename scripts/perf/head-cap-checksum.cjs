@@ -89,13 +89,14 @@ async function main() {
     flagOnMatchesFlagOff: flagOn.cleanSha256 === flagOff.cleanSha256
       && flagOn.noiseSha256 === flagOff.noiseSha256,
   };
-  report.identical = report.flagOffMatchesBase;
-  const outDir = '/opt/cursor/artifacts';
+  report.identical = report.flagOffMatchesBase && report.flagOnMatchesFlagOff;
+  const outDir = process.env.VIP_PERF_ARTIFACT_DIR
+    || path.join(ROOT, 'output', 'performance');
   fs.mkdirSync(outDir, { recursive: true });
   const outFile = path.join(outDir, 'a3-head-cap-audio-checksum.json');
   fs.writeFileSync(outFile, `${JSON.stringify(report, null, 2)}\n`);
   console.log(JSON.stringify(report, null, 2));
-  if (!report.flagOffMatchesBase) process.exit(1);
+  if (!report.identical) process.exit(1);
 }
 
 main().catch((err) => {
