@@ -4,14 +4,13 @@
  * Electron CSP runtime smoke — `pnpm test:electron-csp-runtime`.
  *
  * Proves, in a real Electron runtime rather than by reading source, that
- * the vip:// protocol serves the VIP-025 CSP with the legacy exception
- * scoped exactly as `electron/vip-csp.cjs` claims:
+ * the vip:// protocol serves the VIP-025 CSP exactly as
+ * `electron/vip-csp.cjs` claims:
  *   - landing (vip://app/index.html) gets a strict script-src;
- *   - the Engineer shell (vip://app/app/index.html) gets the legacy
- *     exception (it still contains inline <script> blocks);
+ *   - the Engineer shell (vip://app/app/index.html) gets the same strict
+ *     script-src (its inline blocks were extracted to external files);
  *   - an encoded traversal that resolves to landing content
- *     (vip://app/app/..%2findex.html) gets the STRICT policy — the
- *     regression test for the normalizeScopePath fix;
+ *     (vip://app/app/..%2findex.html) also gets the strict policy;
  *   - a real worker starts under the vip:// policy, and a real
  *     AudioWorklet module loads under it.
  *
@@ -97,11 +96,11 @@ const scriptSrcOf = (headers) => {
     const landing = scriptSrcOf(responses.get('vip://app/index.html') || {});
     check(!landing.includes("'unsafe-inline'"), 'vip:// landing serves strict script-src', landing);
 
-    // Engineer shell: legacy exception (inline scripts still present).
+    // Engineer shell: same strict policy (no inline scripts remain).
     await win.goto('vip://app/app/index.html');
     await win.waitForLoadState('load');
     const engineer = scriptSrcOf(responses.get('vip://app/app/index.html') || {});
-    check(engineer.includes("'unsafe-inline'"), 'vip:// Engineer shell serves legacy script-src', engineer);
+    check(!engineer.includes("'unsafe-inline'"), 'vip:// Engineer shell serves strict script-src', engineer);
 
     // Traversal: resolves to landing content, must carry the STRICT policy.
     await win.goto('vip://app/app/..%2findex.html');
