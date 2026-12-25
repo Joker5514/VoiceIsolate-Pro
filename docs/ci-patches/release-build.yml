@@ -4,8 +4,6 @@ on:
   push:
     tags:
       - 'v*'
-    branches:
-      - main
   workflow_dispatch:
     inputs:
       tag:
@@ -83,11 +81,25 @@ jobs:
           ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
           # electron postinstall still runs unless skip is set (set above)
 
+      - name: Verify version sync
+        run: node scripts/check-version-sync.cjs
+
       - name: Build web assets
         run: pnpm build
 
+      # Same offline-package preparation as the local android:bundle pipeline;
+      # without it the AAB ships CDN fonts, docs, the download page and heavy
+      # models, and lacks the vip-android.json marker.
+      - name: Prepare offline Android package
+        run: node scripts/prepare-android-complete.mjs
+
       - name: Sync Capacitor Android assets
         run: pnpm exec cap sync android
+
+      - name: Verify Android package completeness
+        run: |
+          node scripts/verify-worklets.js --require-build --require-android
+          node scripts/verify-android-complete.mjs
 
       - name: Decode Android keystore
         shell: bash
