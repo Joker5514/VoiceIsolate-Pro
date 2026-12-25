@@ -6,8 +6,10 @@ listening quality, or a full upload → Process → export journey.
 
 ## Measured capability probes
 
-`pnpm test:browser-compat` starts the Express dev server and, when the
-engine launches, checks:
+`pnpm test:browser-compat` installs Chromium, Firefox, and WebKit, starts
+the Express dev server, and fails if a required engine cannot launch or a
+probe throws. `--allow-missing-browsers` is the explicit opt-in to skip an
+engine that cannot launch. It checks:
 
 - strict CSP (`wasm-unsafe-eval`, no `script-src` `'unsafe-inline'`)
 - COOP `same-origin` / COEP `require-corp` / `crossOriginIsolated`
@@ -28,8 +30,10 @@ engine launches, checks:
 | `showOpenFilePicker` | present | absent | absent |
 | File `accept` | MIME + extensions | MIME + extensions | MIME + extensions |
 
-Landing decode now treats a hung resume as non-fatal and still calls
-`decodeAudioData`. Engineer already used a bounded resume that continues
+Landing decode treats a hung resume as non-fatal only while the context
+is `suspended`, then still calls `decodeAudioData`. An `interrupted`
+context keeps the 10 s resume timeout, because decode on that state may
+never settle. Engineer already used a bounded resume that continues
 after timeout (`public/app/mobile-upload-fix.js`).
 
 ## Still unverified

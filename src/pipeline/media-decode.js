@@ -115,15 +115,20 @@ export async function resumeAudioContext(ctx, signal) {
 
 /**
  * Decode can succeed on a suspended context (Firefox keeps decoding while
- * resume() never settles without an audio device). A hung resume must not
- * abort import. Abort still cancels. Capture/playback still uses the
- * throwing resumeAudioContext path.
+ * resume() never settles without an audio device). A hung resume on a
+ * suspended context must not abort import. An interrupted context is
+ * different: decodeAudioData may never settle, so the bounded resume
+ * timeout stays fatal. Abort still cancels. Capture/playback still uses
+ * the throwing resumeAudioContext path.
  */
 async function resumeAudioContextForDecode(ctx, signal) {
+  const stateBefore = ctx?.state;
   try {
     await resumeAudioContext(ctx, signal);
   } catch (error) {
     if (error?.name === 'AbortError' || error?.code === 'ABORT_ERR') throw error;
+    if (stateBefore === 'suspended') return;
+    throw error;
   }
 }
 

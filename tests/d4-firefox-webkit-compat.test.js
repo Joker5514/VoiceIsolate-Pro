@@ -14,6 +14,7 @@ describe('D4 Firefox/WebKit compatibility pins', () => {
   test('decode resume timeout is best-effort and duration probe uses callback+promise decode', () => {
     const src = read('src/pipeline/media-decode.js');
     expect(src).toMatch(/resumeAudioContextForDecode/);
+    expect(src).toMatch(/stateBefore === 'suspended'/);
     expect(src).toMatch(/decodeAudioDataCompat/);
     expect(src).toMatch(/await resumeAudioContextForDecode\(ctx, signal\)/);
     expect(src).toMatch(/decodeAudioDataCompat\(ctx, bytes\.slice\(0\)\)/);
@@ -37,9 +38,13 @@ describe('D4 Firefox/WebKit compatibility pins', () => {
   test('compat smoke and docs keep unverified browsers labeled', () => {
     const pkg = JSON.parse(read('package.json'));
     expect(pkg.scripts['test:browser-compat']).toBe('node scripts/browser-compat-smoke.cjs');
+    expect(pkg.scripts['pretest:browser-compat']).toBe('playwright install chromium firefox webkit');
     const smoke = read('scripts/browser-compat-smoke.cjs');
     expect(smoke).toMatch(/not a Safari device run/);
     expect(smoke).toMatch(/WAV decode unverified/);
+    expect(smoke).toMatch(/allow-missing-browsers/);
+    expect(smoke).toMatch(/browser\.close/);
+    expect(smoke).toMatch(/clearTimeout/);
     const matrix = read('docs/guides/DEVICE_TEST_MATRIX.md');
     expect(matrix).toMatch(/Safari devices, listening, and full upload→Process→export journeys remain unverified/);
     expect(matrix).not.toMatch(/Firefox \/ Safari \(desktop \+ mobile web\).*never verified/);

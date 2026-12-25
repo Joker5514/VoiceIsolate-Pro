@@ -155,6 +155,30 @@ describe('media decode lifecycle', () => {
     expect(context.decodeAudioData).toHaveBeenCalledTimes(1);
   });
 
+  test('an interrupted context keeps the resume timeout instead of waiting out decode', async () => {
+    jest.useFakeTimers();
+    const context = {
+      state: 'interrupted',
+      resume: jest.fn(() => new Promise(() => {})),
+      decodeAudioData: jest.fn(() => new Promise(() => {})),
+      close: jest.fn().mockResolvedValue(undefined),
+    };
+    replaceGlobal('AudioContext', jest.fn(() => context));
+    const pending = decodeBlobToAudioBuffer(namedBlob('interrupted.wav'), {
+      decodeTimeoutMs: 60_000,
+    });
+    await flushMicrotasks();
+    expect(context.resume).toHaveBeenCalledTimes(1);
+    expect(context.decodeAudioData).not.toHaveBeenCalled();
+
+    const rejection = expect(pending).rejects.toMatchObject({
+      code: 'AUDIO_CONTEXT_RESUME_TIMEOUT',
+    });
+    await jest.advanceTimersByTimeAsync(10_000);
+    await rejection;
+    expect(context.decodeAudioData).not.toHaveBeenCalled();
+  });
+
   test('skips media-element capture when canPlayType cannot play the file', async () => {
     const context = {
       state: 'running',

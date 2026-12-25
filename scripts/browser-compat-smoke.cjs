@@ -77,14 +77,21 @@ async function launchNamed(name, playwright) {
 }
 
 function withTimeout(promise, ms, label) {
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => setTimeout(() => reject(new Error(`${label} timeout ${ms}ms`)), ms)),
-  ]);
+  let timer = null;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timeout ${ms}ms`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => {
+    if (timer != null) clearTimeout(timer);
+  });
 }
 
-async function probeBrowser(name, playwright, base, wavB64) {
-  const browser = await launchNamed(name, playwright);
+function isLaunchFailure(error) {
+  const message = String(error && error.message || error);
+  return /browserType\.launch|Executable doesn't exist|Failed to launch|Host system is missing/i.test(message);
+}
+
+async function probeBrowser(name, browser, base, wavB64) {
   const page = await browser.newPage();
   const cspMessages = [];
   page.on('console', (msg) => {
@@ -126,13 +133,24 @@ async function probeBrowser(name, playwright, base, wavB64) {
   const wasm = await withTimeout(page.evaluate(async () => {
     const response = await fetch('/lib/ort-wasm-simd-threaded.wasm');
     const mime = response.headers.get('content-type');
+    const streamedResponse = response.clone();
     const buf = await response.arrayBuffer();
     const compiled = await WebAssembly.compile(buf);
+    let streamed = false;
+    let streamError = null;
+    try {
+      const streaming = await WebAssembly.compileStreaming(streamedResponse);
+      streamed = streaming instanceof WebAssembly.Module;
+    } catch (err) {
+      streamError = String(err && err.message || err);
+    }
     return {
       status: response.status,
       mime,
       bytes: buf.byteLength,
       compiled: compiled instanceof WebAssembly.Module,
+      streamed,
+      streamError,
     };
   }), 30000, `${name} wasm`);
 
@@ -140,12 +158,23 @@ async function probeBrowser(name, playwright, base, wavB64) {
     const raw = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     const blob = new Blob([raw], { type: 'audio/wav' });
     Object.defineProperty(blob, 'name', { value: 'test-tone.wav' });
+    let native;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      const ctx = new Ctx();
+      const copy = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength);
+      const decoded = await ctx.decodeAudioData(copy);
+      native = { ok: true, duration: decoded.duration };
+      try { await ctx.close(); } catch { /* ignore */ }
+    } catch (err) {
+      native = { ok: false, error: String(err && err.message || err) };
+    }
     try {
       const mod = await import('/src/pipeline/media-decode.js');
       const buffer = await mod.decodeBlobToAudioBuffer(blob, { decodeTimeoutMs: 20000 });
-      return { ok: true, duration: buffer.duration, rate: buffer.sampleRate };
+      return { ok: true, duration: buffer.duration, rate: buffer.sampleRate, native };
     } catch (err) {
-      return { ok: false, error: String(err && err.message || err), code: err && err.code || null };
+      return { ok: false, error: String(err && err.message || err), code: err && err.code || null, native };
     }
   }, wavB64), 25000, `${name} decode`);
 
@@ -171,7 +200,6 @@ async function probeBrowser(name, playwright, base, wavB64) {
     worker.postMessage({ type: 'init', manifest: [] });
   })), 20000, `${name} mlworker`);
 
-  await browser.close();
   return {
     name,
     status: landing.status(),
@@ -206,11 +234,13 @@ function assess(result) {
   check(result.wasm.status === 200, `wasm HTTP ${result.wasm.status}`);
   check(/application\/wasm/.test(result.wasm.mime || ''), `wasm MIME ${result.wasm.mime}`);
   check(result.wasm.compiled, 'wasm compile failed');
+  check(result.wasm.streamed, `wasm compileStreaming failed ${result.wasm.streamError || ''}`);
   check(result.mlWorker.ok, `MLWorker init failed ${JSON.stringify(result.mlWorker)}`);
 
-  const codecLikelyMissing = result.name === 'webkit' && !result.basics.wavPlayable;
+  const nativeDecodeFailed = result.decode?.native && result.decode.native.ok === false;
+  const codecLikelyMissing = result.name === 'webkit' && !result.basics.wavPlayable && nativeDecodeFailed;
   if (codecLikelyMissing && !result.decode.ok) {
-    unverified.push(`${result.name}: WAV decode unverified (canPlayType audio/wav is empty in this engine)`);
+    unverified.push(`${result.name}: WAV decode unverified (decodeAudioData failed and canPlayType audio/wav is empty in this engine)`);
   } else {
     check(result.decode.ok, `product WAV decode failed ${JSON.stringify(result.decode)}`);
   }
@@ -232,12 +262,23 @@ async function main() {
     stdio: 'ignore',
   });
 
+  const allowMissing = process.argv.includes('--allow-missing-browsers');
   const report = { browsers: [], failures: [], unverified: [], skipped: [] };
   try {
     await waitForServer(base);
     for (const name of ['chromium', 'firefox', 'webkit']) {
+      let browser = null;
       try {
-        const result = await probeBrowser(name, playwright, base, wavB64);
+        browser = await launchNamed(name, playwright);
+      } catch (err) {
+        const message = `${name}: launch unavailable: ${err && err.message || err}`;
+        if (allowMissing && name !== 'chromium') report.skipped.push(message);
+        else report.failures.push(message);
+        console.log(`[browser-compat] ${message}`);
+        continue;
+      }
+      try {
+        const result = await probeBrowser(name, browser, base, wavB64);
         const judged = assess(result);
         report.browsers.push({ ...result, failures: judged.failures, unverified: judged.unverified });
         report.failures.push(...judged.failures);
@@ -246,10 +287,13 @@ async function main() {
         for (const failure of judged.failures) console.log(`  ✗ ${failure}`);
         for (const note of judged.unverified) console.log(`  ? ${note}`);
       } catch (err) {
-        const message = `${name}: launch/probe failed: ${err && err.message || err}`;
-        if (name === 'chromium') report.failures.push(message);
-        else report.skipped.push(message);
+        const kind = isLaunchFailure(err) ? 'launch unavailable' : 'probe failed';
+        const message = `${name}: ${kind}: ${err && err.message || err}`;
+        if (kind === 'launch unavailable' && allowMissing && name !== 'chromium') report.skipped.push(message);
+        else report.failures.push(message);
         console.log(`[browser-compat] ${message}`);
+      } finally {
+        try { await browser.close(); } catch { /* ignore */ }
       }
     }
   } finally {
@@ -271,4 +315,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { assess };
+module.exports = { assess, withTimeout, isLaunchFailure };
