@@ -1,4 +1,4 @@
-import fs from 'node:fs';
+const fs = require('node:fs');
 const read = (p) => fs.readFileSync(p, 'utf8');
 describe('android/desktop completion', () => {
   test('SDK 36 targeted', () => {
