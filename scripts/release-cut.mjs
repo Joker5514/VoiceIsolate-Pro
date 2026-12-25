@@ -19,6 +19,8 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const FORBIDDEN_FLAGS = new Set(['--publish', '--sign', '--deploy', '--upload', '--tag', '--release']);
+const ALLOWED_FLAGS = new Set(['--json', '--network', '--changelog-out']);
+const PROVENANCE_REL = 'docs/releases/release-provenance.json';
 
 export function parseArgs(argv) {
   const flags = new Set(argv.filter((arg) => arg.startsWith('--')));
@@ -28,12 +30,26 @@ export function parseArgs(argv) {
       err.code = 'RELEASE_CUT_FORBIDDEN';
       throw err;
     }
+    if (!ALLOWED_FLAGS.has(flag)) {
+      const err = new Error(`release-cut refuses unknown flag ${flag}`);
+      err.code = 'RELEASE_CUT_BAD_ARGS';
+      throw err;
+    }
   }
   const outIdx = argv.indexOf('--changelog-out');
+  let changelogOut = null;
+  if (outIdx >= 0) {
+    changelogOut = argv[outIdx + 1];
+    if (!changelogOut || changelogOut.startsWith('--')) {
+      const err = new Error('release-cut requires a path after --changelog-out');
+      err.code = 'RELEASE_CUT_BAD_ARGS';
+      throw err;
+    }
+  }
   return {
     json: flags.has('--json'),
     network: flags.has('--network'),
-    changelogOut: outIdx >= 0 ? argv[outIdx + 1] : null,
+    changelogOut,
   };
 }
 
@@ -45,7 +61,7 @@ export function checkDownloadManifestHonesty(root = ROOT) {
   const failures = [];
   const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
   const pkg = JSON.parse(read('package.json'));
-  const provenance = JSON.parse(read('docs/releases/release-provenance.json'));
+  const provenance = JSON.parse(read(PROVENANCE_REL));
   const download = read('public/download/index.html');
   const downloadsDoc = read('docs/DOWNLOADS.md');
   const version = pkg.version;
@@ -54,7 +70,7 @@ export function checkDownloadManifestHonesty(root = ROOT) {
 
   const need = (ok, message) => { if (!ok) failures.push(message); };
   need(provenance.productVersion === version, 'provenance productVersion must match package.json');
-  need(download.includes(`Repository v${version}`) || download.includes(`v${version}`), 'download page must name the repository package version');
+  need(download.includes(`Repository v${version}`), 'download page must name the repository package version');
   need(download.includes(`Windows installer: ${tag}`), 'download page must name the Windows tag separately');
   need(download.includes(`Android APK: ${apkTag}`), 'download page must name the Android prerelease separately');
   need(!download.includes('verified members of GitHub Release v25.0.3'), 'download page must not claim the APK is a v25.0.3 member');
@@ -90,43 +106,106 @@ export function changelogFromMergedPrs(prs, { sinceTag = 'v25.0.3' } = {}) {
   return lines.join('\n');
 }
 
+export function mergedCommitOidsSinceTag(root, sinceTag) {
+  const git = spawnSync('git', ['rev-list', `${sinceTag}..HEAD`], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  if (git.status !== 0) {
+    return { ok: false, oids: new Set(), error: (git.stderr || `unable to resolve ${sinceTag}..HEAD`).trim() };
+  }
+  return {
+    ok: true,
+    oids: new Set(String(git.stdout || '').split('\n').map((line) => line.trim()).filter(Boolean)),
+  };
+}
+
+export function filterPrsMergedSinceTag(prs, commitOids) {
+  return (prs || []).filter((pr) => {
+    const oid = pr?.mergeCommit?.oid || pr?.mergeCommitOid || null;
+    return Boolean(oid && commitOids.has(oid));
+  });
+}
+
+export function parseFirstParentChangelog(subjects) {
+  const prs = [];
+  const unmatched = [];
+  for (const raw of subjects || []) {
+    const title = String(raw || '').trim();
+    if (!title) continue;
+    const merge = title.match(/^Merge pull request #(\d+)\b/);
+    const squash = title.match(/\(#(\d+)\)\s*$/);
+    const number = merge ? Number(merge[1]) : squash ? Number(squash[1]) : null;
+    if (number == null) unmatched.push(title);
+    else prs.push({ number, title });
+  }
+  return { prs, unmatched };
+}
+
+export function resolveChangelogOut(root, changelogOut) {
+  const dest = path.resolve(root, changelogOut);
+  const provenance = path.resolve(root, PROVENANCE_REL);
+  const relative = path.relative(root, dest);
+  if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) {
+    const err = new Error('changelog output must stay inside the repository');
+    err.code = 'RELEASE_CUT_BAD_PATH';
+    throw err;
+  }
+  if (dest === provenance) {
+    const err = new Error('changelog output must not overwrite release-provenance.json');
+    err.code = 'RELEASE_CUT_BAD_PATH';
+    throw err;
+  }
+  return dest;
+}
+
 export function listMergedPrs({ root = ROOT, sinceTag = 'v25.0.3' } = {}) {
+  const range = mergedCommitOidsSinceTag(root, sinceTag);
+  if (!range.ok) {
+    return { source: 'none', prs: [], error: range.error };
+  }
+
   const gh = spawnSync('gh', [
-    'pr', 'list',
-    '--repo', 'Joker5514/VoiceIsolate-Pro',
-    '--state', 'merged',
-    '--base', 'main',
-    '--limit', '200',
-    '--json', 'number,title,mergedAt,mergeCommit',
-  ], { cwd: root, encoding: 'utf8' });
+    'api', '--paginate', '--slurp',
+    'repos/Joker5514/VoiceIsolate-Pro/pulls?state=closed&base=main&per_page=100',
+  ], { cwd: root, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
   if (gh.status === 0) {
     try {
-      const prs = JSON.parse(gh.stdout || '[]');
-      if (Array.isArray(prs)) return { source: 'gh', prs };
+      const pages = JSON.parse(gh.stdout || '[]');
+      const listed = (Array.isArray(pages) ? pages.flat() : [])
+        .filter((pr) => pr && pr.merged_at)
+        .map((pr) => ({
+          number: pr.number,
+          title: pr.title,
+          mergedAt: pr.merged_at,
+          mergeCommit: { oid: pr.merge_commit_sha || null },
+        }));
+      return { source: 'gh', prs: filterPrsMergedSinceTag(listed, range.oids) };
     } catch {
       // Fall through to git log.
     }
   }
+
   const git = spawnSync('git', [
-    'log', `${sinceTag}..HEAD`, '--merges', '--pretty=format:%s',
+    'log', `${sinceTag}..HEAD`, '--first-parent', '--pretty=format:%s',
   ], { cwd: root, encoding: 'utf8' });
   if (git.status !== 0) {
     return { source: 'none', prs: [], error: (git.stderr || gh.stderr || 'unable to list merged PRs').trim() };
   }
-  const prs = String(git.stdout || '')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((title) => {
-      const match = title.match(/#(\d+)/);
-      return { number: match ? Number(match[1]) : null, title };
-    });
-  return { source: 'git', prs };
+  const parsed = parseFirstParentChangelog(String(git.stdout || '').split('\n'));
+  if (parsed.unmatched.length) {
+    return {
+      source: 'none',
+      prs: [],
+      error: `git fallback cannot produce a complete PR list; unmatched first-parent commits: ${parsed.unmatched.slice(0, 5).join(' | ')}`,
+    };
+  }
+  return { source: 'git', prs: parsed.prs };
 }
 
-function runNode(script, args = []) {
+function runNode(script, args = [], root = ROOT) {
   const result = spawnSync(process.execPath, [script, ...args], {
-    cwd: ROOT,
+    cwd: root,
     encoding: 'utf8',
     env: process.env,
   });
@@ -138,8 +217,14 @@ function runNode(script, args = []) {
   };
 }
 
+function checkerDetail(result) {
+  const text = `${result.stdout || ''}${result.stderr || ''}`.trim();
+  return text || null;
+}
+
 export function runReleaseCut(options = {}) {
-  const provenancePath = path.join(ROOT, 'docs/releases/release-provenance.json');
+  const root = options.root || ROOT;
+  const provenancePath = path.join(root, PROVENANCE_REL);
   const beforeHash = sha256File(provenancePath);
   const steps = [];
 
@@ -148,23 +233,23 @@ export function runReleaseCut(options = {}) {
       name,
       ok: result.ok === true,
       status: result.status ?? (result.ok ? 0 : 1),
-      detail: result.detail || null,
+      detail: result.detail ?? (result.ok ? null : checkerDetail(result)),
     });
   };
 
-  record('version-sync', runNode('scripts/check-version-sync.cjs'));
-  record('provenance-schema', runNode('scripts/validate-release-provenance.mjs'));
-  record('provenance-prep', runNode('scripts/provenance-prep-report.mjs'));
-  record('asset-hash-parity', runNode('scripts/hash-platform-assets.mjs'));
+  record('version-sync', runNode('scripts/check-version-sync.cjs', [], root));
+  record('provenance-schema', runNode('scripts/validate-release-provenance.mjs', [], root));
+  record('provenance-prep', runNode('scripts/provenance-prep-report.mjs', [], root));
+  record('asset-hash-parity', runNode('scripts/hash-platform-assets.mjs', [], root));
 
-  const honesty = checkDownloadManifestHonesty(ROOT);
+  const honesty = checkDownloadManifestHonesty(root);
   record('download-manifest-honesty', {
     ok: honesty.ok,
     status: honesty.ok ? 0 : 1,
     detail: honesty.failures,
   });
 
-  const listed = listMergedPrs({ root: ROOT });
+  const listed = listMergedPrs({ root });
   const changelog = changelogFromMergedPrs(listed.prs);
   record('changelog-from-merged-prs', {
     ok: listed.source !== 'none' && listed.prs.length > 0,
@@ -173,23 +258,30 @@ export function runReleaseCut(options = {}) {
   });
 
   if (options.network) {
-    record('downloads-validate-network', runNode('scripts/validate-download-links.mjs'));
+    record('downloads-validate-network', runNode('scripts/validate-download-links.mjs', [], root));
+  }
+
+  let changelogError = null;
+  if (options.changelogOut) {
+    try {
+      const dest = resolveChangelogOut(root, options.changelogOut);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, changelog);
+    } catch (err) {
+      changelogError = err;
+    }
   }
 
   const afterHash = sha256File(provenancePath);
   record('provenance-unmodified', {
-    ok: beforeHash === afterHash,
-    status: beforeHash === afterHash ? 0 : 1,
-    detail: { beforeHash, afterHash },
+    ok: beforeHash === afterHash && !changelogError,
+    status: beforeHash === afterHash && !changelogError ? 0 : 1,
+    detail: {
+      beforeHash,
+      afterHash,
+      changelogError: changelogError ? changelogError.message : null,
+    },
   });
-
-  if (options.changelogOut) {
-    const dest = path.isAbsolute(options.changelogOut)
-      ? options.changelogOut
-      : path.join(ROOT, options.changelogOut);
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.writeFileSync(dest, changelog);
-  }
 
   const ok = steps.every((step) => step.ok);
   return {

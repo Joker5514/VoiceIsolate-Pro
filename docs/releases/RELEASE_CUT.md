@@ -17,10 +17,14 @@ pnpm release:cut -- --changelog-out docs/releases/CHANGELOG_DRAFT.md
 3. Provenance prep (`provenance:prep-report`) — strict; stale/unknown fails
 4. Asset hash parity (`assets:hash-parity`) — missing native trees fail
 5. Download-manifest honesty — Android prerelease and Windows tag stay named separately
-6. Changelog draft from merged PRs (`gh`, git merge log fallback)
+6. Changelog draft from merged PRs after the published tag (`gh`, first-parent git fallback)
 7. Optional `--network` live `downloads:validate`
 
 `--publish`, `--sign`, `--deploy`, `--upload`, `--tag`, and `--release` exit 2.
+Unknown flags, a missing `--changelog-out` path, and a changelog destination
+that leaves the repository or overwrites `release-provenance.json` also fail.
+The download page must name `Repository v` plus the package version; the
+Android prerelease tag alone is not enough.
 
 Current `main` is expected to fail this command: web provenance is
 `unknown`, Android and Windows are `stale`, and native asset trees are
