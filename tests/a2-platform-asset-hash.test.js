@@ -45,9 +45,12 @@ describe('A2 platform asset-hash parity', () => {
       fs.writeFileSync(path.join(root, rel), body);
     };
     const files = [
-      'index.html', 'landing.js', 'app/index.html', 'app/app.js',
+      'index.html', 'landing.js', 'landing-v3.css', 'ui-polish.css',
+      'mobile-fit.css', 'stems-overhaul.css', 'app/index.html', 'app/app.js',
       'app/engineer-console.js', 'app/engineer-console.css',
-      'src/workers/MLWorker.js', 'lib/ort.min.js',
+      'app/premium-audio-control.css', 'app/signature-3d-visualizer.js',
+      'app/ui-overhaul.css', 'src/workers/MLWorker.js', 'lib/ort.min.js',
+      'lib/ort-wasm-simd-threaded.jsep.wasm',
     ];
     for (const rel of files) {
       write(web, rel, `web-${rel}`);
@@ -59,6 +62,20 @@ describe('A2 platform asset-hash parity', () => {
     expect(report.ok).toBe(false);
     const digest = crypto.createHash('sha256').update('web-landing.js').digest('hex');
     expect(report.trees.web.files['landing.js']).toBe(digest);
+  });
+
+  test('electron asar extraction failure reason is surfaced, never a match', async () => {
+    const { comparePlatformAssetHashes } = await import('../scripts/hash-platform-assets.mjs');
+    const report = comparePlatformAssetHashes({
+      web: null,
+      android: null,
+      electron: null,
+      electronMeta: { asar: '/tmp/app.asar', reason: 'asar-extract-failed' },
+    });
+    expect(report.ok).toBe(false);
+    expect(report.missing.some(
+      (m) => m.platform === 'electron' && m.file === '*' && m.reason === 'asar-extract-failed',
+    )).toBe(true);
   });
 
   test('strict provenance still fails closed on stale or unknown status', async () => {

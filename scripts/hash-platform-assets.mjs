@@ -18,12 +18,20 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHARED = [
   'index.html',
   'landing.js',
+  'landing-v3.css',
+  'ui-polish.css',
+  'mobile-fit.css',
+  'stems-overhaul.css',
   'app/index.html',
   'app/app.js',
   'app/engineer-console.js',
   'app/engineer-console.css',
+  'app/premium-audio-control.css',
+  'app/signature-3d-visualizer.js',
+  'app/ui-overhaul.css',
   'src/workers/MLWorker.js',
   'lib/ort.min.js',
+  'lib/ort-wasm-simd-threaded.jsep.wasm',
 ];
 
 const ELECTRON_UNPACKED = [
@@ -111,8 +119,8 @@ export function comparePlatformAssetHashes(trees = defaultTrees()) {
   for (const name of ['web', 'android', 'electron']) hashed[name] = hashTree(trees[name]);
   const mismatches = [];
   const missing = [];
-  if (trees.electronMeta?.reason === 'asar-not-extracted') {
-    missing.push({ platform: 'electron', file: '*', reason: 'asar-not-extracted' });
+  if (trees.electronMeta?.reason) {
+    missing.push({ platform: 'electron', file: '*', reason: trees.electronMeta.reason });
   }
   for (const rel of SHARED) {
     const web = hashed.web.files[rel];
