@@ -53,8 +53,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Install Playwright Chromium
-        run: pnpm exec playwright install chromium --with-deps
+      # The browser tier includes the Chromium/Firefox/WebKit capability
+      # probe (browser-compat), which fails if an engine is not installed.
+      - name: Install Playwright Chromium, Firefox and WebKit
+        run: pnpm exec playwright install chromium firefox webkit --with-deps
 
       # The desktop tier drives the real Electron main process; install its
       # binary explicitly (the dependency install above skips it).

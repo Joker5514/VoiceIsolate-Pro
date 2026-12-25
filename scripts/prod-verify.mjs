@@ -12,7 +12,10 @@
  *            audio quality (shipped ONNX models, objective SI-SDR gate),
  *            privacy, model + worklet integrity, provenance, production build
  *   browser  real-Chromium journeys (Engineer, Landing, shell guards,
- *            runtime privacy) — on by default, `--no-browser` to skip
+ *            runtime privacy) plus the Chromium/Firefox/WebKit capability
+ *            probe — on by default, `--no-browser` to skip. The probe fails
+ *            if an engine is not installed (`pnpm test:browser-compat`
+ *            installs all three via its pretest hook; CI installs them too)
  *   network  live release/download contract + remote model-delivery liveness —
  *            opt-in with `--network` (needs GitHub API, public download routes
  *            and/or the model CDN hosts)
@@ -94,6 +97,7 @@ const STEPS = [
   ['e2e-shell-qa', 'browser', 'browser E2E', node('scripts/shell-qa-smoke.cjs')],
   ['privacy-runtime', 'browser', 'privacy', node('scripts/privacy-runtime-smoke.cjs')],
   ['csp-runtime', 'browser', 'privacy', node('scripts/csp-runtime-smoke.cjs')],
+  ['browser-compat', 'browser', 'browser compat', node('scripts/browser-compat-smoke.cjs')],
   ['model-delivery-remote', 'network', 'model integrity', node('scripts/validate-onnx-models.js', '--remote')],
   ['downloads', 'network', 'provenance', node('scripts/validate-download-links.mjs')],
   // Needs the Electron binary and a display (xvfb-run on Linux).
