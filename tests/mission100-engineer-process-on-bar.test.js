@@ -17,11 +17,13 @@ test('Engineer dock summary carries a bar slot for Process', () => {
   expect(summary[0]).toMatch(/id="pacProcessBar"/);
 });
 
-test('pinEngineerDock keeps Process on the bar while closed and moves it on toggle', () => {
+test('pinEngineerDock keeps Process on the visible bar, open or closed', () => {
   const js = read('public/app/engineer-console.js');
   const fn = js.slice(js.indexOf('function pinEngineerDock'), js.indexOf('function installPanelResize'));
   expect(fn).toMatch(/getElementById\('pacProcessBar'\)/);
-  expect(fn).toMatch(/card && card\.open \? slot : \(barSlot \|\| slot\)/);
+  // fde6cd4: inside the expanded panel Process sat below the scroll fold
+  // on phones, so it stays on the always-visible bar in both states.
+  expect(fn).toMatch(/const target = barSlot \|\| slot;/);
   expect(fn).toMatch(/addEventListener\('toggle', placeProcess\)/);
   // never an unconditional move into the collapsed slot
   expect(fn).not.toMatch(/if \(slot && btn && !slot\.contains\(btn\)\) slot\.append\(btn\);/);
