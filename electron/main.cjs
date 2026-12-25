@@ -16,6 +16,7 @@ const {
   shell,
   protocol,
   net,
+  session,
 } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
@@ -31,7 +32,10 @@ const {
 } = require('./navigation-policy.cjs');
 
 const ROOT = path.join(__dirname, '..');
-const isDev = process.env.VIP_ELECTRON_DEV === '1' || !app.isPackaged;
+// A packaged build must never be flipped into dev mode by the environment:
+// VIP_ELECTRON_DEV/VIP_DEV_URL would point the preload bridge and the trusted
+// IPC origin at an arbitrary local server. Dev mode is unpackaged-only.
+const isDev = !app.isPackaged;
 const DEV_URL = process.env.VIP_DEV_URL || 'http://localhost:3000';
 
 /** @type {import('child_process').ChildProcess|null} */
@@ -170,6 +174,9 @@ function resolveVipPath(requestUrl) {
     return null;
   }
   if (u.protocol !== 'vip:') return null;
+  // Only the app's own host serves files: vip://anything-else must not become
+  // a second origin holding the same build (and, via navigation, the preload).
+  if (u.hostname !== 'app') return null;
   let pathname = decodeURIComponent(u.pathname || '/');
   // hostname is "app" for vip://app/...
   if (pathname.startsWith('/')) pathname = pathname.slice(1);
@@ -208,24 +215,35 @@ function contentTypeFor(filePath) {
 function registerVipProtocol() {
   const { vipSecurityHeaders } = require('./vip-csp.cjs');
   protocol.handle('vip', async (request) => {
-    const filePath = resolveVipPath(request.url);
-    if (!filePath) {
-      return new Response('Not found', { status: 404 });
+    // Static build only: no state-changing methods against the file tree.
+    // Error responses carry the same CSP/hardening headers as successes —
+    // a 404 document must not be a policy-free document.
+    const notFound = () => new Response('Not found', {
+      status: 404,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', ...vipSecurityHeaders() },
+    });
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return new Response('Method not allowed', {
+        status: 405,
+        headers: { Allow: 'GET, HEAD', ...vipSecurityHeaders() },
+      });
     }
+    const filePath = resolveVipPath(request.url);
+    if (!filePath) return notFound();
     try {
       await fs.access(filePath);
     } catch {
-      return new Response(`Not found: ${request.url}`, { status: 404 });
+      return notFound();
     }
     // Use net.fetch(file://) for range/stream support on large ONNX files.
     const fileUrl = pathToFileURL(filePath).href;
     const res = await net.fetch(fileUrl, { method: request.method });
     const headers = new Headers(res.headers);
     headers.set('Content-Type', contentTypeFor(filePath));
-    // VIP-025: CSP for the custom protocol (strict for landing/new surfaces,
-    // web-parity legacy exception scoped to /app, /blueprint, /docs), plus
-    // COOP/COEP (SharedArrayBuffer for worklets / OLA) and hardening headers.
-    for (const [name, value] of Object.entries(vipSecurityHeaders(request.url))) {
+    // VIP-025: one strict CSP for the custom protocol (no inline-script
+    // exception on any path), plus COOP/COEP (SharedArrayBuffer for
+    // worklets / OLA) and hardening headers.
+    for (const [name, value] of Object.entries(vipSecurityHeaders())) {
       headers.set(name, value);
     }
     // Cache models/wasm aggressively offline; keep HTML/JS fresher for updates.
@@ -265,6 +283,10 @@ function createWindow() {
   });
 
   mainWindow.once('ready-to-show', () => mainWindow.show());
+
+  // No <webview> guests, ever (webviewTag is already off by default; this
+  // keeps it that way if a future change flips it).
+  mainWindow.webContents.on('will-attach-webview', (event) => event.preventDefault());
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     // Allow Google / Firebase OAuth + Drive Picker popups inside Electron.
@@ -675,6 +697,16 @@ function httpGetJson(url) {
 }
 
 app.whenReady().then(async () => {
+  // Deny device permissions by default: live-microphone ingestion is
+  // architecturally forbidden, and no shipped flow needs camera, geolocation
+  // or notifications. Clipboard write stays (copy-log buttons); fullscreen
+  // stays (visualizer). Everything else is refused, including for the
+  // auth popup.
+  const allowedPermissions = new Set(['clipboard-sanitized-write', 'fullscreen']);
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+    callback(allowedPermissions.has(permission));
+  });
+  session.defaultSession.setPermissionCheckHandler((_wc, permission) => allowedPermissions.has(permission));
   registerVipProtocol();
   setupAutoUpdater();
   registerIpc();

@@ -55,17 +55,18 @@ describe('Server.js Integration Tests', () => {
       expect(csp).toContain("'wasm-unsafe-eval'");
     });
 
-    test('non-legacy paths get strict CSP without unsafe-inline scripts', async () => {
+    test('landing path gets strict CSP without unsafe-inline scripts', async () => {
       const res = await request(app).get('/health');
       const csp = res.headers['content-security-policy'];
       expect(csp).toContain("script-src 'self' 'wasm-unsafe-eval'");
       expect(csp.match(/script-src[^;]*/)[0]).not.toContain('unsafe-inline');
     });
 
-    test('legacy /app path keeps scoped inline-script exception during migration', async () => {
+    test('/app path gets the same strict CSP (inline blocks extracted)', async () => {
       const res = await request(app).get('/app/index.html');
       const csp = res.headers['content-security-policy'];
-      expect(csp.match(/script-src[^;]*/)[0]).toContain("'unsafe-inline'");
+      expect(csp.match(/script-src[^;]*/)[0]).not.toContain("'unsafe-inline'");
+      expect(csp).toContain("script-src-attr 'none'");
     });
   });
 
