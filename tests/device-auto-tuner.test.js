@@ -58,3 +58,25 @@ test('AUD-007 stale/invalid cache rejected',async()=>{
   expect(readCachedTuning(storage,phone)).toBeNull();
   expect(readCachedTuning(storage,{...phone,saveData:true})).toBeNull();
 });
+
+test('probeDevice: unprobed WebGPU is unknown (no downgrade), confirmed absence downgrades', async () => {
+  const { probeDevice } = await import('../src/core/DeviceAutoTuner.js');
+  const base = { deviceMemory: 16, hardwareConcurrency: 16 };
+  // No navigator.gpu at all: unknown, desktop keeps QUALITY.
+  const unknown = await probeDevice({ navigator: { ...base }, innerWidth: 1920 });
+  expect(unknown.webgpu.available).toBeUndefined();
+  expect(tuneDevice(unknown).tier).toBe(TuneTier.QUALITY);
+  // gpu present but no requestAdapter: still unknown, not confirmed absent.
+  const noProbe = await probeDevice({ navigator: { ...base, gpu: {} }, innerWidth: 1920 });
+  expect(noProbe.webgpu.available).toBeUndefined();
+  expect(tuneDevice(noProbe).tier).toBe(TuneTier.QUALITY);
+  // requestAdapter resolves null: confirmed unavailable -> BALANCED + wasm.
+  const absent = await probeDevice({ navigator: { ...base, gpu: { requestAdapter: async () => null } }, innerWidth: 1920 });
+  expect(absent.webgpu.available).toBe(false);
+  expect(tuneDevice(absent).tier).toBe(TuneTier.BALANCED);
+  expect(tuneDevice(absent).provider).toBe('wasm');
+  // requestAdapter throws: confirmed failure -> BALANCED + wasm.
+  const failed = await probeDevice({ navigator: { ...base, gpu: { requestAdapter: async () => { throw new Error('no adapter'); } } }, innerWidth: 1920 });
+  expect(failed.webgpu.available).toBe(false);
+  expect(tuneDevice(failed).tier).toBe(TuneTier.BALANCED);
+});
