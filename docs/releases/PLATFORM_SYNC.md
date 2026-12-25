@@ -29,7 +29,7 @@ Machine-readable evidence: [`release-provenance.json`](release-provenance.json).
 | Android version | `android/app/build.gradle` | `25.0.2` / `250002` |
 | Capacitor user agent | `capacitor.config.json` | `VoiceIsolatePro/25.0.2` |
 | iOS metadata | `ios/App/App/Info.plist` | `25.0.2` / `250002` |
-| Download page | `public/download/index.html` | published `v25.0.3` assets; page still shows repository `v25.0.2` |
+| Download page | `public/download/index.html` | Windows installer from `v25.0.3`; Android APK from prerelease `v25.0.2-debug-20261219`; page still shows repository `v25.0.2` |
 | Release evidence | GitHub Release API + `release-provenance.json` | asset name, size, digest, URL |
 
 The iOS project is kept version-aligned for repository consistency, but **iOS is outside the supported v1.0 platform scope** and no current iOS release artifact is published.

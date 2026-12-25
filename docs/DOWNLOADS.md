@@ -28,7 +28,7 @@ Desktop browsers, Android browsers, the Capacitor app, and Electron Windows use 
 | Engineer Console | https://voice-isolate-pro.vercel.app/app/ |
 | Download hub | https://voice-isolate-pro.vercel.app/download/ |
 | Android latest | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk |
-| Android pinned `v25.0.3` | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk |
+| Android pinned `v25.0.2-debug-20261219` | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk |
 | Windows latest | https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest/download/VoiceIsolate-Pro-25.0.2-win-x64.exe |
 | Windows pinned `v25.0.3` | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.3/VoiceIsolate-Pro-25.0.2-win-x64.exe |
 | All releases / historical builds | https://github.com/Joker5514/VoiceIsolate-Pro/releases |

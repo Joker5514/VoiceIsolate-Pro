@@ -201,10 +201,36 @@ function validateRepositoryReferences({ apk, exe }) {
     publicDownload.includes('v25.0.2-debug-20261219'),
     'Download page must name the actual Android prerelease tag',
   );
+  assert(
+    publicDownload.includes('Windows installer: v25.0.3')
+      && publicDownload.includes('Android APK: v25.0.2-debug-20261219'),
+    'Download page header must name the Windows tag and the Android prerelease separately',
+  );
+  assert(
+    !publicDownload.includes('Published release v25.0.3'),
+    'Download page header must not imply both native downloads belong to v25.0.3',
+  );
+
+  const downloadsDoc = read('docs/DOWNLOADS.md');
+  assert(
+    downloadsDoc.includes(`| Android pinned \`${apkTag}\` | ${pinnedApk} |`),
+    `docs/DOWNLOADS.md must label the Android pinned URL with ${apkTag}`,
+  );
+  assert(
+    !/Android pinned `v25\.0\.3`/.test(downloadsDoc),
+    'docs/DOWNLOADS.md must not label the Android APK as a v25.0.3 asset',
+  );
+  assert(
+    downloadsDoc.includes(`| Windows pinned \`${tag}\` | ${pinnedExe} |`),
+    `docs/DOWNLOADS.md must keep the Windows pinned URL on ${tag}`,
+  );
 
   const provenance = JSON.parse(read('docs/releases/release-provenance.json'));
   assert(provenance.productVersion === version, 'release-provenance productVersion does not match package.json');
   assert(provenance.tag === tag, 'release-provenance tag does not match the published release tag');
+  const generatedAtMs = Date.parse(provenance.generatedAt);
+  assert(Number.isFinite(generatedAtMs), 'release-provenance generatedAt must be a parseable UTC timestamp');
+  assert(generatedAtMs <= Date.now(), `release-provenance generatedAt ${provenance.generatedAt} is in the future`);
   const android = provenance.platforms?.find((entry) => entry.platform === 'android');
   const windows = provenance.platforms?.find((entry) => entry.platform === 'windows');
   assert(android, 'release-provenance is missing android record');

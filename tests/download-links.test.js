@@ -144,5 +144,22 @@ describe('Vercel download redirects', () => {
     expect(html).toContain('v25.0.2-debug-20261219');
     expect(html).toContain('34003ea2');
     expect(html).toMatch(/not a member of GitHub Release/);
+    expect(html).toContain('Windows installer: v25.0.3');
+    expect(html).toContain('Android APK: v25.0.2-debug-20261219');
+    expect(html).not.toMatch(/Published release v25\.0\.3/);
+  });
+
+  test('canonical Android URL label names the actual prerelease tag', () => {
+    const downloads = read('docs/DOWNLOADS.md');
+    expect(downloads).toContain(
+      `| Android pinned \`${APK_TAG}\` | ${APK_URL} |`,
+    );
+    expect(downloads).not.toMatch(/Android pinned `v25\.0\.3`/);
+    expect(downloads).toContain(`| Windows pinned \`${TAG}\` | ${EXE_PINNED} |`);
+  });
+
+  test('provenance generatedAt is a real UTC timestamp that is not in the future', () => {
+    expect(provenance.generatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/);
+    expect(Date.parse(provenance.generatedAt)).toBeLessThanOrEqual(Date.now());
   });
 });
