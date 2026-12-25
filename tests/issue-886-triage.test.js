@@ -65,12 +65,18 @@ describe('Issue #886 triage', () => {
     expect(triage).toContain('B3 merged (#1072');
     expect(triage).toContain('not recorded speech and not a quality claim');
     expect(triage).toContain('5d8b9a534cfe7a9402b513e1b5fae0cb8d052507');
+    expect(triage).toContain('B2 #1074');
+    expect(triage).toContain('C3 #1071');
+    expect(triage).toContain('C2 desktop auto-update #1070');
+    expect(triage).toContain('D1 #1075');
   });
 
-  test('does not claim calibrated identity or a closed issue', () => {
+  test('does not claim calibrated identity; records closed issue with unticked boxes', () => {
     expect(triage).toContain('does not claim calibrated identity');
     expect(triage).toContain('Issue [#886]');
-    expect(triage).toMatch(/still \*\*OPEN\*\*/);
+    expect(triage).toMatch(/now \*\*CLOSED\*\*/);
+    expect(triage).toContain('closing did');
+    expect(triage).toContain('29 boxes unticked');
   });
 
   test('records the dated source snapshot the remaining-item list was taken from', () => {
