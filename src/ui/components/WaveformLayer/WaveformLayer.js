@@ -99,7 +99,13 @@ export class WaveformLayer {
 
   _scheduleRender() {
     if (this._raf) return;
-    this._raf = requestAnimationFrame(() => {
+    // Async work (e.g. the peak-pyramid build) can finish after the host
+    // tore down rAF (Node tests, hidden/closed surfaces); fall back to a
+    // timer instead of throwing ReferenceError into an unrelated context.
+    const schedule = typeof requestAnimationFrame === 'function'
+      ? requestAnimationFrame
+      : (cb) => setTimeout(cb, 16);
+    this._raf = schedule(() => {
       this._raf = 0;
       this._render();
     });
@@ -266,7 +272,10 @@ export class WaveformLayer {
     this._peaksVersion++;
     this._buckets = null;
     this._data = null;
-    if (this._raf) cancelAnimationFrame(this._raf);
+    if (this._raf) {
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(this._raf);
+      else clearTimeout(this._raf);
+    }
     if (this._resizeObserver) {
       try { this._resizeObserver.disconnect(); } catch {}
     }
