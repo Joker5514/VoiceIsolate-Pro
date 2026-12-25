@@ -55,6 +55,7 @@
     "provenance:prep-report": "node scripts/provenance-prep-report.mjs",
     "assets:hash-parity": "node scripts/hash-platform-assets.mjs",
     "downloads:validate": "node scripts/validate-download-links.mjs",
+    "release:cut": "node scripts/release-cut.mjs",
     "worklets:hash": "node scripts/hash-worklets.js",
     "worklets:verify": "node scripts/verify-worklets.js",
     "worklets:verify:build": "node scripts/verify-worklets.js --require-build",

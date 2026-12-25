@@ -108,7 +108,13 @@ both the PR gate and the release workflow's gate fail.
 ```bash
 pnpm provenance:validate:strict
 pnpm downloads:validate
+pnpm release:cut
 ```
+
+`pnpm release:cut` is the fail-closed prep wrapper around version sync,
+provenance prep, asset-hash parity, download-manifest honesty, and a
+changelog draft from merged PRs. It never publishes or signs. See
+[RELEASE_CUT.md](RELEASE_CUT.md).
 
 ## 4. Google Play (owner account actions)
 
