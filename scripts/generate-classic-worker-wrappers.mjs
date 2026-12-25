@@ -16,6 +16,18 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+/**
+ * Normalize CRLF/CR to LF. Belt-and-suspenders with .gitattributes
+ * (`* text=auto eol=lf`): a checkout made before that pin landed, or with
+ * attributes ignored, can still carry CRLF cores/wrappers (Windows
+ * core.autocrlf=true). Line endings are not DSP drift, so renders and the
+ * stale check compare LF-normalized text; any real content change still
+ * fails the check.
+ */
+export function normalizeLineEndings(source) {
+  return source.replace(/\r\n?/g, '\n');
+}
+
 /** Core file -> wrapper file + scope handle MLWorker consumes. */
 export const CLASSIC_WORKER_WRAPPERS = Object.freeze([
   Object.freeze({ core: 'src/core/GtcrnEnhancer.js', wrapper: 'src/workers/GtcrnEnhancer.js', scope: 'scope.vipGtcrn={GtcrnEnhancer,GTCRN};' }),
@@ -29,7 +41,8 @@ export const CLASSIC_WORKER_WRAPPERS = Object.freeze([
  * syntax the classic transform cannot carry (imports, export lists) so a
  * core change can never silently produce a broken worker.
  */
-export function renderClassicWorkerWrapper(coreSource, { core, scope }) {
+export function renderClassicWorkerWrapper(rawCoreSource, { core, scope }) {
+  const coreSource = normalizeLineEndings(rawCoreSource);
   if (/^import[\s{]/m.test(coreSource) || /^export\s*\{/m.test(coreSource)) {
     throw new Error(
       `[workers:generate] ${core} uses import/export-list syntax the classic-worker `
@@ -52,7 +65,9 @@ export function findWrapperDrift(root = ROOT) {
     const coreSource = fs.readFileSync(path.join(root, entry.core), 'utf8');
     const expected = renderClassicWorkerWrapper(coreSource, entry);
     const wrapperPath = path.join(root, entry.wrapper);
-    const actual = fs.existsSync(wrapperPath) ? fs.readFileSync(wrapperPath, 'utf8') : null;
+    const actual = fs.existsSync(wrapperPath)
+      ? normalizeLineEndings(fs.readFileSync(wrapperPath, 'utf8'))
+      : null;
     if (actual !== expected) drift.push({ ...entry, expected, actual });
   }
   return drift;
