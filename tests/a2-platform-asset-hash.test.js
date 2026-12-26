@@ -66,6 +66,33 @@ describe('A2 platform asset-hash parity', () => {
     }
   });
 
+  test('prepare/verify required sets are literally SHARED_ASSETS, no hardcoded subset', async () => {
+    const { SHARED_ASSETS } = await import('../scripts/hash-platform-assets.mjs');
+    expect(SHARED_ASSETS).toHaveLength(49);
+    // The required-set array in each Android script must be the shared
+    // list itself (plus Android-only extras), never a second hand-copied
+    // subset of it that can drift from the 49-entry parity set.
+    const requiredArray = (script, name) => {
+      const src = fs.readFileSync(path.join(ROOT, 'scripts', script), 'utf8');
+      const match = src.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\n\\];`));
+      expect(match).not.toBeNull();
+      return { src, body: match[1] };
+    };
+    const prepare = requiredArray('prepare-android-complete.mjs', 'REQUIRED_PATHS');
+    const verify = requiredArray('verify-android-complete.mjs', 'REQUIRED');
+    for (const { body } of [prepare, verify]) {
+      expect(body).toContain('...SHARED_ASSETS');
+      for (const rel of SHARED_ASSETS) {
+        expect(body).not.toContain(`'${rel}'`);
+        expect(body).not.toContain(`"${rel}"`);
+      }
+    }
+    // Prepare's old REQUIRED_ORT subset is inside SHARED_ASSETS too.
+    expect(prepare.src).not.toContain('REQUIRED_ORT');
+    // Verify keeps only its Android-only marker beside the shared set.
+    expect(verify.body).toContain("'vip-android.json'");
+  });
+
   test('comparePlatformAssetHashes fails closed on a mismatched Android file', async () => {
     const { comparePlatformAssetHashes, SHARED_ASSETS } = await import('../scripts/hash-platform-assets.mjs');
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vip-a2-hash-'));

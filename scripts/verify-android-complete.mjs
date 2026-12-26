@@ -16,47 +16,13 @@ const PACKAGE_VERSION = JSON.parse(
 ).version;
 
 const REQUIRED = [
-  // Landing home
-  'index.html',
-  'landing.js',
-  'landing.css',
+  // Android-only offline marker (not in the cross-platform parity set).
   'vip-android.json',
-  // Engineer Mode (+ studio console skin shared with web/desktop)
-  'app/index.html',
-  'app/app.js',
-  'app/slider-map.js',
-  'app/workflow-tier.js',
-  'app/whisper-hunter.js',
-  'app/sw.js',
-  'app/engineer-console.css',
-  'app/engineer-console.js',
-  'app/workstation-premium.css',
-  'fonts/Geist-Variable.woff2',
-  'fonts/GeistMono-Variable.woff2',
-  'fonts/instrument-serif-latin-400-italic.woff2',
-  'lib/ort.min.js',
-  'lib/ort-wasm-simd-threaded.wasm',
-  'src/workers/MLWorker.js',
-  'src/workers/EngineerSpectralControls.js',
-  'src/workers/HfPostFilter.js',
-  'src/workers/MainsHumFilter.js',
-  'src/workers/BandlimitedResampler.js',
-  'src/workers/DeepFilterNet.js',
-  'src/workers/GtcrnEnhancer.js',
-  'src/workers/InaSegmenter.js',
-  'src/workers/Htd11kWorkerCore.js',
-  'src/workers/SileroVadTrim.js',
-  'src/workers/HarmonicTracker.js',
-  'src/workers/SpeakerEmbeddingWorker.js',
-  'src/workers/SpeakerFeatures.js',
-  'src/workers/GateProcessor.js',
-  'src/workers/DeEsserProcessor.js',
-  'src/workers/TruePeakLimiterProcessor.js',
-  'src/presentation/DspSlider.js',
-  // Every asset-hash parity file must be present in the synced Android
-  // assets (landing-v3/ui-polish/mobile-fit/stems-overhaul, engineer-boot,
-  // style.css, models-manifest, JSEP ORT pair, react-mini, …), so
+  // Literal single source: the 49-entry SHARED_ASSETS parity set
+  // (landing + Engineer shell, worklets, ORT pair, fonts), so
   // `android:verify` and `assets:hash-parity` check the same shell.
+  // Do not hand-copy a subset here — tests/a2-platform-asset-hash.test.js
+  // guards this array against hardcoded SHARED_ASSETS entries.
   ...SHARED_ASSETS,
   ...androidModelFiles().map((m) => m.url.replace(/^\//, '')),
 ];

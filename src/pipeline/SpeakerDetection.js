@@ -366,16 +366,21 @@ async function maybeRefineWithEcapa(result, mono, sampleRate, opts = {}) {
   if (!enabled) return result;
   let loader = opts.ecapaLoader || null;
   let ownHost = null;
-  if (!loader && !opts.ecapaHost && !opts.ecapaEmbed) {
-    const { createSpeakerEmbeddingHost } = await import('./SpeakerEmbeddingHost.js');
-    loader = createEcapaLoader({
-      createHost: (entry) => {
-        ownHost = createSpeakerEmbeddingHost({ entry });
-        return ownHost;
-      },
-    });
-  }
   try {
+    if (!loader && !opts.ecapaHost && !opts.ecapaEmbed) {
+      // Inside the try: a host-chunk load failure (stale deploy, offline
+      // cache miss) must fail closed on the base segments below, never
+      // throw the base diarization away.
+      const importHost = opts.ecapaImportHost
+        || (() => import('./SpeakerEmbeddingHost.js'));
+      const { createSpeakerEmbeddingHost } = await importHost();
+      loader = createEcapaLoader({
+        createHost: (entry) => {
+          ownHost = createSpeakerEmbeddingHost({ entry });
+          return ownHost;
+        },
+      });
+    }
     const refined = await refineDiarizationWithEcapa({
       segments: result.segments || [],
       samples: mono,
@@ -400,11 +405,26 @@ async function maybeRefineWithEcapa(result, mono, sampleRate, opts = {}) {
       segments: refined.segments,
       speakers: refined.speakers,
       method: `${result.method}+ecapa`,
-      // Pin-verified only on the real loader/host path, never for an
-      // injected embed seam (tests with synthetic embeddings).
-      providerVerified: opts.ecapaEmbed ? result.providerVerified : true,
+      // Pin-verified only on the fully non-injected path (own loader +
+      // own host through the pin-checked manifest). Any injected seam
+      // (loader, host, embed, host-module import — tests with synthetic
+      // embeddings) keeps the base result's providerVerified.
+      providerVerified: (opts.ecapaLoader || opts.ecapaHost
+        || opts.ecapaEmbed || opts.ecapaImportHost)
+        ? result.providerVerified
+        : true,
       ecapa,
     };
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err;
+    const ecapa = {
+      status: 'unavailable',
+      reason: `ecapa host unavailable, base diarization kept: ${err?.message || err}`,
+      clusterCount: null,
+      windowCount: null,
+    };
+    diag('warn', 'speaker.ecapa', ecapa);
+    return { ...result, ecapa };
   } finally {
     ownHost?.dispose?.();
   }

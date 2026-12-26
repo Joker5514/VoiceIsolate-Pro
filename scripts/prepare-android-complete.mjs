@@ -41,55 +41,13 @@ const EXCLUDE_MODELS = [
   'sam_audio.onnx',
 ];
 
-const REQUIRED_ORT = [
-  'ort.min.js',
-  'ort-wasm-simd-threaded.wasm',
-  'ort-wasm-simd-threaded.mjs',
-];
-
+// Literal single source: the 49-entry SHARED_ASSETS parity set (landing +
+// Engineer shell, worklets, ORT pair, fonts) from hash-platform-assets.mjs.
+// Every asset-hash parity file must exist in build/ before cap sync, so
+// `assets:hash-parity` can never pass on a shell prepare did not check.
+// Do not hand-copy a subset here — tests/a2-platform-asset-hash.test.js
+// guards this array against hardcoded SHARED_ASSETS entries.
 const REQUIRED_PATHS = [
-  // Landing (app home)
-  'index.html',
-  'landing.js',
-  'landing.css',
-  'transport-polish.css',
-  // Engineer Mode (+ studio console skin — same shell as web/Electron)
-  'app/index.html',
-  'app/app.js',
-  'app/slider-map.js',
-  'app/workflow-tier.js',
-  'app/whisper-hunter.js',
-  'app/sw.js',
-  'app/style.css',
-  'app/engineer-console.css',
-  'app/engineer-console.js',
-  'app/workstation-premium.css',
-  'fonts/Geist-Variable.woff2',
-  'fonts/GeistMono-Variable.woff2',
-  'fonts/instrument-serif-latin-400-italic.woff2',
-  'app/models-manifest.json',
-  // Worklets + ORT
-  'src/workers/GateProcessor.js',
-  'src/workers/DeEsserProcessor.js',
-  'src/workers/TruePeakLimiterProcessor.js',
-  'src/workers/MLWorker.js',
-  'src/workers/EngineerSpectralControls.js',
-  'src/workers/HfPostFilter.js',
-  'src/workers/MainsHumFilter.js',
-  'src/workers/BandlimitedResampler.js',
-  'src/workers/DeepFilterNet.js',
-  'src/workers/GtcrnEnhancer.js',
-  'src/workers/InaSegmenter.js',
-  'src/workers/Htd11kWorkerCore.js',
-  'src/workers/SileroVadTrim.js',
-  'src/workers/HarmonicTracker.js',
-  'src/workers/SpeakerEmbeddingWorker.js',
-  'src/workers/SpeakerFeatures.js',
-  'src/presentation/DspSlider.js',
-  'lib/ort.min.js',
-  'lib/react-mini.js',
-  // Every asset-hash parity file must exist in build/ before cap sync, so
-  // `assets:hash-parity` can never pass on a shell prepare did not check.
   ...SHARED_ASSETS,
 ];
 
@@ -240,9 +198,6 @@ for (const name of OPTIONAL_MODELS) {
 
 // ── 4. Landing + Engineer shell + ORT ──
 for (const rel of REQUIRED_PATHS) mustExist(rel);
-for (const name of REQUIRED_ORT) {
-  mustExist(path.join('lib', name).replace(/\\/g, '/'));
-}
 // Confirm landing no longer pulls CDN fonts.
 const patchedLanding = fs.readFileSync(indexPath, 'utf8');
 if (patchedLanding.includes('fonts.googleapis.com') || patchedLanding.includes('fonts.gstatic.com')) {

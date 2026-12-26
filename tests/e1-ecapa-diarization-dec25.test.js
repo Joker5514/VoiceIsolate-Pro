@@ -247,6 +247,62 @@ describe('E1 diarization integration behind the flag (synthetic mocked embedding
     expect(on.ecapa.reason).toMatch(/not installed/);
   }, 30000);
 
+  test('detectSpeakers: flag on + host chunk-load failure fails closed on base segments', async () => {
+    const samples = new Float32Array(48000);
+    for (let i = 0; i < samples.length; i++) {
+      samples[i] = 0.25 * Math.sin((2 * Math.PI * 180 * i) / 48000);
+    }
+    const off = await detection.detectSpeakers([samples], 48000);
+    expect(off.method).toBe('kmeans');
+
+    // The dynamic import of the embedding-host chunk rejects (stale
+    // deploy / offline cache miss). That must degrade to the base
+    // diarization, never throw away the base segments.
+    const on = await detection.detectSpeakers([samples], 48000, {
+      ecapaEnabled: true,
+      ecapaImportHost: async () => {
+        throw new Error('Failed to fetch dynamically imported module: SpeakerEmbeddingHost chunk');
+      },
+    });
+    expect(on.method).toBe('kmeans');
+    expect(on.segments).toEqual(off.segments);
+    expect(on.speakers).toEqual(off.speakers);
+    expect(on.providerVerified).toBe(off.providerVerified);
+    expect(on.ecapa.status).toBe('unavailable');
+    expect(on.ecapa.reason).toMatch(/dynamically imported module/);
+  }, 30000);
+
+  test('detectSpeakers: flag on + host chunk-load AbortError is rethrown, not swallowed', async () => {
+    const samples = new Float32Array(48000);
+    for (let i = 0; i < samples.length; i++) {
+      samples[i] = 0.25 * Math.sin((2 * Math.PI * 180 * i) / 48000);
+    }
+    const abort = new Error('ecapa host import aborted');
+    abort.name = 'AbortError';
+    await expect(detection.detectSpeakers([samples], 48000, {
+      ecapaEnabled: true,
+      ecapaImportHost: async () => { throw abort; },
+    })).rejects.toMatchObject({ name: 'AbortError' });
+  }, 30000);
+
+  test('detectSpeakers: injected host seam never claims providerVerified', async () => {
+    const samples = new Float32Array(48000);
+    for (let i = 0; i < samples.length; i++) {
+      samples[i] = 0.25 * Math.sin((2 * Math.PI * 180 * i) / 48000);
+    }
+    // Synthetic mocked embeddings through an injected host: refinement
+    // succeeds, but nothing pin-verified ran, so the base result's
+    // providerVerified (false on the k-means path) must be kept.
+    const on = await detection.detectSpeakers([samples], 48000, {
+      ecapaEnabled: true,
+      ecapaExpectedDims: 4,
+      ecapaHost: { embed: async () => SYNTH_A },
+    });
+    expect(on.ecapa.status).toBe('ok');
+    expect(on.method).toBe('kmeans+ecapa');
+    expect(on.providerVerified).toBe(false);
+  }, 30000);
+
   test('B2 gate still fail-closed: no ECAPA DER without the real model', () => {
     const legs = modelGateSync();
     expect(legs.sortformer.held).toBe(true);
