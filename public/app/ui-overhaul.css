@@ -877,6 +877,18 @@ html body.eng-console .vip-block > .vip-block-chrome {
   pointer-events: auto !important;
 }
 
+/* Closed <details> blocks are their summary bar only. The in-flow chrome
+   rule above (display:flex !important) out-specifies workspace-blocks.css's
+   closed-details hide rule, so the injected Collapse/Maximize/Move chrome
+   stayed visible inside closed blocks and spilled 83-143px over the next
+   block (measured Chromium 360-1440px, Dec 26 2026: ecIntegrityCard,
+   ecOutputSafety, section-save, section-analysis, section-target-speaker).
+   Re-hide it here at higher specificity. */
+html body.eng-console details.vip-block:not([open]) > .vip-block-chrome,
+html body.eng-console details.vip-block:not([open]) > .vip-block-handle {
+  display: none !important;
+}
+
 html body.eng-console .vip-block-chrome button {
   background: var(--ov-surface-deep) !important;
   color: var(--ov-text) !important;

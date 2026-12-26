@@ -23,6 +23,7 @@ const engineerCss = read('public/app/engineer-console.css');
 const landingHtml = read('public/index.html');
 const landingCss = read('public/landing-v3.css');
 const workspaceBlocksCss = read('public/workspace-blocks.css');
+const uiOverhaulCss = read('public/app/ui-overhaul.css');
 const neuralConsoleCss = read('public/app/neural-console.css');
 const debugCss = read('public/app/debug-menu.css');
 const overlayCss = read('public/app/processing-overlay.css');
@@ -592,6 +593,24 @@ describe('bottom dock collapse (live check, mobile 390x844: collapsed dock staye
     // Chrome and grips are siblings of the summary with their own display
     // rules; pin them hidden so collapse leaves only the bar on any engine.
     expect(css).toMatch(/details\.vip-block:not\(\[open\]\) > :is\(\.vip-block-chrome, \.vip-block-handle\) \{\s*display:\s*none\s*!important;/);
+  });
+
+  test('ui-overhaul re-hides closed-details chrome at higher specificity (Engineer blocks overlay)', () => {
+    // Dec 26 2026 live measurement (Chromium 360/390/768/1024/1440):
+    // ui-overhaul.css loads after workspace-blocks.css and its
+    // `html body.eng-console .vip-block > .vip-block-chrome
+    // { display:flex !important }` out-specifies the closed-details hide
+    // rule above, so Collapse/Maximize/Move chrome rendered inside closed
+    // blocks (ecIntegrityCard, ecOutputSafety, section-save,
+    // section-analysis, section-target-speaker) and spilled 83-143px over
+    // the next block. The overhaul sheet must re-hide it, keyed on
+    // :not([open]), after the in-flow chrome rule.
+    const css2 = code(uiOverhaulCss);
+    const inFlowAt = css2.indexOf('html body.eng-console .vip-block > .vip-block-chrome');
+    const rehide = css2.match(/html body\.eng-console details\.vip-block:not\(\[open\]\) > \.vip-block-chrome,\s*html body\.eng-console details\.vip-block:not\(\[open\]\) > \.vip-block-handle \{\s*display:\s*none\s*!important;/);
+    expect(inFlowAt).toBeGreaterThan(-1);
+    expect(rehide).not.toBeNull();
+    expect(css2.indexOf(rehide[0])).toBeGreaterThan(inFlowAt);
   });
 
   test('the dock is a <details> block wired through WorkspaceBlocks, chrome and grips are its children', () => {
