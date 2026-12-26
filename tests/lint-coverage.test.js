@@ -34,6 +34,7 @@ test.each([
   ['src/workers/MLWorker.js', 'script'],
   ['src/workers/AudioEncoderWorker.js', 'module'],
   ['api-routes/store.js', 'module'],
+  ['middleware.js', 'module'],
   ['electron/sam-proxy.cjs', 'commonjs'],
   ['packages/vip-sam-runtime/index.js', 'module'],
 ])('%s is parsed as %s', async (file, sourceType) => {

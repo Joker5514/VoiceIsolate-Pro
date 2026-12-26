@@ -44,6 +44,48 @@ function gitShow(rev, file) {
   });
 }
 
+function hasCommit(rev) {
+  try {
+    execFileSync('git', ['cat-file', '-e', `${rev}^{commit}`], { cwd: ROOT, stdio: 'ignore' });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Shallow checkouts (CI depth-1, local smoke clones) do not contain the
+ * baseline commit at all, so `git show <baseline>:<path>` fails with
+ * "path exists on disk, but not in <baseline>" even though both baseline
+ * files exist at that commit upstream. Fetch just that commit on demand:
+ * a blob-filtered depth-1 fetch transfers the tree plus the two blobs
+ * gitShow actually reads (seconds), instead of the full pack. Servers
+ * without partial-clone support get a plain depth-1 fetch. If the commit
+ * still cannot be obtained (offline shallow clone), fail loudly — the
+ * comparison must never silently pass without a baseline.
+ */
+function ensureBaseline() {
+  if (hasCommit(BASELINE)) return false;
+  const attempts = [
+    ['fetch', '--depth=1', '--filter=blob:none', 'origin', BASELINE],
+    ['fetch', '--depth=1', 'origin', BASELINE],
+  ];
+  let lastError = null;
+  for (const args of attempts) {
+    try {
+      execFileSync('git', args, { cwd: ROOT, stdio: 'ignore', timeout: 120000 });
+    } catch (err) {
+      lastError = err;
+    }
+    if (hasCommit(BASELINE)) return true;
+  }
+  throw new Error(
+    `DSP baseline commit ${BASELINE} is not in this checkout (shallow clone?) `
+    + `and fetching it from origin failed${lastError ? `: ${lastError.message}` : ''}. `
+    + 'Fetch full history (git fetch --unshallow) or restore network access to origin, then re-run.',
+  );
+}
+
 function loadSpectral(source) {
   const self = {};
   vm.runInNewContext(source, { self, globalThis: self, Float32Array, Math, Number, Object });
@@ -248,6 +290,7 @@ function round(n, digits = 6) {
 }
 
 async function compare() {
+  ensureBaseline();
   const Schema = await import(pathToFileURL(path.join(ROOT, 'src/core/ParameterSchema.js')).href);
   const baselineSpectral = loadSpectral(gitShow(BASELINE, 'src/workers/EngineerSpectralControls.js'));
   const currentSpectral = loadSpectral(fs.readFileSync(path.join(ROOT, 'src/workers/EngineerSpectralControls.js'), 'utf8'));
@@ -349,7 +392,7 @@ async function main() {
   return out;
 }
 
-module.exports = { compare, verdict, BASELINE };
+module.exports = { compare, verdict, BASELINE, ensureBaseline, gitShow };
 
 if (require.main === module) {
   main().catch((err) => {
