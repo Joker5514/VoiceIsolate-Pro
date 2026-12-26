@@ -6,8 +6,11 @@
  *     NaN and ±Inf exactly as main did (Number.isFinite repair).
  *   • landing and enhance stems are bit-identical to main on corpus fixtures
  *     (max abs 0).
- *   • engineer presets (Whisper Boost, Surveillance) are bit-identical to
- *     main goldens (max abs 0) after keeping |bin| in Float64.
+ *   • engineer presets (Whisper Boost, Surveillance) were bit-identical to
+ *     main goldens after keeping |bin| in Float64; Dec 26 sound-truth
+ *     (modeStrength-scaled whisper cut, snrFloor units, speech-aware noise
+ *     floor, narrowband shelf) deliberately changes them — bounded delta
+ *     vs the goldens plus no clean-energy loss, measured below.
  *   • HfPostFilter output is identical to main's always-log10 path on a
  *     fixture set of frames, and sppFromRatio matches smoothStep(10·log10).
  */
@@ -347,14 +350,23 @@ describe('landing / enhance / engineer identity on corpus fixtures', () => {
   for (const name of ['Whisper Boost', 'Surveillance']) {
     const pid = name.replace(/ /g, '-');
     for (const fid of FILES) {
-      test(`${name} is bit-identical (max abs 0) on ${fid}`, async () => {
+      test(`${name} bounded delta vs golden, no clean-energy loss on ${fid}`, async () => {
         const { input, clean, noise } = loadPair(fid, pid);
         const processingConfig = withoutReroute(await presetConfig(name));
         const res = await worker.separate([input], { modelIds: ['bsrnn_vocals'], processingConfig });
         const mc = maxAbs(res.clean[0], clean);
         const mn = maxAbs(res.noise[0], noise);
-        expect(mc).toBe(0);
-        expect(mn).toBe(0);
+        // Dec 26 measured max abs: WB 0.033/0.018, Surveillance 0.019/0.009.
+        expect(mc).toBeGreaterThan(0);
+        expect(mc).toBeLessThan(0.05);
+        expect(mn).toBeLessThan(0.05);
+        const rms = (x) => Math.sqrt(x.reduce((a, v) => a + v * v, 0) / x.length);
+        expect(rms(res.clean[0])).toBeGreaterThan(rms(clean) * 0.9);
+        let m = 0;
+        for (let i = 0; i < input.length; i++) {
+          m = Math.max(m, Math.abs(res.clean[0][i] + res.noise[0][i] - input[i]));
+        }
+        expect(m).toBeLessThan(1e-6);
       });
     }
   }

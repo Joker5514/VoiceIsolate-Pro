@@ -150,7 +150,7 @@ import { persistAppSession, restoreAppSession } from './session-persist.js';
 import { migrateParamSnapshot } from '/src/core/ParamMigration.js';
 import { sharedSessionStatus } from '/src/core/SessionStatus.js';
 import { createLoudnessMeter, measureIntegratedLufs } from '/src/core/Loudness.js';
-import { computeStemStats, measureExportLoudness } from '/src/core/SessionStats.js';
+import { computeStemStats, measureExportLoudness, normalizeExportChannels } from '/src/core/SessionStats.js';
 import {
   exportVideoWithProcessedAudio,
   offerDownloadLink,
@@ -4944,8 +4944,51 @@ class VoiceIsolatePro {
       stems = { clean, noise: null };
     }
     const mixBuf = await mixer.renderMix({ signal, startSec, endSec, stems });
+    await this._normalizeExportLoudness(mixBuf, signal);
     await this._validateMixSnapshot(mixBuf, signal);
     return mixBuf;
+  }
+
+  /**
+   * Loudness-normalize an export render to -16 LUFS under a -1.5 dBTP
+   * ceiling (Dec 26: a -41 dB source exported at -23.3 LUFS by construction
+   * because nothing normalized). Skipped when the user set a manual output
+   * gain — their trim is the decision. The applied-gain report is kept on
+   * _exportNormalization and logged; _publishExportLoudness then measures
+   * the file that actually ships.
+   */
+  async _normalizeExportLoudness(mixBuf, signal) {
+    try {
+      const effectiveParams = this.getEffectiveParams(window.VIP_PARAMS || {});
+      const manualOutGain = Number(effectiveParams.outGain) || 0;
+      if (manualOutGain !== 0) {
+        this._exportNormalization = { applied: false, reason: 'manual-outGain', gainDb: 0 };
+        return;
+      }
+      const channels = [];
+      for (let c = 0; c < mixBuf.numberOfChannels; c++) channels.push(mixBuf.getChannelData(c));
+      const limThresh = Number.isFinite(effectiveParams.limThresh) ? effectiveParams.limThresh : -1;
+      const report = await normalizeExportChannels(channels, mixBuf.sampleRate, {
+        targetLufs: -16, truePeakDb: Math.min(limThresh, -1.5), signal,
+      });
+      if (report.applied) {
+        for (let c = 0; c < channels.length; c++) channels[c].set(report.channels[c]);
+      }
+      this._exportNormalization = { ...report, channels: undefined };
+      structuredLog('info', '[VIP] Export loudness normalization', {
+        applied: report.applied, reason: report.reason,
+        gainDb: Math.round(report.gainDb * 10) / 10,
+        beforeLufs: report.beforeLufs == null ? null : Math.round(report.beforeLufs * 10) / 10,
+        afterLufs: report.afterLufs == null ? null : Math.round(report.afterLufs * 10) / 10,
+        truePeakDb: report.truePeakDb == null ? null : Math.round(report.truePeakDb * 10) / 10,
+        targetLufs: report.targetLufs, ceilingDb: report.ceilingDb,
+      });
+    } catch (err) {
+      if (err?.name === 'AbortError' || signal?.aborted) throw err;
+      // Normalization must never lose an export: ship the render as-is.
+      this._exportNormalization = { applied: false, reason: String(err?.message || err), gainDb: 0 };
+      structuredLog('warn', '[VIP] Export loudness normalization skipped', { err: err?.message });
+    }
   }
 
   /**
@@ -8988,6 +9031,9 @@ class VoiceIsolatePro {
         voiceClarity: st.voicePct,
         noiseReduction: st.noiseReductionDb,
         whisperRetention: st.whisperRetentionPct,
+        speechRetention: st.speechRetentionPct,
+        destroyedSpeechWarning: Boolean(st.destroyedSpeechWarning),
+        speechLossWarning: st.warning || null,
         outputLevelDb: exp ? exp.lufs : null,
         exportLufs: exp ? exp.lufs : null,
         exportTruePeakDb: exp ? exp.truePeakDb : null,
@@ -9006,10 +9052,10 @@ class VoiceIsolatePro {
       if (typeof structuredLog === 'function') structuredLog('info', '[VIP] Session metrics', {
         measured: 'post-process',
         basis: {
-          voiceClarity: 'speech-locked share of the processed stem (energy above its between-phrase level), %; level-invariant estimate',
-          snrDb: 'processed stem: speech frames vs between-phrase gaps, dB; level-invariant estimate',
+          voiceClarity: 'retention-gated clarity: min(speech-locked share of processed stem, original-speech-frame presence retention), %; speech frames defined from the original',
+          snrDb: 'processed stem on original-defined speech frames vs original-gap frames, dB, capped at 40; level-invariant estimate',
           noiseReduction: 'SNR of the processed stem minus the same measure on the original, dB',
-          whisperRetention: '100 x (1 - speech-locked energy in Removed / speech-locked energy in the original), %',
+          whisperRetention: 'min(energy retention, per-frame presence retention of original speech frames), %',
           outputLevelDb: 'integrated LUFS (BS.1770) of the last export of these stems; null until you export',
         },
         values: {
@@ -9017,6 +9063,8 @@ class VoiceIsolatePro {
           snrDb: r1(st.snrDb),
           noiseReduction: r1(st.noiseReductionDb),
           whisperRetention: r1(st.whisperRetentionPct),
+          speechRetention: r1(st.speechRetentionPct),
+          destroyedSpeechWarning: Boolean(st.destroyedSpeechWarning),
           exportLufs: r1(exp?.lufs),
           exportTruePeakDb: r1(exp?.truePeakDb),
         },
@@ -9024,6 +9072,11 @@ class VoiceIsolatePro {
       try {
         getAudioSessionStore().updateMetrics(metrics);
       } catch (_) { /* session metrics must never fail the pipeline */ }
+      if (st.destroyedSpeechWarning && st.warning
+        && this._speechLossWarnedKey !== key) {
+        this._speechLossWarnedKey = key;
+        this.showNotification(st.warning, 'warn');
+      }
     } finally {
       // A stale run must not leave its key marked pending: a later request
       // for the same stems would otherwise never start a calculation.

@@ -30,7 +30,7 @@ export function normalizeLineEndings(source) {
 
 /** Core file -> wrapper file + scope handle MLWorker consumes. */
 export const CLASSIC_WORKER_WRAPPERS = Object.freeze([
-  Object.freeze({ core: 'src/core/GtcrnEnhancer.js', wrapper: 'src/workers/GtcrnEnhancer.js', scope: 'scope.vipGtcrn={GtcrnEnhancer,GTCRN};' }),
+  Object.freeze({ core: 'src/core/GtcrnEnhancer.js', wrapper: 'src/workers/GtcrnEnhancer.js', scope: 'scope.vipGtcrn={GtcrnEnhancer,GTCRN,GTCRN_CASCADE_DEFAULTS,cascadeRetentionPct};' }),
   Object.freeze({ core: 'src/core/InaSegmenter.js', wrapper: 'src/workers/InaSegmenter.js', scope: 'scope.vipIna={InaSegmenter,decideGate};' }),
   Object.freeze({ core: 'src/core/Htd11kWorkerCore.js', wrapper: 'src/workers/Htd11kWorkerCore.js', scope: 'scope.vipHtd11k={separateHtd11k,HTD11K_CORE};' }),
   Object.freeze({ core: 'src/core/SileroVadTrim.js', wrapper: 'src/workers/SileroVadTrim.js', scope: 'scope.vipSileroVad={detectSpeechSegments,runSileroProbs,probsToSegments,trimSilence,unionBranchSegments};' }),

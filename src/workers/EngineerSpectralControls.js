@@ -254,7 +254,11 @@
     const modeStrength = [0, 0.22, 0.48, 0.72][mode] || 0;
     const nrStrength = (s.nrAmount / 100) * (0.25 + (s.nrSpectralSub / 100) * 0.75);
     const nrFloorGain = Math.pow(10, s.nrFloor / 20);
-    const snrFloorAmp = Math.pow(10, s.snrFloor / 20);
+    // snrFloor is dBFS; source magnitudes are un-normalised STFT units
+    // (a sine of amplitude A reads ~A*fftSize/4 at its bin, Hann coherent
+    // gain). Comparing raw magnitudes against 10^(dB/20) made the term
+    // dead (0.0025 against O(1-10) bins). Convert to STFT units.
+    const snrFloorMag = Math.pow(10, s.snrFloor / 20) * (fftSize / 4);
     const smoothing = 0.05 + (s.nrSmoothing / 100) * 0.9;
     const noiseTrack = 0.005 + ((100 - s.nrSensitivity) / 100) * 0.12;
     // Semitone contract: ±12 moves the spectral envelope by one octave.
@@ -272,6 +276,14 @@
     const musicStrength = s.musicKill / 100;
     const whisperLift = Math.pow(10, s.whisperLift / 40 * 12 / 20);
     const clarityFloor = 0.12 + (s.whisperClarity / 100) * 0.58;
+    // Mode-strength scaling (Dec 26): the whisper-confidence cut used to
+    // apply at full strength whenever mode>0 or lift>0, so Light cut faint
+    // bins as hard as Forensic (~x0.5, -6 dB, stacked on NR + focus shelf).
+    // Scale the cut depth by modeStrength (Light 0.22 / Medium 0.48 /
+    // Forensic 0.72, normalised so Forensic keeps the old full cut);
+    // lift-only configs get Light-equivalent gentleness.
+    const whisperCutStrength = mode > 0 ? modeStrength / 0.72 : 0.22 / 0.72;
+    const effectiveClarityFloor = 1 - (1 - clarityFloor) * whisperCutStrength;
     const whisperSensitivity = s.whisperSensitivity / 100;
     const whisperThreshold = 0.5 + (s.whisperThreshold / 100) * 2.5;
     const transientAmount = s.transientShaper / 100;
@@ -309,6 +321,16 @@
     const BREATH_RELATIVE_LEVEL = Math.pow(10, -24 / 20);
     const speechLevelDecay = Math.exp(-hop / sampleRate / 2);
     let speechLevel = 0;
+    // Narrowband detection: cumulative source energy above 8 kHz vs the
+    // 300 Hz-4 kHz speech band. An 8/16 kHz-origin source decoded to
+    // 48 kHz has essentially no >8 kHz energy; the focus shelf above
+    // voiceFocusHi would then cut the source's only consonant octave.
+    // Once narrowband is established the above-focus shelf is disabled.
+    let bandEnergyMid = 0;
+    let bandEnergyHi = 0;
+    let bandFrames = 0;
+    let narrowband = false;
+    let bandDecided = false;
     const subHarmonicStrength = s.subHarmonic / 100;
 
     // preRoll: a reflect-padded frame before sample 0. It is processed like any
@@ -338,12 +360,18 @@
         const mag = Math.sqrt(re[k] * re[k] + im[k] * im[k]);
         frameMag[k] = mag;
         frameEnergy += mag * mag;
+        if (!bandDecided) {
+          const srcMag = sourceMagnitude[offset + k];
+          const hzBand = k * binHz;
+          if (hzBand >= 300 && hzBand <= 4000) bandEnergyMid += srcMag * srcMag;
+          else if (hzBand > 8000) bandEnergyHi += srcMag * srcMag;
+        }
         if (!initialized) {
           noiseFloor[k] = Math.max(sourceMagnitude[offset + k] * 0.5, EPSILON);
           previousGain[k] = 1;
           previousMagnitude[k] = mag;
         }
-        if (guardEnabled) {
+        {
           const src = sourceMagnitude[offset + k];
           const p = src * src;
           if (k >= fricKHf0 && k <= fricKHf1) fricEHF += p;
@@ -493,6 +521,27 @@
         fricDiagnostics.lookaheadFrames = lookaheadFrames;
         fricDiagnostics.futureHfRun = futureHfRun;
       }
+      // Speech evidence for speech-aware noise tracking: harmonic peakiness
+      // in the speech band without HF dominance (same vowel test as the
+      // fricative guard). Stationary noise has peakiness ~<=11, vowels
+      // 77-111, so noise-only frames keep normal tracking.
+      const speechEvidence = (() => {
+        const nSp = Math.max(1, fricKSp1 - fricKSp0 + 1);
+        const meanSp = fricESp / nSp;
+        const peakiness = fricMaxSp / (meanSp + EPSILON);
+        const hfRatio = fricEHF / (fricEHF + fricESp + EPSILON);
+        return meanSp > 1e-6 && peakiness > FRIC_VOWEL_PEAKINESS
+          && hfRatio <= FRIC_HF_RATIO_LO;
+      })();
+      if (!bandDecided && !preRoll) {
+        bandFrames++;
+        if (bandFrames >= 20 && bandEnergyMid > 0) {
+          narrowband = bandEnergyHi < bandEnergyMid * 1e-4;
+          // Wideband verdicts wait longer (a quiet intro must not lock in
+          // narrowband); narrowband locks once the evidence is clear.
+          if (narrowband || bandFrames >= 200) bandDecided = true;
+        }
+      }
       frameEnergy = Math.sqrt(frameEnergy / Math.max(1, maxBins));
       if (!preRoll) speechLevel = Math.max(frameEnergy, speechLevel * speechLevelDecay);
       const breathFrame = breathStrength > 0 && frameEnergy < speechLevel * BREATH_RELATIVE_LEVEL;
@@ -505,9 +554,15 @@
         const source = Math.max(EPSILON, sourceMagnitude[offset + k]);
         const mag = frameMag[k];
         const priorNoise = noiseFloor[k] || source;
+        // Speech-aware tracking: on frames near the recent speech level,
+        // upward noise-floor tracking mostly learns the speech itself
+        // (continuous vehicle noise + faint speech), so faint bins then
+        // read as noise. Slow it to 15% there; gaps track normally.
+        const trackRate = speechEvidence && frameEnergy > speechLevel * 0.5
+          ? noiseTrack * 0.15 : noiseTrack;
         noiseFloor[k] = source < priorNoise
           ? source
-          : priorNoise + (source - priorNoise) * noiseTrack;
+          : priorNoise + (source - priorNoise) * trackRate;
         const noiseRatio = clamp(noiseFloor[k] / source, 0, 1);
         if (guardEnabled && k >= fricKHf0 && k <= fricKHf1) {
           fricNoiseRatioSum += noiseRatio;
@@ -518,7 +573,9 @@
         // Protect a soft speech band; the shape changes directly with both
         // focus controls and avoids a hard edge that would ring in the iSTFT.
         const below = 1 - smoothStep(hz, s.voiceFocusLo - focusEdge, s.voiceFocusLo + focusEdge);
-        const above = smoothStep(hz, s.voiceFocusHi - focusEdge, s.voiceFocusHi + focusEdge);
+        const above = narrowband
+          ? 0
+          : smoothStep(hz, s.voiceFocusHi - focusEdge, s.voiceFocusHi + focusEdge);
         gain *= 1 - (below + above - below * above) * (1 - focusOutsideGain);
 
         // Tail prediction provides a low-cost dereverb/reverb-strip control.
@@ -555,8 +612,18 @@
           // Soft knee one octave either side of the SNR floor: a hard switch
           // flipped bins hovering at the floor between full and 0.15–0.5 gain
           // every frame (musical noise).
-          const below = 1 - smoothStep(source, snrFloorAmp * 0.5, snrFloorAmp * 2);
-          if (below > 0) gain *= 1 - below * (1 - (0.15 + (1 - crowdStrength) * 0.35));
+          const belowAbs = 1 - smoothStep(source, snrFloorMag * 0.5, snrFloorMag * 2);
+          // Faint-speech guard: a bin with evidence above its tracked
+          // noise floor is not noise-only, however quiet it is in dBFS.
+          // Without this, activating the units fix would cut every bin
+          // of a -41 dBFS source (all below a -52 dBFS floor in STFT units
+          // only after conversion) harder than loud harmonics.
+          const belowNoise = 1 - smoothStep(source, noiseFloor[k] * 0.8, noiseFloor[k] * 1.6);
+          const below = Math.min(belowAbs, belowNoise);
+          // Depth capped at 10% of the old dead term's intended cut:
+          // full depth fluttered >2 dB/frame on stationary noise once the
+          // units fix made the term live (flutter test).
+          if (below > 0) gain *= 1 - below * (1 - (0.15 + (1 - crowdStrength) * 0.35)) * 0.1;
         }
         if (tunnelStrength > 0) {
           const f1 = Math.exp(-Math.pow((hz - 1200) / 560, 2));
@@ -575,7 +642,7 @@
         if (transientAmount !== 0) {
           const prior = previousMagnitude[k] || mag;
           const transient = clamp((mag - prior) / Math.max(prior, EPSILON), -1, 1);
-          gain *= 1 + transientAmount * transient * 0.35;
+          gain *= 1 + transientAmount * transient * 0.1;
         }
         if (breathFrame && hz > 4500) {
           gain *= 1 - breathStrength * 0.72;
@@ -590,7 +657,8 @@
         const whisperMag = crowdStrength > 0 ? mag + (confMag - mag) * crowdStrength : mag;
         const speechConfidence = whisperMag / (whisperMag + noiseFloor[k] * whisperThreshold + EPSILON);
         if (mode > 0 || s.whisperLift > 0) {
-          const confidenceGain = clarityFloor + (1 - clarityFloor) * speechConfidence;
+          const confidenceGain = effectiveClarityFloor
+            + (1 - effectiveClarityFloor) * speechConfidence;
           gain *= confidenceGain;
           // Lift fades in around the confidence threshold instead of
           // switching on, so bins at the threshold do not jump by up to
@@ -669,7 +737,10 @@
       revision: config.revision,
       applyFrame,
       // DSP-02: last-frame guard diagnostics (measurement/test use only).
-      getGuardDiagnostics() { return { ...fricDiagnostics }; },
+      getGuardDiagnostics() {
+        return { ...fricDiagnostics, narrowband: narrowband ? 1 : 0,
+          effectiveClarityFloor, whisperCutStrength };
+      },
     });
   }
 
