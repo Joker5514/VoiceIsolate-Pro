@@ -17,10 +17,14 @@ test('mono file is never labelled as Music/HTD lane', () => {
   expect(landing).toMatch(/vip:fileImported/);
 });
 
-test('privacy draft page exists, script-free, owner-review marked, linked', () => {
+test('privacy policy page exists, script-free, final (no draft markers), linked', () => {
   const page = read('public/privacy/index.html');
   expect(page).not.toMatch(/<script/);
-  expect(page).toMatch(/Draft .* pending review by Randy Jordan/);
+  expect(page).not.toMatch(/Draft|pending review|not yet a final policy/i);
+  expect(page).toMatch(/Effective December 26, 2026/);
+  expect(page).toMatch(/speaker embeddings/i);
+  expect(page).toMatch(/not uploaded to our servers, not\s+sold, and not shared/);
+  expect(page).toMatch(/Clear Local Data/);
   expect(page).toMatch(/processed on your device/);
   expect(page).toMatch(/Google Drive/);
   expect(read('public/index.html')).toContain('href="/privacy/"');
