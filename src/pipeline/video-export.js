@@ -87,6 +87,56 @@ export function triggerBlobDownload(blob, filename) {
 /** How long an automatic download keeps its blob URL (ms). */
 export const DOWNLOAD_URL_TTL_MS = 60000;
 
+/**
+ * Bound on AudioContext.resume() during video export. A fresh context
+ * created long after the click gesture (after the processed mix renders)
+ * can start suspended and resume() without a gesture may pend forever in
+ * Chrome — that froze export at exactly 8% with no error and the caller's
+ * WAV fallback (catch-only) never reached. Racing a 3 s timeout turns the
+ * stall into a thrown, coded error the caller can fall back from.
+ */
+export const VIDEO_EXPORT_RESUME_TIMEOUT_MS = 3000;
+
+/**
+ * Resume an AudioContext, bounded. Resolves immediately when already
+ * running; rejects with code 'VIDEO_EXPORT_AUDIO_RESUME_TIMEOUT' when
+ * resume() does not settle in time, and propagates a resume() rejection.
+ * @param {AudioContext} ctx
+ * @param {number} [timeoutMs]
+ * @returns {Promise<void>}
+ */
+export async function resumeAudioContextWithTimeout(ctx, timeoutMs = VIDEO_EXPORT_RESUME_TIMEOUT_MS) {
+  if (!ctx || typeof ctx.resume !== 'function') {
+    throw new TypeError('[VIP][video-export] AudioContext with resume() is required.');
+  }
+  if (ctx.state === 'running') return;
+  let timer = null;
+  try {
+    await Promise.race([
+      Promise.resolve().then(() => ctx.resume()),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          const err = new Error(
+            `[VIP][video-export] AudioContext.resume() timed out after ${timeoutMs}ms `
+            + '(autoplay policy — no user gesture); falling back to WAV.',
+          );
+          err.code = 'VIDEO_EXPORT_AUDIO_RESUME_TIMEOUT';
+          reject(err);
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer != null) clearTimeout(timer);
+  }
+  if (ctx.state && ctx.state !== 'running') {
+    const err = new Error(
+      `[VIP][video-export] AudioContext is '${ctx.state}' after resume(); falling back to WAV.`,
+    );
+    err.code = 'VIDEO_EXPORT_AUDIO_RESUME_TIMEOUT';
+    throw err;
+  }
+}
+
 let _fallbackUrl = null;
 
 /**
@@ -117,6 +167,19 @@ export function offerDownloadLink(blob, filename) {
   link.setAttribute('download', filename || 'processed.wav');
   link.textContent = `Download ${filename || 'processed.wav'}`;
   wrap.hidden = false;
+  // The link lives inside a collapsible Save section and the user is
+  // usually scrolled elsewhere after a long export: unhiding alone left
+  // the fallback unreachable ("no download" reports). Open every collapsed
+  // <details> ancestor, bring the link into view and focus it.
+  try {
+    let node = wrap.parentElement;
+    while (node) {
+      if (node.tagName === 'DETAILS') node.open = true;
+      node = node.parentElement;
+    }
+    link.scrollIntoView?.({ block: 'nearest' });
+    link.focus?.({ preventScroll: true });
+  } catch { /* visibility nicety must never break the export */ }
   return _fallbackUrl;
 }
 
@@ -129,6 +192,9 @@ export function offerDownloadLink(blob, filename) {
  * @param {(pct: number, stage: string) => void} [opts.onProgress]
  * @param {number} [opts.startSec=0] crop in
  * @param {number} [opts.endSec] crop out (defaults to full audio)
+ * @param {AudioContext} [opts.audioContext] the app's already-running
+ *   context, reused (and NOT closed) instead of a fresh post-gesture one
+ * @param {number} [opts.resumeTimeoutMs] bound on AudioContext.resume()
  * @returns {Promise<{ blob: Blob, filename: string, mime: string }>}
  */
 export async function exportVideoWithProcessedAudio(sourceVideo, audioBuffer, opts = {}) {
@@ -181,6 +247,7 @@ export async function exportVideoWithProcessedAudio(sourceVideo, audioBuffer, op
   video.src = objectUrl;
 
   let audioCtx = null;
+  let ownsAudioCtx = false;
   let recorder = null;
 
   try {
@@ -188,12 +255,18 @@ export async function exportVideoWithProcessedAudio(sourceVideo, audioBuffer, op
     throwIfAborted();
     onProgress(8, 'preparing');
 
+    // Granular 9/10/11% between the steps that used to hide behind a
+    // frozen 8%: seek, capture, context resume, slice copy. A stall now
+    // names its step in the UI/diag instead of looking identical.
+    onProgress(9, 'seeking');
     // Seek video to crop start before capturing the stream.
     try {
       video.currentTime = startSec;
       await waitForSeek(video);
     } catch { /* best-effort */ }
+    throwIfAborted();
 
+    onProgress(10, 'capturing');
     if (typeof video.captureStream !== 'function' && typeof video.mozCaptureStream !== 'function') {
       throw new Error('[VIP][video-export] Video captureStream() is not supported.');
     }
@@ -206,14 +279,28 @@ export async function exportVideoWithProcessedAudio(sourceVideo, audioBuffer, op
       throw new Error('[VIP][video-export] No video track available to remux.');
     }
 
-    const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
-    audioCtx = new AudioCtx({ sampleRate: audioBuffer.sampleRate });
-    if (audioCtx.state === 'suspended') {
-      try { await audioCtx.resume(); } catch { /* ignore */ }
+    // Prefer the app's already-running context (resumed inside the click
+    // gesture); a fresh one created here is exactly what stalls suspended.
+    // Either way resume() is bounded and a timeout throws so the caller
+    // reaches its WAV fallback instead of freezing at 8–10%.
+    if (opts.audioContext && typeof opts.audioContext.createMediaStreamDestination === 'function') {
+      audioCtx = opts.audioContext;
+    } else {
+      const AudioCtx = globalThis.AudioContext || globalThis.webkitAudioContext;
+      audioCtx = new AudioCtx({ sampleRate: audioBuffer.sampleRate });
+      ownsAudioCtx = true;
     }
+    await resumeAudioContextWithTimeout(
+      audioCtx,
+      Number.isFinite(opts.resumeTimeoutMs) ? opts.resumeTimeoutMs : VIDEO_EXPORT_RESUME_TIMEOUT_MS,
+    );
+    throwIfAborted();
 
+    onProgress(11, 'preparing-audio');
     const dest = audioCtx.createMediaStreamDestination();
-    const sliced = sliceAudioBufferWindow(audioCtx, audioBuffer, startSec, endSec);
+    const sliced = await sliceAudioBufferWindowChunked(audioCtx, audioBuffer, startSec, endSec, {
+      signal,
+    });
     const bufferSource = audioCtx.createBufferSource();
     bufferSource.buffer = sliced;
     bufferSource.connect(dest);
@@ -304,8 +391,15 @@ export async function exportVideoWithProcessedAudio(sourceVideo, audioBuffer, op
     try { video.removeAttribute('src'); video.load(); } catch { /* ignore */ }
     try { video.remove(); } catch { /* ignore */ }
     try { URL.revokeObjectURL(objectUrl); } catch { /* ignore */ }
-    if (audioCtx) {
-      try { await audioCtx.close(); } catch { /* ignore */ }
+    if (audioCtx && ownsAudioCtx) {
+      // Bounded close: a wedged context must not hang the finally path
+      // (and with it the caller's WAV fallback) after a resume timeout.
+      try {
+        await Promise.race([
+          Promise.resolve().then(() => audioCtx.close()),
+          new Promise((resolve) => { setTimeout(resolve, 1000); }),
+        ]);
+      } catch { /* ignore */ }
     }
   }
 }
@@ -351,24 +445,49 @@ function waitForSeek(video) {
   });
 }
 
+/** Samples copied per task by the chunked slice (~5.5 s @48 kHz). */
+export const VIDEO_EXPORT_SLICE_CHUNK_SAMPLES = 262144;
+
+function yieldToMainThread() {
+  if (typeof globalThis.scheduler?.yield === 'function') return globalThis.scheduler.yield();
+  return new Promise((resolve) => { setTimeout(resolve, 0); });
+}
+
 /**
- * Copy a time window of an AudioBuffer into a new buffer on the given context.
+ * Copy a time window of an AudioBuffer into a new buffer on the given
+ * context, in chunks that yield to the main thread. The old single
+ * synchronous copyToChannel of a long stereo stem blocked the tab inside
+ * the 8→12% window and looked exactly like the resume() stall.
  * @param {AudioContext} ctx
  * @param {AudioBuffer} buffer
  * @param {number} startSec
  * @param {number} endSec
- * @returns {AudioBuffer}
+ * @param {{ signal?: AbortSignal|null, chunkSamples?: number,
+ *   onChunk?: (fraction: number) => void }} [opts]
+ * @returns {Promise<AudioBuffer>}
  */
-function sliceAudioBufferWindow(ctx, buffer, startSec, endSec) {
+export async function sliceAudioBufferWindowChunked(ctx, buffer, startSec, endSec, opts = {}) {
   const sr = buffer.sampleRate;
   const start = Math.max(0, Math.floor(startSec * sr));
   const end = Math.min(buffer.length, Math.ceil(endSec * sr));
   const length = Math.max(1, end - start);
   const channels = Math.min(2, buffer.numberOfChannels || 1);
+  const chunkSamples = Math.max(1024, Math.floor(opts.chunkSamples) || VIDEO_EXPORT_SLICE_CHUNK_SAMPLES);
   const out = ctx.createBuffer(channels, length, sr);
-  for (let ch = 0; ch < channels; ch++) {
-    const src = buffer.getChannelData(Math.min(ch, buffer.numberOfChannels - 1));
-    out.copyToChannel(src.subarray(start, start + length), ch);
+  for (let offset = 0; offset < length; offset += chunkSamples) {
+    if (opts.signal?.aborted) {
+      const err = new Error('Cancelled');
+      err.name = 'CancellationError';
+      err.code = 'CANCELLED';
+      throw err;
+    }
+    const n = Math.min(chunkSamples, length - offset);
+    for (let ch = 0; ch < channels; ch++) {
+      const src = buffer.getChannelData(Math.min(ch, buffer.numberOfChannels - 1));
+      out.copyToChannel(src.subarray(start + offset, start + offset + n), ch, offset);
+    }
+    opts.onChunk?.(Math.min(1, (offset + n) / length));
+    if (offset + n < length) await yieldToMainThread();
   }
   return out;
 }

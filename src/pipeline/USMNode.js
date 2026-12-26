@@ -17,7 +17,7 @@
 'use strict';
 
 import {
-  separateUniversal,
+  separateUniversalChunked,
   mixSources,
   dbToGain,
   USM_DEFAULT_SOURCES,
@@ -58,7 +58,7 @@ function getUsmWorker() {
 }
 
 /**
- * Classical separateUniversal via USMWorker (heartbeat + timeout).
+ * Classical chunked USM via USMWorker (heartbeat + timeout).
  * Falls back to main-thread if workers unavailable.
  * @returns {Promise<import('../core/UniversalSourceMatrix.js').USMResult>}
  */
@@ -66,19 +66,32 @@ function runClassicalInWorker(mono, sampleRate, cfg, onProgress, timeoutMs = 120
   const w = getUsmWorker();
   if (!w) {
     onProgress?.(0.25, 'classical-usm-main');
-    return Promise.resolve(separateUniversal(mono, sampleRate, cfg));
+    return Promise.resolve(separateUniversalChunked(mono, sampleRate, cfg));
   }
   const requestId = ++_usmSeq;
   const copy = mono instanceof Float32Array ? new Float32Array(mono) : new Float32Array(mono);
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      cleanup();
-      reject(new Error('[VIP][USMNode] USMWorker timed out'));
-    }, timeoutMs);
+    // timeoutMs is an inactivity window, extended by real per-chunk
+    // progress; the hard cap scales with duration so a chunked long
+    // file is not killed at a fixed 120 s while progressing healthily.
+    const startedAt = Date.now();
+    const durationSec = mono.length / Math.max(1, sampleRate || SAMPLE_RATE);
+    const hardCapMs = Math.max(timeoutMs, Math.ceil(durationSec * 4000));
+    let timer = null;
+    const armTimer = () => {
+      if (timer != null) clearTimeout(timer);
+      const remaining = Math.min(timeoutMs, startedAt + hardCapMs - Date.now());
+      timer = setTimeout(() => {
+        cleanup();
+        reject(new Error('[VIP][USMNode] USMWorker timed out'));
+      }, Math.max(0, remaining));
+    };
+    armTimer();
     const onMsg = (ev) => {
       const m = ev.data || {};
       if (m.requestId !== requestId) return;
       if (m.type === 'progress' || m.type === 'heartbeat') {
+        if (m.type === 'progress') armTimer();
         const pct = Math.max(0.15, Math.min(0.95, (m.percent || 0) / 100));
         onProgress?.(pct, m.stage || 'usm');
       } else if (m.type === 'result') {
@@ -329,7 +342,7 @@ export class USMNode {
         );
       } catch (err) {
         console.warn('[VIP][USMNode] worker failed, main-thread fallback:', err?.message || err);
-        result = separateUniversal(mono, this._sampleRate, cfg);
+        result = separateUniversalChunked(mono, this._sampleRate, cfg);
       }
     }
 
@@ -441,7 +454,7 @@ export class USMNode {
     }
     const mono = this._mixtureMono;
 
-    const result = separateUniversal(mono, this._sampleRate, {
+    const result = separateUniversalChunked(mono, this._sampleRate, {
       mode: 'query',
       queries: [String(query).trim()],
     });

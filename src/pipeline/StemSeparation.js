@@ -36,10 +36,39 @@ let _warmupListeners = null;
 let _pendingVadTrimCleanup = null;
 
 const WARMUP_TIMEOUT_MS = 120000;
-/** Max wait for a single separation job before falling back to DSP. */
-const PROCESS_TIMEOUT_MS = 180000;
+/**
+ * Base cap for a single separation job. It is NOT a fixed kill timer:
+ * real progress (stage/progress events) extends the deadline, and the
+ * hard cap scales with audio duration — a healthy long file on a slow
+ * phone used to be killed at exactly 180 s mid-progress. Heartbeats
+ * alone never extend the cap (see heartbeat credit below).
+ */
+export const PROCESS_TIMEOUT_MS = 180000;
+/** Hard cap ceiling, however long the file / however steady progress is. */
+export const PROCESS_TIMEOUT_MAX_MS = 45 * 60 * 1000;
 /** If the worker stops posting progress for this long, treat as stall and fail fast. */
 const PROGRESS_STALL_MS = 45000;
+/**
+ * Load heartbeats prove liveness, not progress: credit them against the
+ * stall watchdog only within this window of the last real progress
+ * (landing parity, MODEL_LOAD_MAX_MS). Unlimited credit let a hung
+ * first inference mask the 45 s watchdog indefinitely.
+ */
+export const HEARTBEAT_CREDIT_MS = 180000;
+
+/**
+ * Hard process cap for `durationSec` of audio: at least the base cap,
+ * scaled at 3 s of wall time per audio second (slow WASM + GTCRN
+ * cascade on a phone), ceiling PROCESS_TIMEOUT_MAX_MS.
+ * @param {number} durationSec
+ * @returns {number} ms
+ */
+export function processTimeoutMs(durationSec) {
+  const scaled = Number.isFinite(durationSec) && durationSec > 0
+    ? Math.ceil(durationSec * 3000)
+    : 0;
+  return Math.min(PROCESS_TIMEOUT_MAX_MS, Math.max(PROCESS_TIMEOUT_MS, scaled));
+}
 
 function createAbortError() {
   return typeof DOMException !== 'undefined'
@@ -430,16 +459,36 @@ export async function separateStems(channelData, sampleRate, options = {}) {
 
   return new Promise((resolve, reject) => {
     _activeRequestId = requestId;
-    let lastProgressAt = Date.now();
+    const startedAt = Date.now();
+    let lastProgressAt = startedAt;
+    let lastRealProgressAt = startedAt;
     let settled = false;
     let cancelPosted = false;
     let cancelGraceTimer = null;
-    const timer = setTimeout(() => {
-      finish(() => {
-        resetStemSeparation();
-        reject(new Error('[VIP][StemSeparation] processing timeout'));
-      });
-    }, PROCESS_TIMEOUT_MS);
+    // Progress-extended, duration-scaled cap: the deadline is
+    // lastRealProgress + PROCESS_TIMEOUT_MS, bounded by the hard cap for
+    // this file's duration. Healthy progress keeps a long job alive;
+    // heartbeats alone do not move lastRealProgressAt, so they cannot
+    // extend the cap. The 45 s stall watchdog below remains the
+    // fail-fast for a silent worker.
+    const hardCapMs = processTimeoutMs(
+      transferred.numberOfFrames / Math.max(1, transferred.sampleRate),
+    );
+    let timer = null;
+    const armDeadline = () => {
+      if (timer != null) clearTimeout(timer);
+      const deadline = Math.min(
+        startedAt + hardCapMs,
+        lastRealProgressAt + PROCESS_TIMEOUT_MS,
+      );
+      timer = setTimeout(() => {
+        finish(() => {
+          resetStemSeparation();
+          reject(new Error('[VIP][StemSeparation] processing timeout'));
+        });
+      }, Math.max(0, deadline - Date.now()));
+    };
+    armDeadline();
     // Fail fast when the worker goes silent mid-job (common "stuck at ~55%" UX).
     const stallWatch = setInterval(() => {
       if (Date.now() - lastProgressAt < PROGRESS_STALL_MS) return;
@@ -480,11 +529,17 @@ export async function separateStems(channelData, sampleRate, options = {}) {
       // Ignore stale messages from a prior/cancelled requestId.
       if (!m || typeof m !== 'object' || m.requestId !== requestId) return;
       if (m.type === 'progress' || m.type === 'stage') {
-        lastProgressAt = Date.now();
+        lastProgressAt = lastRealProgressAt = Date.now();
+        armDeadline();
         try { onProgress?.(m); } catch { /* UI callbacks must not strand worker settlement */ }
       } else if (m.type === 'heartbeat') {
         // Long model fetch/compile: alive, but no progress to report.
-        lastProgressAt = Date.now();
+        // Credit only within HEARTBEAT_CREDIT_MS of real progress, so a
+        // hung inference emitting load heartbeats cannot mask the 45 s
+        // stall watchdog forever (landing parity).
+        if (Date.now() - lastRealProgressAt < HEARTBEAT_CREDIT_MS) {
+          lastProgressAt = Date.now();
+        }
       } else if (m.type === 'stems') {
         // Late stems after user cancel must not become a false "complete" output.
         if (signal?.aborted || cancelPosted) {
@@ -553,7 +608,16 @@ export async function separateStems(channelData, sampleRate, options = {}) {
       } else if (m.type === 'cancelled') {
         finish(() => reject(abortError()));
       } else if (m.type === 'error') {
-        finish(() => reject(new Error(m.message || 'Separation failed')));
+        const error = new Error(m.message || 'Separation failed');
+        if (m.code) error.code = m.code;
+        finish(() => {
+          // A worker timeout means a hung run was abandoned inside that
+          // worker; recycle it so a retry starts clean instead of
+          // queueing behind — or running concurrently with — the hung
+          // run on the same WASM session (ProcessingOrchestrator parity).
+          if (m.code === 'VIP_TIMEOUT') recycleWorker(w, error);
+          reject(error);
+        });
       }
     };
     const onErr = (e) => {
@@ -675,4 +739,5 @@ export default {
   resetStemSeparation,
   cancelStemSeparation,
   clearStemCache,
+  processTimeoutMs,
 };

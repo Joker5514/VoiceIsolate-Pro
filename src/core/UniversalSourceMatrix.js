@@ -61,6 +61,62 @@ export function estimateUsmWorkingBytes(length, config = {}) {
   return 4 * (spectral + (stems + 1) * length + 2 * fftSize);
 }
 
+/**
+ * Preflight plan for a separation: does it fit the working-memory budget
+ * in one pass, and if not, how does it split? Long inputs used to hit a
+ * hard refuse at ~124 s @48 kHz (768 MB of whole-spectrogram matrices)
+ * with no path forward. Callers can now show the split up front, and
+ * {@link separateUniversalChunked} executes it.
+ * @param {number} length samples
+ * @param {number} [sampleRate]
+ * @param {USMConfig & { maxWorkingBytes?: number, chunkOverlapSec?: number }} [config]
+ * @returns {{ durationSec: number, estimatedBytes: number,
+ *   maxWorkingBytes: number, needsChunking: boolean,
+ *   maxSinglePassSec: number, chunkSamples: number, overlapSamples: number,
+ *   chunks: Array<{ start: number, end: number }> }}
+ */
+export function planUsmSeparation(length, sampleRate = SAMPLE_RATE, config = {}) {
+  const sr = sampleRate || SAMPLE_RATE;
+  const fftSize = config.fftSize || USM_FFT_SIZE;
+  const hopSize = config.hopSize || USM_HOP_SIZE;
+  const maxWorkingBytes = config.maxWorkingBytes ?? USM_MAX_WORKING_BYTES;
+  const estimatedBytes = estimateUsmWorkingBytes(length, { ...config, fftSize, hopSize });
+  const perSecond = Math.max(1, estimateUsmWorkingBytes(sr, { ...config, fftSize, hopSize }));
+  const maxSinglePassSec = Math.floor(maxWorkingBytes / perSecond);
+  const needsChunking = estimatedBytes > maxWorkingBytes;
+  // Chunk at 90% of the budget so estimate rounding never re-trips the
+  // single-pass refuse inside a chunk.
+  let chunkSamples = Math.max(1, Math.floor((maxWorkingBytes * 0.9 / perSecond) * sr));
+  while (chunkSamples > 1
+    && estimateUsmWorkingBytes(chunkSamples, { ...config, fftSize, hopSize }) > maxWorkingBytes) {
+    chunkSamples = Math.floor(chunkSamples * 0.9);
+  }
+  const overlapSec = Number.isFinite(config.chunkOverlapSec) ? config.chunkOverlapSec : 2;
+  const overlapSamples = needsChunking
+    ? Math.min(Math.floor(chunkSamples / 4), Math.max(0, Math.round(overlapSec * sr)))
+    : 0;
+  const chunks = [];
+  if (!needsChunking || length <= chunkSamples) {
+    chunks.push({ start: 0, end: length });
+  } else {
+    const hop = Math.max(1, chunkSamples - overlapSamples);
+    for (let start = 0; start < length; start += hop) {
+      chunks.push({ start, end: Math.min(length, start + chunkSamples) });
+      if (start + chunkSamples >= length) break;
+    }
+  }
+  return {
+    durationSec: length / sr,
+    estimatedBytes,
+    maxWorkingBytes,
+    needsChunking,
+    maxSinglePassSec,
+    chunkSamples,
+    overlapSamples,
+    chunks,
+  };
+}
+
 /** @typedef {{ mode?: 'auto'|'query', numSources?: number, queries?: string[], sampleRate?: number, fftSize?: number, hopSize?: number, nmfIterations?: number, seed?: number }} USMConfig */
 
 /** @typedef {{ id: string, label: string, mask: Float32Array, pcm: Float32Array, confidence: number, quality: 'high'|'medium'|'low', method: string }} USMSource */
@@ -617,7 +673,9 @@ export function separateUniversal(samples, sampleRate = SAMPLE_RATE, config = {}
     const maxSec = Math.floor(maxBytes / Math.max(1, perSecond));
     throw new RangeError(
       `[VIP][USM] ${(pcm.length / sr).toFixed(0)} s needs ~${Math.ceil(needBytes / 1048576)} MB of working memory; `
-      + `source separation is limited to about ${maxSec} s at this setting.`,
+      + `single-pass source separation is limited to about ${maxSec} s at this setting. `
+      + `Split the file into ≤${maxSec} s segments, or use chunked separation `
+      + '(separateUniversalChunked), which windows long inputs automatically.',
     );
   }
 
@@ -691,6 +749,106 @@ export function separateUniversal(samples, sampleRate = SAMPLE_RATE, config = {}
 }
 
 /**
+ * Separate arbitrarily long mono PCM by windowing it into budget-sized
+ * chunks (see {@link planUsmSeparation}) with overlap crossfades, instead
+ * of refusing past ~124 s @48 kHz. Each chunk runs the exact single-pass
+ * {@link separateUniversal}; stems are stitched by label (query labels
+ * are stable across chunks; auto/NMF labels are centroid-derived, with
+ * index as fallback — component identity across distant chunks is
+ * therefore approximate in auto mode, and `method` says so). Chunk masks
+ * are not retained (mask: null): a full-length mask per source is the
+ * memory this exists to avoid. Inputs that fit delegate unchanged.
+ * @param {Float32Array} samples
+ * @param {number} [sampleRate]
+ * @param {USMConfig & { maxWorkingBytes?: number, chunkOverlapSec?: number }} [config]
+ * @param {{ onProgress?: (fraction: number, chunk: number, chunks: number) => void }} [opts]
+ * @returns {USMResult & { chunked?: boolean, chunks?: number }}
+ */
+export function separateUniversalChunked(samples, sampleRate = SAMPLE_RATE, config = {}, opts = {}) {
+  if (!(samples instanceof Float32Array) && !ArrayBuffer.isView(samples)) {
+    throw new TypeError('[VIP][USM] samples must be a Float32Array');
+  }
+  const pcm = samples instanceof Float32Array ? samples : new Float32Array(samples);
+  const sr = sampleRate || SAMPLE_RATE;
+  const plan = planUsmSeparation(pcm.length, sr, config);
+  if (!plan.needsChunking) {
+    const result = separateUniversal(pcm, sr, config);
+    opts.onProgress?.(1, 1, 1);
+    return { ...result, chunked: false, chunks: 1 };
+  }
+  const fftSize = config.fftSize || USM_FFT_SIZE;
+  if (plan.chunkSamples < fftSize * 2) {
+    throw new RangeError(
+      `[VIP][USM] working-memory budget (${Math.ceil(plan.maxWorkingBytes / 1048576)} MB) `
+      + `is too small to chunk ${(pcm.length / sr).toFixed(0)} s of audio: a chunk would be `
+      + `${(plan.chunkSamples / sr).toFixed(2)} s. Raise maxWorkingBytes or split the file `
+      + `into ≤${plan.maxSinglePassSec} s segments.`,
+    );
+  }
+  const { chunks, overlapSamples } = plan;
+  /** @type {Array<{id:string,label:string,pcm:Float32Array,confidence:number,quality:string,method:string}>|null} */
+  let stitched = null;
+  const weights = new Float32Array(pcm.length);
+  let method = 'classical-nmf';
+  for (let c = 0; c < chunks.length; c++) {
+    const { start, end } = chunks[c];
+    const result = separateUniversal(pcm.subarray(start, end), sr, config);
+    method = result.method;
+    if (!stitched) {
+      stitched = result.sources.map((s) => ({
+        id: s.id,
+        label: s.label,
+        pcm: new Float32Array(pcm.length),
+        confidence: s.confidence,
+        quality: s.quality,
+        method: s.method,
+      }));
+    }
+    // Match this chunk's sources onto the stitched set: exact label first
+    // (unused slots only), then same index.
+    const used = new Set();
+    const mapping = result.sources.map((s, i) => {
+      let idx = stitched.findIndex((t, j) => !used.has(j) && t.label === s.label);
+      if (idx < 0 && i < stitched.length && !used.has(i)) idx = i;
+      if (idx >= 0) used.add(idx);
+      return idx;
+    });
+    const len = end - start;
+    for (let i = 0; i < len; i++) {
+      // Linear crossfade across the overlap with the previous chunk;
+      // unity elsewhere. Weights are shared by every source.
+      let w = 1;
+      if (c > 0 && overlapSamples > 0 && i < overlapSamples) w = (i + 1) / (overlapSamples + 1);
+      if (c < chunks.length - 1 && overlapSamples > 0 && i >= len - overlapSamples) {
+        w = Math.min(w, (len - i) / (overlapSamples + 1));
+      }
+      weights[start + i] += w;
+      for (let s = 0; s < result.sources.length; s++) {
+        const idx = mapping[s];
+        if (idx >= 0) stitched[idx].pcm[start + i] += result.sources[s].pcm[i] * w;
+      }
+    }
+    opts.onProgress?.((c + 1) / chunks.length, c + 1, chunks.length);
+  }
+  for (const source of stitched) {
+    for (let i = 0; i < pcm.length; i++) {
+      if (weights[i] > 0) source.pcm[i] /= weights[i];
+    }
+    source.mask = null;
+  }
+  const bins = Math.floor(fftSize / 2) + 1;
+  const hopSize = config.hopSize || USM_HOP_SIZE;
+  return {
+    sources: stitched,
+    shape: { frames: paddedFrameCount(pcm.length, fftSize, hopSize), bins },
+    method: `${method}-chunked`,
+    stft: null,
+    chunked: true,
+    chunks: chunks.length,
+  };
+}
+
+/**
  * Mix sources with mute / solo / gain (linear gain, not dB).
  * Live-Mix contract: pure sample math — no ML, no STFT.
  *
@@ -742,6 +900,8 @@ export function maskPartitionError(masks, frames, bins) {
 
 export default {
   separateUniversal,
+  separateUniversalChunked,
+  planUsmSeparation,
   mixSources,
   dbToGain,
   computeStft,
