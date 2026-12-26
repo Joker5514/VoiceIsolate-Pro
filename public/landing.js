@@ -234,6 +234,9 @@ let exportScrollArmed = true;
 let processPlan = null;
 let processWatch = null;
 let lastProcessProgress = 0;
+/** Last diag progress milestone logged (0/25/50/75/100), per Process run. */
+let lastLoggedProgressMilestone = -1;
+let processStartedAt = 0;
 const PROCESS_STALL_MS = 45000;
 const MODEL_LOAD_MAX_MS = 180000;
 let lastRealProgress = 0;
@@ -532,6 +535,10 @@ function toggleComparison() {
 }
 
 function failProcessing(error) {
+  // Terminal diag: Dec 26 stems log ended at ort.provider with no outcome
+  // line — failure/success were never logged, so a stall was indistinguishable
+  // from a finished-but-unseen result.
+  vipLog('error', 'process.failed', { message: String(error?.message || error || 'unknown') });
   clearProcessWatch();
   releaseProcessingGateHold();
   processingInFlight = false;
@@ -1227,16 +1234,28 @@ function getWorker() {
             msg.label || `Loading ${msg.modelId || 'model'}…`,
             { updateJobLabel: false },
           );
-        } else if (msg.stage === 'separate') {
+        } else if (msg.stage === 'separate' || msg.stage === 'separate-fused') {
+          // Worker posts 'separate-fused' on the production fused chain;
+          // unhandled, the UI/diag stayed on model-load for the whole run.
+          vipLog('info', 'process.stage', { stage: msg.stage, modelId: msg.modelId || null });
           quickClean.setState('processing', 'Processing locally. Cancel leaves your source file unchanged.');
           stageEnd('model_load');
           stageStart('isolate');
           setProcStage('separate', msg.percent ?? 0, currentJobLabel);
+        } else if (msg.stage) {
+          vipLog('info', 'process.stage', { stage: msg.stage, modelId: msg.modelId || null });
         }
         break;
-      case 'progress':
-        if (!stale) setProgress(msg.percent);
+      case 'progress': {
+        if (stale) break;
+        setProgress(msg.percent);
+        const milestone = Math.floor((msg.percent || 0) / 25) * 25;
+        if (milestone > lastLoggedProgressMilestone) {
+          lastLoggedProgressMilestone = milestone;
+          vipLog('info', 'process.progress', { percent: msg.percent });
+        }
         break;
+      }
       case 'stems':
         onStems(msg);
         break;
@@ -2195,6 +2214,9 @@ async function onProcess() {
     return;
   }
   processingInFlight = true;
+  processStartedAt = Date.now();
+  lastLoggedProgressMilestone = -1;
+  vipLog('info', 'process.start', { strategy: 'full' });
   holdProcessingGate();
   try {
     // VIP-005: last check before the chain is captured — analysis may have
@@ -2269,7 +2291,8 @@ async function onProcess() {
       speakerDetectAbort?.abort();
       worker?.terminate();
       worker = null;
-      failProcessing(new Error('The worker stopped responding. Retry Process.'));
+      vipLog('error', 'process.stalled', { stallMs: Date.now() - lastProcessProgress, elapsedMs: Date.now() - processStartedAt });
+      failProcessing(new Error('The worker stopped responding (possible WebGPU stall). Retry Process — it will reload the model.'));
     }, 5000);
     const readyWorker = await ensureWorkerReady();
     if (readyWorker !== worker) throw new Error('Local ML worker was replaced before processing.');
@@ -2280,6 +2303,9 @@ async function onProcess() {
       frames: transferred.numberOfFrames,
       decodedPcmBytes: transferred.numberOfChannels * transferred.numberOfFrames * 4,
       strategy: 'full',
+      // Hash + copy + worker-ready wait before transfer (70 s in the
+      // Dec 26 log) — measured so the gap is attributable next time.
+      elapsedSinceProcessStartMs: Date.now() - processStartedAt,
     });
     readyWorker.postMessage({ type: 'process', requestId: id, modelIds: [...modelIds],
       channelData, sampleRate: transferred.sampleRate,
@@ -2355,6 +2381,12 @@ function ensureMixer() {
 }
 
 async function installStems({ requestId, clean, noise, sampleRate, passthrough, _cacheKey, gtcrn, route }) {
+  vipLog('info', 'stems.received', {
+    frames: clean?.[0]?.length || 0,
+    channels: clean?.length || 0,
+    sampleRate: sampleRate || null,
+    passthrough: Boolean(passthrough),
+  });
   clearProcessWatch();
   processingInFlight = false;
   stageEnd('isolate');
