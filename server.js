@@ -8,9 +8,10 @@
 'use strict';
 
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import { readFileSync, existsSync } from 'fs';
 import { fileURLToPath } from 'url';
-import { dirname, join } from 'path';
+import { basename, dirname, join } from 'path';
 import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import apiRouter, { startOutboxDrain } from './api-routes/index.js';
@@ -40,14 +41,22 @@ app.use('/api', apiRouter);
 // ── Optional Blob fallback for unshipped models not present locally (e.g. Demucs) ──
 // Shipped isolation and diarization ONNX files are served from public/ below.
 // This proxy only runs when the local file is missing; a blocked Blob store will 403.
+// Bare model filenames only: no separators, no parent refs, no leading dot.
+// Anything else is rejected before it can reach a filesystem path or the
+// upstream Blob URL (CodeQL js/path-injection, alert #8).
+const MODEL_FILENAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.onnx$/;
+
 async function proxyOnnxFromBlob(req, res, next) {
   const filename = req.params.filename;
   if (!filename || !filename.endsWith('.onnx')) return next();
+  if (!MODEL_FILENAME_RE.test(filename) || filename.includes('..') || basename(filename) !== filename) {
+    return res.status(400).json({ error: 'Invalid model filename' });
+  }
   const localPath = join(__dirname, 'public', 'app', 'models', filename);
   const altLocal = join(__dirname, 'public', 'models', filename);
   if (existsSync(localPath) || existsSync(altLocal)) return next();
   try {
-    const upstream = await fetch(`${BLOB_MODEL_BASE.replace(/\/$/, '')}/${filename}`);
+    const upstream = await fetch(`${BLOB_MODEL_BASE.replace(/\/$/, '')}/${encodeURIComponent(filename)}`);
     if (!upstream.ok) return res.status(upstream.status).json({ error: `Model not found: ${filename}` });
     res.setHeader('Content-Type', 'application/octet-stream');
     res.setHeader('Cache-Control', 'public, max-age=86400');
@@ -62,8 +71,19 @@ async function proxyOnnxFromBlob(req, res, next) {
   }
 }
 
-app.get('/app/models/:filename', proxyOnnxFromBlob);
-app.get('/models/:filename', proxyOnnxFromBlob);
+// The proxy performs an upstream fetch + stream per request, so it gets its
+// own rate limit (CodeQL js/missing-rate-limiting, alert #9). Generous enough
+// for a client pulling every shipped model; static files stay unlimited.
+const modelProxyLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: Number(process.env.MODEL_PROXY_RATE_LIMIT_MAX) || 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many model requests. Try again later.' },
+});
+
+app.get('/app/models/:filename', modelProxyLimiter, proxyOnnxFromBlob);
+app.get('/models/:filename', modelProxyLimiter, proxyOnnxFromBlob);
 
 // ── Model files caching ──────────────────────────────────────────────────
 app.use('/app/models', express.static(join(__dirname, 'public', 'app', 'models'), {

@@ -33,16 +33,34 @@ describe('Production routing safety', () => {
     expect(apiRewrite).toBeUndefined();
   });
 
-  test('SPA catch-all leaves /api/* and /health to 404 instead of serving the homepage', () => {
-    const rule = (vercel.rewrites || []).find((r) => r.destination === '/index.html');
-    expect(rule).toBeDefined();
-    const re = new RegExp(`^${rule.source}$`);
-    for (const p of ['/api', '/api/', '/api/checkout', '/api/health', '/health', '/health/']) {
-      expect({ p, rewritten: re.test(p) }).toEqual({ p, rewritten: false });
-    }
-    for (const p of ['/', '/pricing', '/apiary', '/healthy']) {
-      expect({ p, rewritten: re.test(p) }).toEqual({ p, rewritten: true });
-    }
+  test('no SPA catch-all: unknown paths are real 404s, not soft-200 homepage', () => {
+    // The landing is a static multi-page site (/, /app/, /download/,
+    // /privacy/) with no client-side routing, so a catch-all rewrite to
+    // /index.html only manufactured soft-404s (Dec 26 2026 audit M7).
+    const catchAll = (vercel.rewrites || []).find((r) => r.destination === '/index.html');
+    expect(catchAll).toBeUndefined();
+    // Vercel serves public/404.html with a 404 status for unknown paths.
+    const notFound = fs.readFileSync(path.join(ROOT, 'public/404.html'), 'utf8');
+    expect(notFound).toMatch(/404/);
+    expect(notFound).toMatch(/href="\/app\/"/);
+    // Directory routes without trailing slash redirect instead of 404ing.
+    const redirects = Object.fromEntries((vercel.redirects || []).map((r) => [r.source, r.destination]));
+    expect(redirects['/app']).toBe('/app/');
+    expect(redirects['/privacy']).toBe('/privacy/');
+    expect(redirects['/download']).toBe('/download/');
+  });
+
+  test('sitemap lists only real routes and robots.txt points at it', () => {
+    const sitemap = fs.readFileSync(path.join(ROOT, 'public/sitemap.xml'), 'utf8');
+    const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+    expect(locs).toEqual([
+      'https://voice-isolate-pro.vercel.app/',
+      'https://voice-isolate-pro.vercel.app/app/',
+      'https://voice-isolate-pro.vercel.app/download/',
+      'https://voice-isolate-pro.vercel.app/privacy/',
+    ]);
+    const robots = fs.readFileSync(path.join(ROOT, 'public/robots.txt'), 'utf8');
+    expect(robots).toContain('Sitemap: https://voice-isolate-pro.vercel.app/sitemap.xml');
   });
 
   test('COOP/COEP isolation headers remain configured', () => {

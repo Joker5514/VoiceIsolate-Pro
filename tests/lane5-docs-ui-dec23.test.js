@@ -25,7 +25,12 @@ test('privacy draft page exists, script-free, owner-review marked, linked', () =
   expect(page).toMatch(/Google Drive/);
   expect(read('public/index.html')).toContain('href="/privacy/"');
   const vercel = JSON.parse(read('vercel.json'));
-  expect(vercel.rewrites[0].source).toContain('privacy/');
+  // No SPA catch-all may swallow /privacy/ (removed Dec 26 2026); the bare
+  // /privacy path redirects to the real page instead.
+  expect((vercel.rewrites || []).find((r) => r.destination === '/index.html')).toBeUndefined();
+  expect(vercel.redirects).toContainEqual(
+    expect.objectContaining({ source: '/privacy', destination: '/privacy/' }),
+  );
 });
 
 test('CSP: no unsafe-inline scripts on any path; blueprint/docs script-free', () => {
