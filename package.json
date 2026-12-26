@@ -148,7 +148,7 @@
     "test:video-export": "node scripts/video-export-smoke.cjs"
   },
   "devDependencies": {
-    "@capacitor/android": "^8.7.1",
+    "@capacitor/android": "^8.7.2",
     "@capacitor/cli": "^8.7.1",
     "@capacitor/ios": "^8.7.1",
     "@electron/notarize": "^2.5.0",
