@@ -40,8 +40,13 @@ describe('Engineer shell shared by web, Android, and desktop', () => {
     const cap = JSON.parse(read('capacitor.config.json'));
     expect(cap.webDir).toBe('build');
     const prepare = read('scripts/prepare-android-complete.mjs');
-    expect(prepare).toContain('app/workstation-premium.css');
-    expect(prepare).toContain('fonts/Geist-Variable.woff2');
+    // Required shell files come from the SHARED_ASSETS single source
+    // (hash-platform-assets.mjs), merged into prepare's required set.
+    expect(prepare).toContain("import { SHARED_ASSETS } from './hash-platform-assets.mjs'");
+    expect(prepare).toContain('...SHARED_ASSETS');
+    const shared = read('scripts/hash-platform-assets.mjs');
+    expect(shared).toContain("'app/workstation-premium.css'");
+    expect(shared).toContain("'fonts/Geist-Variable.woff2'");
   });
 
   test('Electron packages build/ and serves it on vip://', () => {
