@@ -74,7 +74,7 @@ jobs:
           node-version: '24'
       - name: Install Vercel CLI
         if: steps.tip.outputs.current == 'true' && env.VERCEL_TOKEN != ''
-        run: npm install -g vercel
+        run: npm install -g vercel@69.10.0
       - name: Pull Vercel Environment
         if: steps.tip.outputs.current == 'true' && env.VERCEL_TOKEN != ''
         run: vercel pull --yes --environment=production --token=$VERCEL_TOKEN
