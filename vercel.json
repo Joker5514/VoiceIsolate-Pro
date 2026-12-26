@@ -16,6 +16,21 @@
       "permanent": false
     },
     {
+      "source": "/privacy",
+      "destination": "/privacy/",
+      "permanent": false
+    },
+    {
+      "source": "/download",
+      "destination": "/download/",
+      "permanent": false
+    },
+    {
+      "source": "/blueprint",
+      "destination": "/blueprint/",
+      "permanent": false
+    },
+    {
       "source": "/download/VoiceIsolate-Pro-android-debug.apk",
       "destination": "https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk",
       "permanent": false
@@ -44,12 +59,6 @@
       "source": "/download/VoiceIsolate-Pro-24.0.0-win-x64.exe",
       "destination": "https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v24.0.0/VoiceIsolate-Pro-24.0.0-win-x64.exe",
       "permanent": false
-    }
-  ],
-  "rewrites": [
-    {
-      "source": "/((?!api(?:/|$)|health(?:/|$)|app/|blueprint/|docs/|privacy/|download/|lib/|src/|.*\\.[a-zA-Z0-9]+$).*)",
-      "destination": "/index.html"
     }
   ],
   "headers": [
