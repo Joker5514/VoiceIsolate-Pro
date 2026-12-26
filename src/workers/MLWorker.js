@@ -107,6 +107,8 @@ let _processChain = Promise.resolve();
 const _runQueues = Object.create(null);
 /** Queued+running count per queue key; 0 lets a run start synchronously. */
 const _runQueueDepth = Object.create(null);
+/** Queue generation per key; bumped when a hung run is abandoned (below). */
+const _runQueueGeneration = Object.create(null);
 
 /** Actual backend used to compile each sessionKey ('webgpu' | 'wasm'). */
 const SESSION_BACKENDS = Object.create(null);
@@ -136,6 +138,39 @@ function inferenceQueueKey(sessionKey) {
 }
 
 /**
+ * Abandon the inference queue(s) a timed-out self-test was running on.
+ * withTimeout only stops WAITING for the hung run — queuedSessionRun's
+ * finally never executes while session.run never settles, so the queue
+ * tail/depth stay held. On WASM every model shares '__wasm_global__', so
+ * one hung first run poisoned every later inference in this worker:
+ * Engineer retries (that host does not recycle on a plain worker error)
+ * timed out at the self-test forever, and an optional lane's caught
+ * timeout (ina/gtcrn) left the main chain queued behind the hung run
+ * until the host stall watchdog killed the job. Resetting the queue lets
+ * the next run start; the abandoned run, if it ever settles, finds its
+ * generation stale and cannot steal the new queue's depth. This mirrors
+ * the WebGPU self-test fallback, which already runs WASM while the hung
+ * WebGPU run is outstanding.
+ * @param {string|string[]} sessionKeys
+ */
+function abandonHungInferenceRuns(sessionKeys) {
+  for (const sessionKey of [].concat(sessionKeys || [])) {
+    const key = inferenceQueueKey(sessionKey);
+    _runQueueGeneration[key] = (_runQueueGeneration[key] || 0) + 1;
+    _runQueueDepth[key] = 0;
+    _runQueues[key] = Promise.resolve();
+  }
+}
+
+/** .catch handler for timeout-bounded self-tests: abandon, then rethrow. */
+function abandonOnSelfTestTimeout(sessionKeys) {
+  return (err) => {
+    if (err?.code === 'VIP_TIMEOUT') abandonHungInferenceRuns(sessionKeys);
+    throw err;
+  };
+}
+
+/**
  * Inference loops only await ORT promises, which settle as microtasks, so a
  * 'cancel' message (a macrotask) was not dispatched until the whole file had
  * been processed. The host's 1.5 s cancel grace then expired and recycled the
@@ -158,6 +193,7 @@ async function cancellationPoint(requestId) {
 async function queuedSessionRun(sessionKey, session, feeds, requestId) {
   checkCancelled(requestId);
   const key = inferenceQueueKey(sessionKey);
+  const generation = _runQueueGeneration[key] || 0;
   const depth = _runQueueDepth[key] || 0;
   _runQueueDepth[key] = depth + 1;
   let release;
@@ -183,7 +219,9 @@ async function queuedSessionRun(sessionKey, session, feeds, requestId) {
     checkCancelled(requestId);
     return result;
   } finally {
-    _runQueueDepth[key] -= 1;
+    // A run abandoned after a self-test timeout (abandonHungInferenceRuns)
+    // must not decrement the replacement queue's depth if it settles late.
+    if ((_runQueueGeneration[key] || 0) === generation) _runQueueDepth[key] -= 1;
     release();
   }
 }
@@ -607,7 +645,8 @@ async function runSelfTestForModel(entry, { force = false } = {}) {
   }
   if (entry.composite) {
     const sessions = await getCompositeSessions(entry, null);
-    const verdict = await withTimeout(runWorkerSelfTest(entry, sessions), SELF_TEST_TIMEOUT_MS, `Self-test ${entry.id}`);
+    const verdict = await withTimeout(runWorkerSelfTest(entry, sessions), SELF_TEST_TIMEOUT_MS, `Self-test ${entry.id}`)
+      .catch(abandonOnSelfTestTimeout(Object.values(entry.parts || {})));
     if (!recordSelfTestVerdict(entry, verdict)) {
       throw new Error(`[VIP][MLWorker] Self-test failed for '${entry.id}': ${verdict.reason}`);
     }
@@ -618,7 +657,13 @@ async function runSelfTestForModel(entry, { force = false } = {}) {
     const recorded = MODEL_CAPABILITIES[entry.id]?.selfTest;
     if (recorded) return recorded;
   }
-  const verdict = await withTimeout(runWorkerSelfTest(entry, session), SELF_TEST_TIMEOUT_MS, `Self-test ${entry.id}`);
+  const verdict = await withTimeout(runWorkerSelfTest(entry, session), SELF_TEST_TIMEOUT_MS, `Self-test ${entry.id}`)
+    .catch((err) => {
+      // A forced re-test that hangs leaves a published session whose queue
+      // is held by the hung run — unpublish it like a hard verdict failure.
+      if (err?.code === 'VIP_TIMEOUT') delete SESSIONS[entry.id];
+      return abandonOnSelfTestTimeout(entry.id)(err);
+    });
   if (!recordSelfTestVerdict(entry, verdict)) {
     delete SESSIONS[entry.id];
     throw new Error(`[VIP][MLWorker] Self-test failed for '${entry.id}': ${verdict.reason}`);
@@ -1188,6 +1233,7 @@ async function createSessionFromBytes(entry, bytes, sessionKey) {
     );
     self.postMessage({
       type: 'stage',
+      requestId: ACTIVE_REQUEST_ID,
       stage: 'ort-fallback',
       percent: 0,
       label: kind === 'device-loss'
@@ -1214,8 +1260,9 @@ async function createSessionFromBytes(entry, bytes, sessionKey) {
  * a first inference that never settles is a device/driver hang, and the
  * hung run may still hold the GPU, so no later WebGPU session is trusted).
  * A WASM timeout, or any non-timeout verdict failure, throws visibly.
- * The hung promise is abandoned, never awaited again; its queue slot was
- * released by queuedSessionRun's finally, so the WASM retry can proceed.
+ * The hung promise is abandoned, never awaited again, and its inference
+ * queue is reset (abandonHungInferenceRuns) so the retry — and every
+ * later run sharing the WASM queue — can proceed.
  */
 async function selfTestSessionOrFallback(entry, session, bytes, sessionKey) {
   let verdict;
@@ -1226,6 +1273,7 @@ async function selfTestSessionOrFallback(entry, session, bytes, sessionKey) {
       `Self-test ${entry.id}`,
     );
   } catch (err) {
+    if (err?.code === 'VIP_TIMEOUT') abandonHungInferenceRuns(sessionKey);
     if (err?.code !== 'VIP_TIMEOUT' || SESSION_BACKENDS[sessionKey] !== 'webgpu') throw err;
     console.warn(
       '[VIP][MLWorker] WebGPU self-test timed out; worker-wide WASM retry for',
@@ -1236,6 +1284,10 @@ async function selfTestSessionOrFallback(entry, session, bytes, sessionKey) {
     _wasmSessionKeys[sessionKey] = true;
     self.postMessage({
       type: 'stage',
+      // Hosts drop stage messages without the active requestId as stale
+      // (landing) / unmatched (Engineer) — carry it so the fallback is
+      // logged and credited instead of silently lost.
+      requestId: ACTIVE_REQUEST_ID,
       stage: 'ort-fallback',
       percent: 0,
       label: 'WebGPU inference stalled — local WASM retry',
@@ -1254,7 +1306,7 @@ async function selfTestSessionOrFallback(entry, session, bytes, sessionKey) {
       runWorkerSelfTest(entry, wasmSession),
       SELF_TEST_TIMEOUT_MS,
       `Self-test ${entry.id} (WASM)`,
-    );
+    ).catch(abandonOnSelfTestTimeout(sessionKey));
     if (!recordSelfTestVerdict(entry, wasmVerdict)) {
       throw new Error(`[VIP][MLWorker] Self-test failed for '${entry.id}': ${wasmVerdict.reason}`);
     }
@@ -1995,7 +2047,8 @@ async function getCompositeSessions(entry, requestId) {
   // an unverified composite. Re-run the test instead.
   const recorded = MODEL_CAPABILITIES[entry.id];
   if (!recorded?.selfTest || recorded.state === 'unavailable') {
-    const verdict = await withTimeout(runWorkerSelfTest(entry, sessions), SELF_TEST_TIMEOUT_MS, `Self-test ${entry.id}`);
+    const verdict = await withTimeout(runWorkerSelfTest(entry, sessions), SELF_TEST_TIMEOUT_MS, `Self-test ${entry.id}`)
+      .catch(abandonOnSelfTestTimeout(Object.values(entry.parts || {})));
     if (!recordSelfTestVerdict(entry, verdict)) {
       throw new Error(`[VIP][MLWorker] Self-test failed for '${entry.id}': ${verdict.reason}`);
     }
@@ -3159,6 +3212,9 @@ self.onmessage = async (event) => {
     self.postMessage({
       type: 'error',
       requestId: msg.requestId,
+      // Carry the code (e.g. VIP_TIMEOUT) so hosts can recycle a worker
+      // whose hung run was abandoned instead of retrying into it.
+      code: err?.code || null,
       message: err?.message || String(err),
     });
   }

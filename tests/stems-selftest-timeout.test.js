@@ -55,6 +55,47 @@ describe('hung startup self-test fails visibly instead of silent no-output', () 
   }, TIMEOUT);
 });
 
+/**
+ * Hang only the FIRST real session.run (inside queuedSessionRun, where a
+ * device hang actually sits), then let every later run proceed. The
+ * self-test timeout abandons that hung run; its queue slot must not stay
+ * held forever — on WASM every model shares the '__wasm_global__' queue,
+ * so a held slot poisons every later inference in the same worker
+ * (Engineer retries included: that host does not recycle on a plain
+ * worker 'error' the way landing does).
+ */
+function hangFirstSessionRun(code) {
+  const anchor = 'const result = await session.run(feeds);';
+  if (!code.includes(anchor)) throw new Error('[test] session.run anchor not found');
+  if (!code.includes('const SELF_TEST_TIMEOUT_MS = 45000;')) {
+    throw new Error('[test] SELF_TEST_TIMEOUT_MS anchor not found');
+  }
+  // 8 s, not 300 ms: the retry's legitimate WASM self-test must fit
+  // inside the bound (it takes ~1 s in this harness).
+  return code
+    .replace('const SELF_TEST_TIMEOUT_MS = 45000;', 'const SELF_TEST_TIMEOUT_MS = 8000;')
+    .replace(
+      anchor,
+      `if (!self.__vipHangFirstRun) { self.__vipHangFirstRun = 1; await new Promise(() => {}); }\n    ${anchor}`,
+    );
+}
+
+describe('hung first session.run does not poison the inference queue', () => {
+  let worker;
+  beforeAll(async () => {
+    worker = await createMlWorker({ patchSource: hangFirstSessionRun });
+  }, TIMEOUT);
+
+  test('first separate times out visibly, retry in same worker produces stems', async () => {
+    const v = S.talker({ seconds: 1, seed: 5 });
+    await expect(worker.separate([v.signal], { modelIds: ['bsrnn_vocals'] }))
+      .rejects.toThrow(/Self-test bsrnn_vocals timed out after 8000ms/);
+    const retry = await worker.separate([v.signal], { modelIds: ['bsrnn_vocals'] });
+    expect(retry.clean?.[0]?.length).toBeGreaterThan(0);
+    expect(retry.noise?.[0]?.length).toBe(retry.clean[0].length);
+  }, TIMEOUT);
+});
+
 describe('source contracts', () => {
   const workerSrc = fs.readFileSync(path.join(ROOT, 'src/workers/MLWorker.js'), 'utf8');
   const landingSrc = fs.readFileSync(path.join(ROOT, 'public/landing.js'), 'utf8');
@@ -72,6 +113,26 @@ describe('source contracts', () => {
     expect(calls).toHaveLength(0);
     const bounded = workerSrc.match(/withTimeout\(\s*\n?\s*runWorkerSelfTest\(/g) || [];
     expect(bounded.length).toBeGreaterThanOrEqual(4);
+  });
+
+  test('self-test timeout abandons the hung inference queue', () => {
+    expect(workerSrc).toMatch(/function abandonHungInferenceRuns\(/);
+    expect(workerSrc).toMatch(/abandonOnSelfTestTimeout\(Object\.values\(entry\.parts/);
+    expect(workerSrc).toMatch(/if \(err\?\.code === 'VIP_TIMEOUT'\) abandonHungInferenceRuns\(sessionKey\);/);
+    // Late-settling abandoned runs must not steal the new queue's depth.
+    expect(workerSrc).toMatch(/_runQueueGeneration\[key\] \|\| 0\) === generation/);
+  });
+
+  test('ort-fallback stage carries requestId so hosts do not drop it as stale', () => {
+    const fallbacks = workerSrc.match(/stage: 'ort-fallback'/g) || [];
+    const withRequestId = workerSrc.match(/requestId: ACTIVE_REQUEST_ID,\n\s+stage: 'ort-fallback'/g) || [];
+    expect(fallbacks.length).toBeGreaterThanOrEqual(2);
+    expect(withRequestId).toHaveLength(fallbacks.length);
+  });
+
+  test('worker error carries code; Engineer recycles on VIP_TIMEOUT', () => {
+    expect(workerSrc).toMatch(/code: err\?\.code \|\| null/);
+    expect(orchSrc).toMatch(/msg\.code === 'VIP_TIMEOUT'/);
   });
 
   test('Engineer heartbeat credit capped like landing', () => {
