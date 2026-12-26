@@ -99,6 +99,19 @@ describe('ESLint Configuration Validation', () => {
     expect(g).toHaveProperty('describe', 'readonly');
   });
 
+  test('should give Jest tests browser globals for page.evaluate callbacks', () => {
+    // Playwright callbacks and DOM stubs in tests reference window/document;
+    // without browser globals they false-positive no-undef. Scoped to
+    // tests/ only — src/ keeps its own (browser) block and strict rules.
+    const testBrowserConfig = config.find(
+      c => c.files && c.files.includes('tests/**/*.test.js')
+        && c.languageOptions && c.languageOptions.globals
+        && c.languageOptions.globals.window === 'readonly'
+        && !c.files.some(f => f.startsWith('src/')),
+    );
+    expect(testBrowserConfig).toBeDefined();
+  });
+
   test('should define ignore patterns for node_modules and demo', () => {
     // Flat config may have per-block ignores (e.g. SAM3 worker). Prefer the global ignore list.
     const ignoreConfig =

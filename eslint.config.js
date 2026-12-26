@@ -413,6 +413,15 @@ export default [
     },
   },
   {
+    // Jest tests also drive a real browser (Playwright page.evaluate() /
+    // addInitScript() callbacks) and stub DOM APIs, so browser globals
+    // (window, document, HTMLElement, FileReader, ...) are real there.
+    // Without them every such callback false-positives no-undef (63 hits,
+    // Dec 26 2026). Scoped to tests/ only — src/ rules are unchanged.
+    files: ['tests/**/*.test.js', 'tests/**/*.js', 'tests/**/*.cjs'],
+    languageOptions: { globals: { ...globals.browser } },
+  },
+  {
     // Browser-driving tools: page.evaluate()/addInitScript() callbacks and the
     // a11y probes run inside the page, so browser globals are real there.
     // scripts/lib/a11y-probes.js used to say `/* eslint-env browser */`. Flat
