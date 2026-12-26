@@ -51,6 +51,8 @@ yarn-error.log*
 
 # Generated quality-gate / Truth Pack report artifacts (regenerable by running the scripts)
 audio-truth-pack-results.json
+# Generated synthetic QA audio pack (scripts/quality/generate-qa-audio-pack.cjs)
+qa-audio-pack/
 scripts/quality/quality-gate-consolidated-report.json
 
 # vercel
