@@ -142,7 +142,7 @@ test('classic-worker mirror is generated from core (no DSP drift)', () => {
   const worker = fs.readFileSync(path.join(root, 'src/workers/GtcrnEnhancer.js'), 'utf8');
   const body = core
     .replace('export const GTCRN', 'const GTCRN')
-    .replace(/^export function /gm, 'function ')
+    .replace(/^export (async )?function /gm, '$1function ')
     .replace('export class GtcrnEnhancer', 'class GtcrnEnhancer')
     .replace('\nexport default GtcrnEnhancer;\n', '\n');
   const expected = '// GENERATED classic-worker wrapper from src/core/GtcrnEnhancer.js — do not hand-edit DSP here.\n'

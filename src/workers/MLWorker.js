@@ -485,8 +485,11 @@ async function runWorkerSelfTest(entry, sessionOrSessions) {
     // Behavioral: run the real helper on the fixture; no hash pin invented.
     try {
       if (entry.strategy === 'gtcrn') {
+        // No resample injection: the cascade default is the chunked
+        // speech resampler (see runGtcrnCascade). Self-test must exercise
+        // the same path production runs.
         const enh = new self.vipGtcrn.GtcrnEnhancer({ ort, session: { run: (f) => queuedSessionRun(entry.id, sessionOrSessions, f, null) },
-          resample: resampleBandlimited, fallback: 'throw' });
+          fallback: 'throw' });
         const r = await enh.enhanceWithReport(input.subarray(0, 16000), { sampleRate: 48000 });
         const ok = r.applied && r.samples.length === 16000;
         return { passed: ok, method: 'behavioral', outputSha256: null, expectedSha256: null,
@@ -2557,9 +2560,17 @@ async function runGtcrnCascade(clean, sampleRate, requestId, onProgress) {
   if (!entry || !self.vipGtcrn) throw new Error('GTCRN unavailable');
   _wasmSessionKeys.gtcrn = true;
   const session = await getSessionForRequest(entry, requestId);
+  // Do NOT inject resampleBandlimited (110 dB Kaiser) here: whole-stem
+  // synchronous 48k->16k on the 327.8 s S24 log blocked the worker with
+  // zero progress past the host's 45 s stall watchdog, which killed the
+  // job and the finished BSRNN stem with it. The GtcrnEnhancer default
+  // is a fast speech resampler (>=96 dB alias rejection) that chunks,
+  // reports progress and yields to cancellationPoint between chunks.
+  // fallback:'throw' + the caller's catch = optional-cascade contract:
+  // any GTCRN failure returns the BSRNN stem unchanged, user keeps output.
   const enh = new self.vipGtcrn.GtcrnEnhancer({ ort,
     session: { run: (f) => queuedSessionRun('gtcrn', session, f, requestId) },
-    resample: resampleBandlimited, fallback: 'throw',
+    fallback: 'throw',
     yieldFn: () => cancellationPoint(requestId) });
   const out = [];
   for (let ch = 0; ch < clean.length; ch++) {
@@ -2581,7 +2592,7 @@ async function runGtcrnCascade(clean, sampleRate, requestId, onProgress) {
       continue;
     }
     const r = await enh.enhanceWithReport(clean[ch], { sampleRate,
-      onProgress: (p) => onProgress((ch + p) / clean.length) });
+      onProgress: (p, phase) => onProgress((ch + p) / clean.length, phase) });
     if (!r.applied) throw new Error(r.reason || 'GTCRN not applied');
     out.push(r.samples);
   }
@@ -2913,8 +2924,14 @@ async function processRequest({ requestId, modelId, modelIds, channelData, sampl
         && !chain.some((id) => ['deepfilternet3', 'rnnoise', 'gtcrn'].includes(id))) {
       try {
         postStage('gtcrn', 92, { modelId: 'gtcrn', label: 'GTCRN cascade…' });
+        const gtcrnLabels = {
+          'resample-down': 'GTCRN cascade — resampling to 16 kHz…',
+          enhance: 'GTCRN cascade — enhancing…',
+          'resample-up': 'GTCRN cascade — resampling back…',
+        };
         clean = await runGtcrnCascade(clean, sampleRate, requestId,
-          (p) => postStage('gtcrn', 92 + Math.round(p * 7), { modelId: 'gtcrn', label: 'GTCRN cascade…' }));
+          (p, phase) => postStage('gtcrn', 92 + Math.round(p * 7),
+            { modelId: 'gtcrn', label: gtcrnLabels[phase] || 'GTCRN cascade…' }));
         gtcrnReport = { requested: true, applied: true, reason: 'applied', backend: sessionBackend('gtcrn') };
         if (!actualChain.includes('gtcrn')) actualChain = [...actualChain, 'gtcrn'];
       } catch (err) {

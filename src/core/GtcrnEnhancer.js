@@ -203,20 +203,32 @@ export function istft(re, im, frames, length) {
 // ── Resampling ───────────────────────────────────────────────────────────────
 /**
  * Default resampler: Blackman windowed-sinc, cutoff at 0.95 * lower Nyquist.
- * Adequate for the 48k<->16k cascade hop; hosts with a better resampler
- * (e.g. VoiceIsolate's Kaiser BandlimitedResampler) should inject it via
- * options.resample(samples, fromRate, toRate) -> Float32Array.
- * Never linear interpolation: that folds >8 kHz bed content into the band
- * GTCRN then has to fight.
+ * Measured on the 48k->16k hop: >=96 dB rejection of 9-15 kHz tones folding
+ * into the band, flat passband to 7 kHz. That is the right budget for a
+ * speech-enhancement cascade whose model is itself band-limited to 8 kHz.
+ *
+ * Do NOT inject a mastering-grade whole-stem resampler here. MLWorker used
+ * to inject the 110 dB Kaiser BandlimitedResampler (855 taps down, 285 up):
+ * on the 327.8 s S24 log that was ~4.5e9 multiply-adds per direction in one
+ * synchronous block, so the worker posted no progress for >45 s and the
+ * host stall watchdog killed the whole job (BSRNN stem included) before
+ * GTCRN frame 1. The cascade resampler must stay fast AND chunked/yielding
+ * (resampleWindowedSincChunked) so progress, heartbeat and cancellation
+ * keep flowing on long files. Never linear interpolation either: that
+ * folds >8 kHz bed content into the band GTCRN then has to fight.
  */
 // Polyphase kernel tables depend only on the rate pair; rebuilding them
 // (sin/cos per tap) on every call/channel was pure waste. Bounded cache.
 const RESAMPLE_TABLES = new Map();
-export function resampleWindowedSinc(samples, fromRate, toRate) {
-  if (fromRate === toRate) return Float32Array.from(samples);
+
+/**
+ * Prepare a resample job: output length, multiply-adds per output sample
+ * (for chunk budgeting), and write(start, end, out) filling out[start:end]
+ * with exactly the arithmetic resampleWindowedSinc has always produced.
+ */
+function prepareResample(samples, fromRate, toRate) {
   const ratio = toRate / fromRate;
   const outLen = Math.max(1, Math.round(samples.length * ratio));
-  const out = new Float32Array(outLen);
   const fc = (0.95 * Math.min(1, ratio)) / 2; // cycles per input sample
   const radius = Math.ceil(32 / Math.min(1, ratio)); // input samples each side
   const kernelAt = (d) => {
@@ -252,31 +264,84 @@ export function resampleWindowedSinc(samples, fromRate, toRate) {
       RESAMPLE_TABLES.set(key, cached);
     }
     const { table, norms } = cached;
-    for (let n = 0; n < outLen; n++) {
-      const base = Math.floor((n * stepDown) / phases);
-      const p = (n * stepDown) % phases;
-      const lo = base - radius;
-      const row = p * taps;
-      let acc = 0;
-      const j0 = Math.max(0, -lo);
-      const j1 = Math.min(taps, samples.length - lo);
-      for (let j = j0; j < j1; j++) acc += samples[lo + j] * table[row + j];
-      out[n] = norms[p] !== 0 ? acc / norms[p] : 0;
-    }
-    return out;
+    return {
+      outLen,
+      macsPerOutput: taps,
+      write(start, end, out) {
+        for (let n = start; n < end; n++) {
+          const base = Math.floor((n * stepDown) / phases);
+          const p = (n * stepDown) % phases;
+          const lo = base - radius;
+          const row = p * taps;
+          let acc = 0;
+          const j0 = Math.max(0, -lo);
+          const j1 = Math.min(taps, samples.length - lo);
+          for (let j = j0; j < j1; j++) acc += samples[lo + j] * table[row + j];
+          out[n] = norms[p] !== 0 ? acc / norms[p] : 0;
+        }
+      },
+    };
   }
-  for (let n = 0; n < outLen; n++) {
-    const center = n / ratio;
-    const lo = Math.max(0, Math.ceil(center - radius));
-    const hi = Math.min(samples.length - 1, Math.floor(center + radius));
-    let acc = 0;
-    let norm = 0;
-    for (let i = lo; i <= hi; i++) {
-      const h = kernelAt(center - i);
-      acc += samples[i] * h;
-      norm += h;
-    }
-    out[n] = norm !== 0 ? acc / norm : 0;
+  return {
+    outLen,
+    macsPerOutput: 2 * radius + 1,
+    write(start, end, out) {
+      for (let n = start; n < end; n++) {
+        const center = n / ratio;
+        const lo = Math.max(0, Math.ceil(center - radius));
+        const hi = Math.min(samples.length - 1, Math.floor(center + radius));
+        let acc = 0;
+        let norm = 0;
+        for (let i = lo; i <= hi; i++) {
+          const h = kernelAt(center - i);
+          acc += samples[i] * h;
+          norm += h;
+        }
+        out[n] = norm !== 0 ? acc / norm : 0;
+      }
+    },
+  };
+}
+
+export function resampleWindowedSinc(samples, fromRate, toRate) {
+  if (fromRate === toRate) return Float32Array.from(samples);
+  const job = prepareResample(samples, fromRate, toRate);
+  const out = new Float32Array(job.outLen);
+  job.write(0, job.outLen, out);
+  return out;
+}
+
+/** Multiply-add budget per resample chunk (~10 s of audio on the 48k<->16k
+ *  hop, well under a second of wall time even on a phone). */
+const RESAMPLE_CHUNK_MACS = 1 << 25;
+
+/**
+ * Chunked, yielding resampleWindowedSinc: bit-identical output, but the
+ * whole stem is never one synchronous block. Between chunks it reports
+ * progress (fraction of output written) and awaits yieldFn (the host's
+ * cancellation point), so a 300 s+ stem keeps the host stall watchdog fed
+ * and stays cancellable during resampling, not just during inference.
+ * @param {{onProgress?:(fraction:number)=>void,
+ *          yieldFn?:()=>Promise<void>, chunkMacs?:number}} [hooks]
+ */
+export async function resampleWindowedSincChunked(samples, fromRate, toRate, hooks = {}) {
+  if (fromRate === toRate) {
+    hooks.onProgress?.(1);
+    return Float32Array.from(samples);
+  }
+  const job = prepareResample(samples, fromRate, toRate);
+  const out = new Float32Array(job.outLen);
+  const budget = Number.isFinite(hooks.chunkMacs) && hooks.chunkMacs > 0
+    ? hooks.chunkMacs : RESAMPLE_CHUNK_MACS;
+  const chunkOut = Math.max(8192, Math.floor(budget / job.macsPerOutput));
+  const yieldFn = typeof hooks.yieldFn === 'function'
+    ? hooks.yieldFn
+    : () => new Promise((resolve) => { setTimeout(resolve, 0); });
+  for (let start = 0; start < job.outLen; start += chunkOut) {
+    const end = Math.min(job.outLen, start + chunkOut);
+    job.write(start, end, out);
+    hooks.onProgress?.(end / job.outLen);
+    if (end < job.outLen) await yieldFn();
   }
   return out;
 }
@@ -293,7 +358,12 @@ export class GtcrnEnhancer {
    * @param {object} opts
    * @param {object} opts.ort       Injected onnxruntime namespace (Tensor, InferenceSession).
    * @param {object} opts.session   Ready InferenceSession for gtcrn_simple.onnx.
-   * @param {(samples:Float32Array, from:number, to:number)=>Float32Array} [opts.resample]
+   * @param {(samples:Float32Array, from:number, to:number,
+   *   hooks:{onProgress:(f:number)=>void, yieldFn:(()=>Promise<void>)|null})
+   *   =>Float32Array|Promise<Float32Array>} [opts.resample]
+   *   Sync or async; receives progress/yield hooks and must not block the
+   *   worker for a whole long stem (see resampling note above). Default:
+   *   resampleWindowedSincChunked.
    * @param {'residual'|'discard'} [opts.hfMode='residual']  >8 kHz handling at 48 kHz.
    * @param {number} [opts.mix=1]   Wet/dry: 1 = fully enhanced, 0 = input.
    * @param {number} [opts.targetRms=0]  If >0, scale 16 kHz input to this RMS
@@ -315,7 +385,7 @@ export class GtcrnEnhancer {
     }
     this.ort = opts.ort;
     this.session = opts.session;
-    this.resample = typeof opts.resample === 'function' ? opts.resample : resampleWindowedSinc;
+    this.resample = typeof opts.resample === 'function' ? opts.resample : resampleWindowedSincChunked;
     this.hfMode = opts.hfMode === 'discard' ? 'discard' : 'residual';
     this.mix = Number.isFinite(opts.mix) ? Math.min(1, Math.max(0, opts.mix)) : 1;
     this.targetRms = Number.isFinite(opts.targetRms) && opts.targetRms > 0 ? opts.targetRms : 0;
@@ -474,10 +544,23 @@ export class GtcrnEnhancer {
       if (!Number.isFinite(sampleRate) || sampleRate <= 0) throw new TypeError(`bad sampleRate ${sampleRate}`);
       let out;
       if (sampleRate === GTCRN.sampleRate) {
-        out = await this.enhance16k(input, { onProgress });
+        out = await this.enhance16k(input, {
+          onProgress: onProgress ? (p) => onProgress(p, 'enhance') : undefined,
+        });
       } else {
-        const down = this.resample(input, sampleRate, GTCRN.sampleRate);
-        const enh16 = await this.enhance16k(down, { onProgress });
+        // Honest phase progress across the whole cascade, resampling
+        // included: down [0, .08], frames [.08, .92], up [.92, 1]. The
+        // host stall watchdog is fed during resample chunks, not just
+        // once inference starts.
+        const phase = (lo, hi, name) => (onProgress
+          ? (p) => onProgress(lo + (hi - lo) * Math.min(1, Math.max(0, p)), name)
+          : undefined);
+        const hooks = (lo, hi, name) => ({
+          onProgress: phase(lo, hi, name), yieldFn: this.yieldFn,
+        });
+        const down = await this.resample(
+          input, sampleRate, GTCRN.sampleRate, hooks(0, 0.08, 'resample-down'));
+        const enh16 = await this.enhance16k(down, { onProgress: phase(0.08, 0.92, 'enhance') });
         out = new Float32Array(input.length);
         if (this.hfMode === 'residual' && sampleRate > GTCRN.sampleRate) {
           // Add back what the 16 kHz round-trip cannot represent (>8 kHz):
@@ -486,12 +569,14 @@ export class GtcrnEnhancer {
           // one up-resample instead of two, equal up to float rounding.
           const m = Math.min(enh16.length, down.length);
           for (let i = 0; i < m; i++) enh16[i] -= down[i];
-          const upDiff = this.resample(enh16, GTCRN.sampleRate, sampleRate);
+          const upDiff = await this.resample(
+            enh16, GTCRN.sampleRate, sampleRate, hooks(0.92, 1, 'resample-up'));
           const n = Math.min(input.length, upDiff.length);
           for (let i = 0; i < n; i++) out[i] = input[i] + upDiff[i];
           for (let i = n; i < input.length; i++) out[i] = input[i];
         } else {
-          const up = this.resample(enh16, GTCRN.sampleRate, sampleRate);
+          const up = await this.resample(
+            enh16, GTCRN.sampleRate, sampleRate, hooks(0.92, 1, 'resample-up'));
           out.set(up.subarray(0, Math.min(input.length, up.length)));
         }
       }
@@ -504,6 +589,9 @@ export class GtcrnEnhancer {
       }
       return { samples: out, applied: true, reason: null };
     } catch (err) {
+      // Cancellation is not a cascade failure: never swallow it into a
+      // passthrough stem the user already cancelled.
+      if (err?.name === 'AbortError' || err?.code === 'VIP_CANCELLED') throw err;
       if (this.fallback === 'throw') throw err;
       console.warn('[GtcrnEnhancer] enhancement failed; returning input stem unchanged:', err);
       this.onFallback?.(err);
