@@ -399,10 +399,29 @@ export class GtcrnEnhancer {
   /** Convenience for hosts without MLWorker session machinery. Bytes are NOT
    *  hash-verified here — verify sha256 (GTCRN.modelSha256) before calling. */
   static async fromBytes(ort, bytes, opts = {}) {
-    const session = await ort.InferenceSession.create(bytes, {
+    // Bounded create: a hung compile must fail visibly (caller fallback),
+    // never pend forever. Late sessions are released, not leaked.
+    const timeoutMs = Number.isFinite(opts.createTimeoutMs) ? opts.createTimeoutMs : 90000;
+    const attempt = ort.InferenceSession.create(bytes, {
       executionProviders: opts.executionProviders || ['wasm'],
       graphOptimizationLevel: 'all',
     });
+    let timer = null;
+    const session = await Promise.race([
+      attempt,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          const err = new Error(`[GtcrnEnhancer] InferenceSession.create timed out after ${timeoutMs}ms`);
+          err.code = 'VIP_TIMEOUT';
+          reject(err);
+        }, timeoutMs);
+      }),
+    ]).catch((err) => {
+      if (err?.code === 'VIP_TIMEOUT') {
+        Promise.resolve(attempt).then((late) => { try { late?.release?.(); } catch { /* ignore */ } }).catch(() => {});
+      }
+      throw err;
+    }).finally(() => { if (timer != null) clearTimeout(timer); });
     return new GtcrnEnhancer({ ...opts, ort, session });
   }
 

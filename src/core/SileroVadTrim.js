@@ -347,10 +347,21 @@ export async function detectSpeechSegments({ ort, session, model, pcm, sampleRat
   let source = 'silero';
   try {
     if (!ort || !ort.Tensor) throw new Error('onnxruntime-web (ort) not provided');
-    const sess = session || (await ort.InferenceSession.create(model || SILERO_MODEL.url, {
-      executionProviders: ['wasm'],
-      graphOptimizationLevel: 'all',
-    }));
+    // Bounded create: on timeout the catch below takes the honest
+    // energy-VAD fallback instead of pending forever.
+    const sess = session || (await Promise.race([
+      ort.InferenceSession.create(model || SILERO_MODEL.url, {
+        executionProviders: ['wasm'],
+        graphOptimizationLevel: 'all',
+      }),
+      new Promise((_, reject) => {
+        setTimeout(() => {
+          const err = new Error('[SileroVadTrim] InferenceSession.create timed out after 90000ms');
+          err.code = 'VIP_TIMEOUT';
+          reject(err);
+        }, 90000);
+      }),
+    ]));
     probs = await runSileroProbs(ort, sess, pcm16k, { onProgress, isCancelled });
   } catch (err) {
     if (err && err.code === 'CANCELLED') throw err;
