@@ -247,31 +247,47 @@ describe('Shared Engineer UI shell packaging', () => {
     path.join(ROOT, 'scripts/prepare-android-complete.mjs'),
     'utf8'
   );
+  // Since #1094 the prepare script must NOT hand-copy asset subsets: it
+  // spreads the single-source SHARED_ASSETS set from hash-platform-assets.mjs
+  // (guarded by tests/a2-platform-asset-hash.test.js). Parity therefore means
+  // (a) prepare actually consumes that set, and (b) the set itself contains
+  // every Engineer-shell asset below, by exact path.
+  const sharedAssetsSrc = fs.readFileSync(
+    path.join(ROOT, 'scripts/hash-platform-assets.mjs'),
+    'utf8'
+  );
 
-  test('Android prepare script includes engineer-console.css', () => {
-    expect(prepareSrc).toContain('engineer-console.css');
+  test('Android prepare script spreads single-source SHARED_ASSETS', () => {
+    expect(prepareSrc).toMatch(
+      /import\s*\{\s*SHARED_ASSETS\s*\}\s*from\s*'\.\/hash-platform-assets\.mjs'/
+    );
+    expect(prepareSrc).toContain('...SHARED_ASSETS');
   });
 
-  test('Android prepare script includes engineer-console.js', () => {
-    expect(prepareSrc).toContain('engineer-console.js');
+  test('SHARED_ASSETS includes engineer-console.css', () => {
+    expect(sharedAssetsSrc).toContain("'app/engineer-console.css'");
   });
 
-  test('Android prepare script includes app.js', () => {
-    expect(prepareSrc).toContain('app/app.js');
+  test('SHARED_ASSETS includes engineer-console.js', () => {
+    expect(sharedAssetsSrc).toContain("'app/engineer-console.js'");
   });
 
-  test('Android prepare script includes slider-map.js', () => {
-    expect(prepareSrc).toContain('app/slider-map.js');
+  test('SHARED_ASSETS includes app.js', () => {
+    expect(sharedAssetsSrc).toContain("'app/app.js'");
+  });
+
+  test('SHARED_ASSETS includes slider-map.js', () => {
+    expect(sharedAssetsSrc).toContain("'app/slider-map.js'");
   });
 
   // The GateProcessor and DeEsserProcessor are playback worklets that must ship
   // on all platforms so the Live-Mix gate and de-esser are available everywhere.
-  test('Android prepare script includes GateProcessor worklet', () => {
-    expect(prepareSrc).toContain('GateProcessor.js');
+  test('SHARED_ASSETS includes GateProcessor worklet', () => {
+    expect(sharedAssetsSrc).toContain("'src/workers/GateProcessor.js'");
   });
 
-  test('Android prepare script includes DeEsserProcessor worklet', () => {
-    expect(prepareSrc).toContain('DeEsserProcessor.js');
+  test('SHARED_ASSETS includes DeEsserProcessor worklet', () => {
+    expect(sharedAssetsSrc).toContain("'src/workers/DeEsserProcessor.js'");
   });
 });
 
