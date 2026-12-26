@@ -11,6 +11,7 @@
 
 const fs = require('fs');
 const http = require('http');
+const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const { resolveExecutable } = require('../scripts/lib/launch-chromium.cjs');
@@ -36,29 +37,51 @@ describe('debug panel RUN AUDIT', () => {
   let chrome;
   let origin;
   let send;
+  let userDataDir;
+
+  const freePort = () => new Promise((resolve) => {
+    const probe = http.createServer();
+    probe.listen(0, '127.0.0.1', () => { const p = probe.address().port; probe.close(() => resolve(p)); });
+  });
 
   beforeAll(async () => {
     // The real app server (COOP/COEP headers, /src mapping): the audit's
     // AudioContext / worker checks need what production serves.
-    const port = await new Promise((resolve) => {
-      const probe = http.createServer();
-      probe.listen(0, '127.0.0.1', () => { const p = probe.address().port; probe.close(() => resolve(p)); });
-    });
+    const port = await freePort();
     server = spawn(process.execPath, ['server.js'], { cwd: ROOT, env: { ...process.env, NODE_ENV: 'development', PORT: String(port) }, stdio: 'ignore' });
     origin = `http://127.0.0.1:${port}`;
     for (let i = 0; i < 100; i += 1) {
       try { const r = await fetch(`${origin}/app/`); if (r.ok) break; } catch { /* booting */ }
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    const debugPort = 9300 + (port % 290);
+    // A probed free port, not a derived one: 9300 + (port % 290) collides
+    // with other Jest workers / leftover Chromes sharing the 9300-9589 band.
+    const debugPort = await freePort();
     const binary = chromeBinary();
     if (!binary) throw new Error('No Chrome binary. Set VIP_CHROMIUM_PATH to the executable.');
+    // Isolated throwaway profile. Without --user-data-dir, headless Chrome
+    // writes its scoped temp dirs under $TMPDIR and the old afterAll
+    // SIGKILL leaked ~116 MB of them per run; on a 512 MB tmpfs /tmp a few
+    // runs filled the disk and Chrome then never opened its debug port.
+    // TMPDIR points inside the profile dir so scoped dirs are removed with
+    // it in afterAll. The profile itself lives under ~/.cache, not tmpdir:
+    // a cold profile on a small, nearly-full tmpfs starves the app's
+    // cache/IndexedDB during boot and _vipApp never mounts.
+    const profileParent = path.join(os.homedir(), '.cache');
+    fs.mkdirSync(profileParent, { recursive: true });
+    userDataDir = fs.mkdtempSync(path.join(profileParent, 'vip-debug-audit-'));
     let spawnError = null;
+    let chromeStderr = '';
     chrome = spawn(binary, [
       '--headless=new', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
-      `--remote-debugging-port=${debugPort}`, 'about:blank',
-    ], { stdio: 'ignore' });
+      '--no-first-run', '--disable-extensions', '--mute-audio',
+      '--remote-debugging-address=127.0.0.1',
+      `--remote-debugging-port=${debugPort}`,
+      `--user-data-dir=${userDataDir}`, 'about:blank',
+    ], { env: { ...process.env, TMPDIR: userDataDir }, stdio: ['ignore', 'ignore', 'pipe'] });
+    chrome.stderr.on('data', (chunk) => { chromeStderr = (chromeStderr + chunk).slice(-4000); });
     chrome.on('error', (err) => { spawnError = err; });
+    chrome.stderrTail = () => chromeStderr.trim().split('\n').slice(-5).join('\n');
     let version;
     for (let i = 0; i < 50; i += 1) {
       try {
@@ -71,7 +94,12 @@ describe('debug panel RUN AUDIT', () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     if (spawnError) throw new Error(`Chrome failed to start (${binary}): ${spawnError.message}`);
-    if (!version) throw new Error(`headless Chrome did not open a debug port (${binary})`);
+    if (!version) {
+      throw new Error(
+        `headless Chrome did not open a debug port (${binary}, port ${debugPort})`
+        + (chrome.stderrTail() ? `: ${chrome.stderrTail()}` : ''),
+      );
+    }
     const ws = new WebSocket(version.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => {
       ws.addEventListener('open', resolve);
@@ -107,8 +135,30 @@ describe('debug panel RUN AUDIT', () => {
 
   afterAll(async () => {
     if (send && send.ws) send.ws.close();
-    if (chrome) chrome.kill('SIGKILL');
-    if (server) server.kill('SIGKILL');
+    // SIGTERM first so Chrome removes its own scoped temp dirs; SIGKILL
+    // only if it does not exit. The profile dir (also Chrome's TMPDIR) is
+    // removed either way — leaking it is what filled /tmp and broke the
+    // debug port on later runs.
+    const stop = async (proc) => {
+      if (!proc || proc.exitCode !== null || proc.signalCode !== null) return;
+      const exited = new Promise((resolve) => proc.once('exit', resolve));
+      const waitExit = async (ms) => {
+        let timer;
+        await Promise.race([exited, new Promise((resolve) => { timer = setTimeout(resolve, ms); })]);
+        clearTimeout(timer);
+      };
+      proc.kill('SIGTERM');
+      await waitExit(3000);
+      if (proc.exitCode === null && proc.signalCode === null) {
+        proc.kill('SIGKILL');
+        await waitExit(3000);
+      }
+    };
+    await stop(chrome);
+    await stop(server);
+    if (userDataDir) {
+      fs.rmSync(userDataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    }
   });
 
   async function evalUntil(expr, timeoutMs = 20000) {
@@ -177,4 +227,16 @@ describe('debug panel RUN AUDIT', () => {
     const score = await evalUntil(`(() => { const r = window.VIP_AUDIT_RESULTS; return r ? { pass: r.passCount, total: r.results.length } : null; })()`);
     expect(text.startsWith(`Audit ${score.pass}/${score.total} pass`)).toBe(true);
   }, 120000);
+
+  test('Chrome runs in an isolated temp profile that afterAll removes', () => {
+    // Regression guard for the /tmp leak: default-profile Chrome plus a
+    // SIGKILL teardown leaked ~116 MB of scoped dirs per run until the
+    // debug port stopped opening. The profile must stay a throwaway
+    // mkdtemp dir passed explicitly (afterAll deletes it).
+    expect(userDataDir).toBeTruthy();
+    expect(path.basename(userDataDir)).toMatch(/^vip-debug-audit-/);
+    expect(path.dirname(userDataDir)).toBe(path.join(os.homedir(), '.cache'));
+    expect(fs.existsSync(userDataDir)).toBe(true);
+    expect(chrome.spawnargs).toContain(`--user-data-dir=${userDataDir}`);
+  });
 });

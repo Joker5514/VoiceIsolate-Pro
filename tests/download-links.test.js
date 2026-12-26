@@ -201,28 +201,53 @@ describe('Vercel download redirects', () => {
     // recorded reviewed-main gaps (56 Android / 473 Windows).
     expect(counts.androidSource - counts.reviewedMain).toBe(56);
     expect(counts.windowsReleaseNoteSource - counts.reviewedMain).toBe(473);
-    // Computed check when full history is available (CI checkouts are
-    // shallow, so missing objects skip rather than fail).
-    const android = provenance.platforms.find((entry) => entry.platform === 'android');
-    const windows = provenance.platforms.find((entry) => entry.platform === 'windows');
-    const cases = [
-      [provenance.reviewedMainSha, counts.reviewedMain],
-      [android.sourceSha, counts.androidSource],
-      // Windows sourceSha is the release-note source commit.
-      [windows.sourceSha, counts.windowsReleaseNoteSource],
-    ];
-    for (const [from, expected] of cases) {
-      let actual = null;
-      try {
-        actual = Number(execFileSync(
+    // Computed check only when full history is available. A shallow
+    // checkout (CI depth-1, local smoke clones) truncates the commit graph,
+    // so rev-list can succeed yet undercount badly even when both endpoint
+    // objects are present (observed: 5 instead of the snapshot's 41 for
+    // reviewedMain..auditMain, while the full-history count is exactly 41).
+    // Missing objects likewise skip rather than fail; the snapshot
+    // arithmetic and doc-consistency checks above always run.
+    let shallow = true;
+    try {
+      shallow = execFileSync(
+        'git',
+        ['rev-parse', '--is-shallow-repository'],
+        { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
+      ).trim() !== 'false';
+    } catch {
+      shallow = true;
+    }
+    if (!shallow) {
+      const android = provenance.platforms.find((entry) => entry.platform === 'android');
+      const windows = provenance.platforms.find((entry) => entry.platform === 'windows');
+      const cases = [
+        [provenance.reviewedMainSha, counts.reviewedMain],
+        [android.sourceSha, counts.androidSource],
+        // Windows sourceSha is the release-note source commit.
+        [windows.sourceSha, counts.windowsReleaseNoteSource],
+      ];
+      for (const [from, expected] of cases) {
+        try {
+          // In a full clone the source must be an ancestor of audit main;
+          // a non-ancestor means the recorded snapshot is wrong, not that
+          // history is missing.
+          execFileSync(
+            'git',
+            ['merge-base', '--is-ancestor', from, audit.sha],
+            { cwd: ROOT, stdio: 'ignore' },
+          );
+        } catch (err) {
+          // merge-base exits 1 for a present-but-non-ancestor commit and
+          // 128 for a missing object; only the latter may skip.
+          if (err && err.status === 1) throw err;
+          continue;
+        }
+        const actual = Number(execFileSync(
           'git',
           ['rev-list', '--count', `${from}..${audit.sha}`],
           { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
         ).trim());
-      } catch {
-        actual = null;
-      }
-      if (actual !== null && Number.isInteger(actual)) {
         expect(actual).toBe(expected);
       }
     }

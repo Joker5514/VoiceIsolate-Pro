@@ -6,7 +6,7 @@
  */
 'use strict';
 
-const { compare, verdict } = require('../scripts/quality/dsp-baseline-compare.cjs');
+const { compare, verdict, BASELINE, gitShow } = require('../scripts/quality/dsp-baseline-compare.cjs');
 
 describe('DSP baseline versus current tree', () => {
   let report;
@@ -16,6 +16,14 @@ describe('DSP baseline versus current tree', () => {
     report = await compare();
     judged = verdict(report);
   }, 120000);
+
+  test('baseline commit is present (fetched on demand in shallow clones) with both files at their recorded paths', () => {
+    // Regression: shallow checkouts lacked a320eb7f entirely and git show
+    // reported the path as absent from the commit; the files do exist
+    // there upstream, so compare() must obtain the commit, not skip.
+    expect(gitShow(BASELINE, 'src/workers/EngineerSpectralControls.js').length).toBeGreaterThan(1000);
+    expect(gitShow(BASELINE, 'src/workers/MLWorker.js').length).toBeGreaterThan(1000);
+  });
 
   test('downward formant shift no longer deletes the upper spectrum', () => {
     expect(judged.formantDefectEliminated).toBe(true);

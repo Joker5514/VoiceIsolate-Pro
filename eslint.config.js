@@ -380,8 +380,9 @@ export default [
     },
   },
   {
-    // Dev server + security middleware — Node.js ESM
-    files: ['server.js', 'server/**/*.js'],
+    // Dev server + security middleware — Node.js ESM. Root middleware.js is
+    // the Vercel Edge middleware (also ESM: export const config / default).
+    files: ['server.js', 'server/**/*.js', 'middleware.js'],
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
