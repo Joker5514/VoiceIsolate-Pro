@@ -328,6 +328,7 @@ export class ProcessingOrchestrator {
   _processWithMLWorker(channelData, sampleRate, modelIds, requestId, signal) {
     return new Promise((resolve, reject) => {
       let lastProgressAt = Date.now();
+      let lastRealProgressAt = Date.now();
       let settled = false;
       let handler = null;
       let onWorkerError = null;
@@ -389,10 +390,15 @@ export class ProcessingOrchestrator {
         const msg = event?.data;
         if (!msg || typeof msg !== 'object' || msg.requestId !== requestId) return;
 
-        if (msg.type === 'stage' || msg.type === 'heartbeat') {
-          lastProgressAt = Date.now();
+        if (msg.type === 'heartbeat') {
+          // Load heartbeats prove liveness, not progress: credit them only
+          // within 180 s of real progress (landing parity), so a hung first
+          // inference cannot mask the stall watchdog until the 300 s cap.
+          if (Date.now() - lastRealProgressAt < 180000) lastProgressAt = Date.now();
+        } else if (msg.type === 'stage') {
+          lastProgressAt = lastRealProgressAt = Date.now();
         } else if (msg.type === 'progress') {
-          lastProgressAt = Date.now();
+          lastProgressAt = lastRealProgressAt = Date.now();
           const percent = Number.isFinite(msg.percent) ? Math.max(0, Math.min(100, msg.percent)) : 0;
           try {
             this.onProgress(0.2 + (percent / 100) * 0.8, 'processing');

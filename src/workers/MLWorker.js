@@ -607,7 +607,7 @@ async function runSelfTestForModel(entry, { force = false } = {}) {
   }
   if (entry.composite) {
     const sessions = await getCompositeSessions(entry, null);
-    const verdict = await runWorkerSelfTest(entry, sessions);
+    const verdict = await withTimeout(runWorkerSelfTest(entry, sessions), SELF_TEST_TIMEOUT_MS, `Self-test ${entry.id}`);
     if (!recordSelfTestVerdict(entry, verdict)) {
       throw new Error(`[VIP][MLWorker] Self-test failed for '${entry.id}': ${verdict.reason}`);
     }
@@ -618,7 +618,7 @@ async function runSelfTestForModel(entry, { force = false } = {}) {
     const recorded = MODEL_CAPABILITIES[entry.id]?.selfTest;
     if (recorded) return recorded;
   }
-  const verdict = await runWorkerSelfTest(entry, session);
+  const verdict = await withTimeout(runWorkerSelfTest(entry, session), SELF_TEST_TIMEOUT_MS, `Self-test ${entry.id}`);
   if (!recordSelfTestVerdict(entry, verdict)) {
     delete SESSIONS[entry.id];
     throw new Error(`[VIP][MLWorker] Self-test failed for '${entry.id}': ${verdict.reason}`);
@@ -651,11 +651,25 @@ function postRequestProgress(requestId, message) {
 }
 
 const SESSION_COMPILE_TIMEOUT_MS = 90000;
+/**
+ * Bound on the 1 s startup self-test — the first real inference a session
+ * runs. Dec 26 2026 stems log: ort.provider-verified (webgpu, bsrnn_vocals)
+ * was the last line and no output ever arrived. Provider announce happens
+ * inside createSessionFromBytes, BEFORE this self-test, and the test had
+ * no timeout: a hung first WebGPU run was masked by load heartbeats
+ * (landing credits them for 180 s, Engineer until its 300 s cap), so the
+ * user got neither stems nor an error for minutes. 45 s is generous for a
+ * 1 s fixture even on slow WASM; on timeout a WebGPU session falls back to
+ * WASM (below), a WASM session fails visibly.
+ */
+const SELF_TEST_TIMEOUT_MS = 45000;
 
 function withTimeout(promise, ms, label) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      reject(new Error(`[VIP][MLWorker] ${label} timed out after ${ms}ms`));
+      const err = new Error(`[VIP][MLWorker] ${label} timed out after ${ms}ms`);
+      err.code = 'VIP_TIMEOUT';
+      reject(err);
     }, ms);
     promise.then(
       (value) => { clearTimeout(timer); resolve(value); },
@@ -1193,6 +1207,65 @@ async function createSessionFromBytes(entry, bytes, sessionKey) {
   }
 }
 
+/**
+ * Self-test a freshly created session under SELF_TEST_TIMEOUT_MS.
+ * Returns the session to publish: normally `session` itself; on a WebGPU
+ * self-test timeout, a WASM retry session (WebGPU disabled worker-wide —
+ * a first inference that never settles is a device/driver hang, and the
+ * hung run may still hold the GPU, so no later WebGPU session is trusted).
+ * A WASM timeout, or any non-timeout verdict failure, throws visibly.
+ * The hung promise is abandoned, never awaited again; its queue slot was
+ * released by queuedSessionRun's finally, so the WASM retry can proceed.
+ */
+async function selfTestSessionOrFallback(entry, session, bytes, sessionKey) {
+  let verdict;
+  try {
+    verdict = await withTimeout(
+      runWorkerSelfTest(entry, session),
+      SELF_TEST_TIMEOUT_MS,
+      `Self-test ${entry.id}`,
+    );
+  } catch (err) {
+    if (err?.code !== 'VIP_TIMEOUT' || SESSION_BACKENDS[sessionKey] !== 'webgpu') throw err;
+    console.warn(
+      '[VIP][MLWorker] WebGPU self-test timed out; worker-wide WASM retry for',
+      sessionKey,
+      err.message,
+    );
+    disableWebGpu(`self-test timeout: ${err.message}`);
+    _wasmSessionKeys[sessionKey] = true;
+    self.postMessage({
+      type: 'stage',
+      stage: 'ort-fallback',
+      percent: 0,
+      label: 'WebGPU inference stalled — local WASM retry',
+      backend: 'wasm',
+      modelId: entry.id,
+      sessionKey,
+      reason: 'self-test-timeout',
+      detail: err.message.slice(0, 240),
+    });
+    const wasmSession = await withTimeout(
+      createSessionFromBytes(entry, bytes, sessionKey),
+      SESSION_COMPILE_TIMEOUT_MS,
+      `Compile ${entry.id} (WASM after self-test timeout)`,
+    );
+    const wasmVerdict = await withTimeout(
+      runWorkerSelfTest(entry, wasmSession),
+      SELF_TEST_TIMEOUT_MS,
+      `Self-test ${entry.id} (WASM)`,
+    );
+    if (!recordSelfTestVerdict(entry, wasmVerdict)) {
+      throw new Error(`[VIP][MLWorker] Self-test failed for '${entry.id}': ${wasmVerdict.reason}`);
+    }
+    return wasmSession;
+  }
+  if (!recordSelfTestVerdict(entry, verdict)) {
+    throw new Error(`[VIP][MLWorker] Self-test failed for '${entry.id}': ${verdict.reason}`);
+  }
+  return session;
+}
+
 async function getSession(entry, sessionKey = entry.id, { quiet = false } = {}) {
   if (SESSIONS[sessionKey]) {
     if (_webgpuDisabledReason && SESSION_BACKENDS[sessionKey] !== 'wasm') {
@@ -1224,15 +1297,12 @@ async function getSession(entry, sessionKey = entry.id, { quiet = false } = {}) 
       );
       // ML-02: self-test the WASM retry session too (same rules as below) —
       // publish it only after the test passes, as below.
-      if (entry.strategy !== 'deepfilternet-part') {
-        const verdict = await runWorkerSelfTest(entry, wasmSession);
-        if (!recordSelfTestVerdict(entry, verdict)) {
-          throw new Error(`[VIP][MLWorker] Self-test failed for '${entry.id}': ${verdict.reason}`);
-        }
-      }
-      SESSIONS[sessionKey] = wasmSession;
+      const testedWasmSession = entry.strategy !== 'deepfilternet-part'
+        ? await selfTestSessionOrFallback(entry, wasmSession, bytes, sessionKey)
+        : wasmSession;
+      SESSIONS[sessionKey] = testedWasmSession;
       if (!quiet) postStage('load', 100, { modelId: entry.id, label: `${entry.name || entry.id} ready` });
-      return wasmSession;
+      return testedWasmSession;
     }
     // ML-02: in-worker startup self-test, lazily on first session creation
     // (warmup or first process). Composite parts are skipped here — they
@@ -1242,15 +1312,12 @@ async function getSession(entry, sessionKey = entry.id, { quiet = false } = {}) 
     // self-test has not finished (the cache-hit branch above runs before
     // the in-flight check). A hard failure refuses the session via the
     // throw here — nothing is published.
-    if (entry.strategy !== 'deepfilternet-part') {
-      const verdict = await runWorkerSelfTest(entry, session);
-      if (!recordSelfTestVerdict(entry, verdict)) {
-        throw new Error(`[VIP][MLWorker] Self-test failed for '${entry.id}': ${verdict.reason}`);
-      }
-    }
-    SESSIONS[sessionKey] = session;
+    const testedSession = entry.strategy !== 'deepfilternet-part'
+      ? await selfTestSessionOrFallback(entry, session, bytes, sessionKey)
+      : session;
+    SESSIONS[sessionKey] = testedSession;
     if (!quiet) postStage('load', 100, { modelId: entry.id, label: `${entry.name || entry.id} ready` });
-    return session;
+    return testedSession;
   })().finally(() => { delete _sessionInflight[sessionKey]; });
   return _sessionInflight[sessionKey];
 }
@@ -1928,7 +1995,7 @@ async function getCompositeSessions(entry, requestId) {
   // an unverified composite. Re-run the test instead.
   const recorded = MODEL_CAPABILITIES[entry.id];
   if (!recorded?.selfTest || recorded.state === 'unavailable') {
-    const verdict = await runWorkerSelfTest(entry, sessions);
+    const verdict = await withTimeout(runWorkerSelfTest(entry, sessions), SELF_TEST_TIMEOUT_MS, `Self-test ${entry.id}`);
     if (!recordSelfTestVerdict(entry, verdict)) {
       throw new Error(`[VIP][MLWorker] Self-test failed for '${entry.id}': ${verdict.reason}`);
     }
