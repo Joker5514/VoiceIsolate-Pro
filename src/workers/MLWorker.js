@@ -2568,11 +2568,20 @@ async function runGtcrnCascade(clean, sampleRate, requestId, onProgress) {
   // reports progress and yields to cancellationPoint between chunks.
   // fallback:'throw' + the caller's catch = optional-cascade contract:
   // any GTCRN failure returns the BSRNN stem unchanged, user keeps output.
+  // Sound-truth defaults: mix <= 0.65 (dry anchor) + targetRms level
+  // normalization, never full-wet on an unnormalized quiet stem.
+  const cascadeDefaults = self.vipGtcrn.GTCRN_CASCADE_DEFAULTS
+    || { mix: 0.65, targetRms: 0.1, retentionThresholdPct: 70 };
   const enh = new self.vipGtcrn.GtcrnEnhancer({ ort,
     session: { run: (f) => queuedSessionRun('gtcrn', session, f, requestId) },
+    mix: cascadeDefaults.mix,
+    targetRms: cascadeDefaults.targetRms,
     fallback: 'throw',
     yieldFn: () => cancellationPoint(requestId) });
   const out = [];
+  const guard = { mix: cascadeDefaults.mix, targetRms: cascadeDefaults.targetRms,
+    retentionThresholdPct: cascadeDefaults.retentionThresholdPct,
+    channels: [], passthroughChannels: 0 };
   for (let ch = 0; ch < clean.length; ch++) {
     // Duplicate-channel skip: dual-mono stems (identical L/R, common from
     // mono sources and duplicated-channel separation) would otherwise pay
@@ -2588,15 +2597,36 @@ async function runGtcrnCascade(clean, sampleRate, requestId, onProgress) {
     }
     if (dupOf >= 0) {
       out.push(Float32Array.from(out[dupOf]));
+      const prevGuard = guard.channels.find((g) => g.channel === dupOf);
+      if (prevGuard?.action === 'bsrnn-passthrough') guard.passthroughChannels++;
+      guard.channels.push({ channel: ch, retentionPct: prevGuard?.retentionPct ?? null,
+        action: prevGuard?.action || 'cascade-applied' });
       onProgress((ch + 1) / clean.length);
       continue;
     }
     const r = await enh.enhanceWithReport(clean[ch], { sampleRate,
       onProgress: (p, phase) => onProgress((ch + p) / clean.length, phase) });
     if (!r.applied) throw new Error(r.reason || 'GTCRN not applied');
-    out.push(r.samples);
+    // Retention guard: speech frames are defined from the pre-cascade
+    // (BSRNN) stem. If the cascade destroyed them (faint frames removed
+    // while loud frames survived), keep the BSRNN stem for this channel
+    // and log why — default-on is only defensible with this guard.
+    const retentionPct = typeof self.vipGtcrn.cascadeRetentionPct === 'function'
+      ? self.vipGtcrn.cascadeRetentionPct(clean[ch], r.samples, sampleRate)
+      : null;
+    if (retentionPct != null && retentionPct < cascadeDefaults.retentionThresholdPct) {
+      guard.passthroughChannels++;
+      guard.channels.push({ channel: ch, retentionPct, action: 'bsrnn-passthrough' });
+      console.warn(`[VIP][MLWorker] GTCRN cascade retention guard: channel ${ch} `
+        + `retention ${retentionPct.toFixed(1)}% < ${cascadeDefaults.retentionThresholdPct}% `
+        + '— keeping BSRNN stem unchanged for this channel.');
+      out.push(Float32Array.from(clean[ch]));
+    } else {
+      guard.channels.push({ channel: ch, retentionPct, action: 'cascade-applied' });
+      out.push(r.samples);
+    }
   }
-  return out;
+  return { channels: out, guard };
 }
 async function runVadTrimReport(clean, sampleRate, requestId) {
   // Safe placement: post-separation, metadata only — stems untouched.
@@ -2929,11 +2959,24 @@ async function processRequest({ requestId, modelId, modelIds, channelData, sampl
           enhance: 'GTCRN cascade — enhancing…',
           'resample-up': 'GTCRN cascade — resampling back…',
         };
-        clean = await runGtcrnCascade(clean, sampleRate, requestId,
+        const cascade = await runGtcrnCascade(clean, sampleRate, requestId,
           (p, phase) => postStage('gtcrn', 92 + Math.round(p * 7),
             { modelId: 'gtcrn', label: gtcrnLabels[phase] || 'GTCRN cascade…' }));
-        gtcrnReport = { requested: true, applied: true, reason: 'applied', backend: sessionBackend('gtcrn') };
-        if (!actualChain.includes('gtcrn')) actualChain = [...actualChain, 'gtcrn'];
+        clean = cascade.channels;
+        const guard = cascade.guard;
+        const allPassthrough = guard.passthroughChannels >= clean.length;
+        gtcrnReport = { requested: true, applied: !allPassthrough,
+          reason: allPassthrough
+            ? 'retention guard: cascade destroyed pre-cascade speech frames — BSRNN stem unchanged'
+            : (guard.passthroughChannels
+              ? `applied with retention-guard passthrough on ${guard.passthroughChannels} channel(s)`
+              : 'applied'),
+          backend: sessionBackend('gtcrn'), guard };
+        if (guard.passthroughChannels) {
+          postStage('gtcrn', 99, { modelId: 'gtcrn',
+            label: `GTCRN retention guard: ${gtcrnReport.reason}` });
+        }
+        if (!allPassthrough && !actualChain.includes('gtcrn')) actualChain = [...actualChain, 'gtcrn'];
       } catch (err) {
         if (err instanceof CancellationError) throw err;
         gtcrnReport = { requested: true, applied: false, reason: err.message };

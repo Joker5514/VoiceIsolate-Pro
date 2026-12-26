@@ -141,13 +141,13 @@ test('classic-worker mirror is generated from core (no DSP drift)', () => {
   const core = fs.readFileSync(path.join(root, 'src/core/GtcrnEnhancer.js'), 'utf8');
   const worker = fs.readFileSync(path.join(root, 'src/workers/GtcrnEnhancer.js'), 'utf8');
   const body = core
-    .replace('export const GTCRN', 'const GTCRN')
+    .replace(/^export const /gm, 'const ')
     .replace(/^export (async )?function /gm, '$1function ')
     .replace('export class GtcrnEnhancer', 'class GtcrnEnhancer')
     .replace('\nexport default GtcrnEnhancer;\n', '\n');
   const expected = '// GENERATED classic-worker wrapper from src/core/GtcrnEnhancer.js — do not hand-edit DSP here.\n'
     + "'use strict';\n(function(scope){\n" + body
-    + "\n\nscope.vipGtcrn={GtcrnEnhancer,GTCRN};\n})(typeof self!=='undefined'?self:globalThis);\n";
+    + "\n\nscope.vipGtcrn={GtcrnEnhancer,GTCRN,GTCRN_CASCADE_DEFAULTS,cascadeRetentionPct};\n})(typeof self!=='undefined'?self:globalThis);\n";
   expect(worker).toBe(expected);
 });
 

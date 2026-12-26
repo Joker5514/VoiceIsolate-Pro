@@ -57,6 +57,68 @@ export const GTCRN = Object.freeze({
 });
 
 const { nFft: N_FFT, hop: HOP, bins: BINS } = GTCRN;
+
+/**
+ * Cascade defaults (Dec 26 sound-truth fix). The cascade used to construct
+ * the enhancer with no mix/targetRms: full-wet (mix 1) DNS3 inference on an
+ * unnormalized stem, so a -41 dBFS faint-speech stem was fed far below the
+ * model's training level and faint frames were suppressed as noise.
+ * mix <= 0.65 keeps a dry anchor; targetRms 0.1 (-20 dBFS) normalizes the
+ * 16 kHz input level before inference and restores it after. The retention
+ * guard (cascadeRetentionPct) rejects cascade output that destroys
+ * pre-cascade speech frames; the caller then keeps the BSRNN stem.
+ */
+export const GTCRN_CASCADE_DEFAULTS = Object.freeze({
+  mix: 0.65,
+  targetRms: 0.1,
+  retentionThresholdPct: 70,
+});
+
+/**
+ * Presence retention of pre-cascade speech frames after the cascade.
+ * Speech frames are defined from the PRE-cascade stem (quietest-30% gap,
+ * +6 dB margin — same basis as SessionStats), each scoring
+ * ((Epost/Epre)/qRef)^0.25 capped at 1 with qRef the 75th percentile ratio.
+ * Uniform level change scores ~100; faint frames removed while loud frames
+ * survive drag the score down. Returns null when there is no speech-like
+ * frame to judge (guard then does not block).
+ */
+export function cascadeRetentionPct(pre, post, sampleRate = 48000) {
+  const F = Math.max(32, Math.round((sampleRate || 48000) * 0.05));
+  const frames = Math.floor(Math.min(pre.length, post.length) / F);
+  if (frames < 4) return null;
+  const Epre = new Float64Array(frames);
+  const Epost = new Float64Array(frames);
+  for (let f = 0; f < frames; f++) {
+    let a = 0; let b = 0;
+    const base = f * F;
+    for (let i = base; i < base + F; i++) {
+      a += pre[i] * pre[i];
+      b += post[i] * post[i];
+    }
+    Epre[f] = a / F;
+    Epost[f] = b / F;
+  }
+  const sorted = Float64Array.from(Epre).sort();
+  const lowQ = sorted[Math.floor((frames - 1) * 0.3)];
+  let gapSum = 0; let gapN = 0;
+  for (let f = 0; f < frames; f++) {
+    if (Epre[f] <= lowQ) { gapSum += Epre[f]; gapN++; }
+  }
+  const gap = gapN ? gapSum / gapN : 0;
+  const thr = gap * 10 ** (6 / 10);
+  const ratios = [];
+  for (let f = 0; f < frames; f++) {
+    if (Epre[f] > thr && Epre[f] > 1e-12) ratios.push(Epost[f] / Epre[f]);
+  }
+  if (!ratios.length) return null;
+  const rs = Float64Array.from(ratios).sort();
+  const qRef = rs[Math.min(rs.length - 1, Math.floor(rs.length * 0.75))];
+  if (!(qRef > 0)) return 0;
+  let sum = 0;
+  for (const q of ratios) sum += Math.min(1, (Math.max(0, q) / qRef) ** 0.25);
+  return Math.max(0, Math.min(100, (100 * sum) / ratios.length));
+}
 // Fixed tensor dims, allocated once: runFrame used to spread-copy the cache
 // shapes into fresh arrays on every one of the 62.5 frame-runs per second.
 const MIX_DIMS = Object.freeze([1, BINS, 1, 2]);
@@ -367,7 +429,8 @@ export class GtcrnEnhancer {
    * @param {'residual'|'discard'} [opts.hfMode='residual']  >8 kHz handling at 48 kHz.
    * @param {number} [opts.mix=1]   Wet/dry: 1 = fully enhanced, 0 = input.
    * @param {number} [opts.targetRms=0]  If >0, scale 16 kHz input to this RMS
-   *   before inference and restore gain after (gain clamped to [0.25, 4]).
+   *   before inference and restore gain after (gain clamped to [0.25, 16] — wide enough to
+   *   lift a -41 dBFS stem to -20 dBFS; float samples, restored after).
    *   GTCRN is level-sensitive; measure on real stems before enabling.
    * @param {number} [opts.preRollSamples=0] Mirrored 16 kHz lead-in run first
    *   and discarded, to settle recurrent caches. 0 = exact upstream behaviour.
@@ -476,7 +539,7 @@ export class GtcrnEnhancer {
     if (this.targetRms > 0) {
       const r = rmsOf(input);
       if (r > 1e-9) {
-        gain = Math.min(4, Math.max(0.25, this.targetRms / r));
+        gain = Math.min(16, Math.max(0.25, this.targetRms / r));
         work = Float32Array.from(input, (v) => v * gain);
       }
     }

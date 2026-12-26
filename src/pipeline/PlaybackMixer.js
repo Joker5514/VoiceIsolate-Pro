@@ -51,6 +51,7 @@ import { SAMPLE_RATE, PARAM_SMOOTHING, verifyContextSampleRate } from '../core/a
 import { copyChannelsToAudioBuffer } from './ui-yield.js';
 import { runBounded } from './media-decode.js';
 import { limitTruePeak, measureTruePeak, truePeakLimiterLatencyFrames } from '../core/TruePeakLimiter.js';
+import { relativeGateThresholdDb } from '../core/SessionStats.js';
 
 /** Crossfade duration (seconds) for speaker solo/mute/segment boundaries. */
 
@@ -624,6 +625,12 @@ export class PlaybackMixer {
     this._disposed = false;
     /** @type {AudioWorkletNode|null} */ this.gate = null;
     this._gateParams = { threshold: -45, range: 0, attack: 5, release: 100, hold: 0, lookahead: 0 };
+    // Gate threshold is preset-relative: _gatePresetDb is what the preset /
+    // slider asked for; the applied threshold drops below it on quiet stems
+    // (relativeGateThresholdDb) so a fixed -58 dB gate cannot eat phrase
+    // tails of a -41 dB source. _gateSourceLevelDb is the clean stem RMS.
+    this._gatePresetDb = -45;
+    this._gateSourceLevelDb = null;
     this._gateLoadState = 'pending';
     this._gatePromise = this._loadGate();
     /** @type {AudioWorkletNode|null} */ this.deEsser = null;
@@ -1053,6 +1060,15 @@ export class PlaybackMixer {
     this._resetGateWorklet();
     this.cleanBuffer = cleanBuffer;
     this.noiseBuffer = noiseBuffer;
+    // Sampled clean-stem RMS (bounded scan) for the relative gate.
+    try {
+      const data = cleanBuffer.getChannelData(0);
+      const stride = Math.max(1, Math.floor(data.length / 200000));
+      let sum = 0; let count = 0;
+      for (let i = 0; i < data.length; i += stride) { sum += data[i] * data[i]; count++; }
+      const rms = count ? Math.sqrt(sum / count) : 0;
+      this.setGateSourceLevelDb(rms > 0 ? 20 * Math.log10(rms) : null);
+    } catch (_) { /* gate relativity must never block stem install */ }
     this._offset = 0;
     this.clearCrop();
     // New stems invalidate any previous diarization.
@@ -1609,8 +1625,29 @@ export class PlaybackMixer {
   /** Noise-gate hold time in ms (0 … 500): how long the gate stays open after the signal drops. */
   setGateHold(ms) { this._setGateParam('hold', clamp(ms, 0, 500)); }
 
-  /** Noise-gate threshold in dB (−120 … 0): level below which it attenuates. */
-  setGateThreshold(db) { this._setGateParam('threshold', clamp(db, -120, 0)); }
+  /**
+   * Noise-gate threshold preset in dB (−120 … 0). The applied threshold is
+   * relative to the stem level: never above the preset, dropping to 25 dB
+   * under a quiet stem's RMS (floor −70) so faint tails survive.
+   */
+  setGateThreshold(db) {
+    this._gatePresetDb = clamp(db, -120, 0);
+    this._setGateParam('threshold',
+      relativeGateThresholdDb(this._gatePresetDb, this._gateSourceLevelDb));
+  }
+
+  /** Clean-stem RMS level (dBFS) the relative gate references; null clears. */
+  setGateSourceLevelDb(db) {
+    this._gateSourceLevelDb = Number.isFinite(db) ? db : null;
+    this._setGateParam('threshold',
+      relativeGateThresholdDb(this._gatePresetDb, this._gateSourceLevelDb));
+  }
+
+  /** Applied (relative) gate threshold and the preset it came from. */
+  getGateThresholdDb() {
+    return { presetDb: this._gatePresetDb, appliedDb: this._gateParams.threshold,
+      sourceLevelDb: this._gateSourceLevelDb };
+  }
 
   /** Noise-gate range in dB (0 … 120): attenuation depth when closed. 0 = off. */
   setGateRange(db) { this._setGateParam('range', clamp(db, 0, 120)); }

@@ -19,6 +19,9 @@
  * Round 9 (t26u): Whisper Boost nrAmount 55 -> 30 and voiceTunnel 65 -> 0
  *   lower its flutter 1.285 -> 1.197 dB (less gain modulation); the whisper
  *   confidence is still instantaneous (no Crowd Null).
+ * Dec 26 sound-truth: whisper-confidence cut scaled by modeStrength (Light
+ *   gentler) + snrFloor units fixed with depth cap. Flutter falls:
+ *   Whisper Boost 0.496, Forensic Extract 0.740, Voice Clarity 0.824 dB.
  */
 'use strict';
 
@@ -100,7 +103,7 @@ test('Voice Clarity now uses the Light whisper path (session 4) — flutter rise
   // trade, to be judged by ear on the Drive-video tests. maskStrength does
   // not affect this number (the engineer processor ignores it: not in
   // RANGES); the change is whisperMode 1 + whisperLift 8 only.
-  expect(flutterDb('Voice Clarity', -50)).toBeCloseTo(1.43, 1);
+  expect(flutterDb('Voice Clarity', -50)).toBeCloseTo(0.82, 1); // Dec 26 modeStrength scaling
 });
 
 test('the SNR-floor cut is continuous in level (no step at the floor)', () => {
@@ -125,8 +128,8 @@ test('the SNR-floor cut is continuous in level (no step at the floor)', () => {
 
 // Presets without Crowd Null keep the instantaneous whisper confidence.
 test.each([
-  ['Whisper Boost', 1.197],
-  ['Forensic Extract', 1.222],
+  ['Whisper Boost', 0.496],
+  ['Forensic Extract', 0.740],
 ])('%s whisper confidence is not smoothed (flutter stays %s dB)', (preset, value) => {
   expect(flutterDb(preset, -50)).toBeCloseTo(value, 2);
 });
