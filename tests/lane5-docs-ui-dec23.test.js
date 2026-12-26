@@ -54,7 +54,10 @@ test('local claims scoped to audio; optional cloud features disclosed', () => {
   const html = read('public/index.html');
   expect(html).not.toMatch(/>Zero Cloud</);
   expect(html).toMatch(/Zero Cloud Audio/);
-  expect(html).toMatch(/optional sign-in, Drive transfer, or billing/i);
+  // Web origin sells/offers no paid plan, license, or sync (API undeployed);
+  // landing must say so instead of implying billing features exist here.
+  expect(html).toMatch(/Paid plans, license activation, and cloud sync are not sold or offered on this website/);
+  expect(html).not.toMatch(/billing features only contact/i);
 });
 
 test('UI lows: Controls tab contrast + primary 44px targets', () => {
