@@ -154,7 +154,7 @@
     "@eslint/js": "^10.0.1",
     "@microsoft/eslint-formatter-sarif": "3.1.0",
     "@types/express": "5.0.6",
-    "@vercel/blob": "^0.27.0",
+    "@vercel/blob": "^3.0.1",
     "cross-env": "^7.0.3",
     "electron": "^42.11.16",
     "electron-builder": "^26.18.1",
