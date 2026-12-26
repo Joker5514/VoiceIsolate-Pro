@@ -2292,7 +2292,7 @@ async function onProcess() {
       worker?.terminate();
       worker = null;
       vipLog('error', 'process.stalled', { stallMs: Date.now() - lastProcessProgress, elapsedMs: Date.now() - processStartedAt });
-      failProcessing(new Error('The worker stopped responding (possible WebGPU stall). Retry Process — it will reload the model.'));
+      failProcessing(new Error('The worker stopped responding (no progress for 45 s). Retry Process — it will reload the model.'));
     }, 5000);
     const readyWorker = await ensureWorkerReady();
     if (readyWorker !== worker) throw new Error('Local ML worker was replaced before processing.');
