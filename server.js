@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /* ============================================
-   VoiceIsolate Pro v24.0 — Local Dev Server
+   VoiceIsolate Pro v25 — Local Dev Server
    Express 5 + COOP/COEP for SharedArrayBuffer
    Threads from Space v13 · server.js
    Mobile-ready: Capacitor Android/iOS support
