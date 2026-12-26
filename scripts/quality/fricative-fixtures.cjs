@@ -75,9 +75,24 @@ const VOWEL_I = [270, 2290, 3010];
 const FORMANT_BW = [90, 110, 160];
 const FORMANT_GAIN = [1, 0.6, 0.35];
 
+// 1/h^1.2 per harmonic, precomputed once: Math.pow in the per-sample
+// harmonic loop dominated fixture synthesis (and is far slower inside
+// Jest's vm realm, which made the fricative suites look hung). Values are
+// the exact doubles Math.pow(h, 1.2) returns, so fixtures are bit-identical.
+const HARMONIC_AMP = Array.from({ length: 129 }, (_, h) => (h === 0 ? 0 : 1 / Math.pow(h, 1.2)));
+
 /** Harmonic complex (band-limited sawtooth) through 3 formant bandpasses. */
+// Vowel synthesis is seed-independent (the PRNG is only handed back to the
+// caller), and the same (length, f0, formants) segment recurs across most
+// fixtures — cache it. Cached signals are read-only for callers (they copy
+// samples into the fixture buffer), so results stay bit-identical.
+const vowelSegmentCache = new Map();
+
 function vowelSegment(n, f0, formants, seed) {
   const rand = S.prng(seed);
+  const cacheKey = `${n}|${f0}|${formants.join(',')}`;
+  const cached = vowelSegmentCache.get(cacheKey);
+  if (cached) return { signal: cached, rand };
   const src = new Float32Array(n);
   let phase = 0;
   for (let i = 0; i < n; i++) {
@@ -87,7 +102,7 @@ function vowelSegment(n, f0, formants, seed) {
     if (phase >= 1) phase -= 1;
     const H = Math.floor(7000 / f);
     let v = 0;
-    for (let h = 1; h <= H; h++) v += Math.sin(2 * Math.PI * h * phase) / Math.pow(h, 1.2);
+    for (let h = 1; h <= H; h++) v += Math.sin(2 * Math.PI * h * phase) * HARMONIC_AMP[h];
     src[i] = v * 0.35;
   }
   const out = new Float32Array(n);
@@ -96,6 +111,7 @@ function vowelSegment(n, f0, formants, seed) {
     const y = applyBiquad(src, c);
     for (let i = 0; i < n; i++) out[i] += y[i] * FORMANT_GAIN[k];
   });
+  vowelSegmentCache.set(cacheKey, out);
   return { signal: out, rand };
 }
 
@@ -656,7 +672,88 @@ function buildBoundarySweepFixture(seed = 9101, boundaryFrame) {
   };
 }
 
+let cachedFixtures = null;
+
+// Synthesis is plain numeric loops, which run >10x slower inside Jest's
+// vm realm than in plain Node (measured Dec 26: 33.7 s vs 2.1 s for the
+// set) — three suites building it twice each made full Jest look hung.
+// So the set is synthesized once in a plain-Node child process and cached
+// on disk (keyed by this file + signals.cjs content); suites then just
+// read it back. Any cache failure falls back to in-process synthesis.
+// VIP_FIXTURES_NO_CACHE=1 disables the disk cache.
+const FIXTURE_ARRAY_FIELDS = [
+  ['clean', Float32Array], ['mix', Float32Array],
+  ['fricMask', Uint8Array], ['speechMask', Uint8Array],
+];
+
+function fixtureCacheFile() {
+  const crypto = require('crypto');
+  const os = require('os');
+  const h = crypto.createHash('sha256');
+  h.update(fs.readFileSync(__filename));
+  h.update(fs.readFileSync(path.join(__dirname, 'lib', 'signals.cjs')));
+  return path.join(os.tmpdir(), `vip-fricative-fixtures-${h.digest('hex').slice(0, 16)}.bin`);
+}
+
+function writeFixtureCache(file, fixtures) {
+  const meta = fixtures.map((f) => ({
+    id: f.id, phoneme: f.phoneme, phonemeLabel: f.phonemeLabel, level: f.level,
+    f0: f.f0, kind: f.kind, position: f.position, fricSamples: f.fricSamples,
+    lengths: FIXTURE_ARRAY_FIELDS.map(([k]) => f[k].length),
+  }));
+  const header = Buffer.from(JSON.stringify(meta), 'utf8');
+  const parts = [Buffer.alloc(4), header];
+  parts[0].writeUInt32LE(header.length, 0);
+  for (const f of fixtures) {
+    for (const [k] of FIXTURE_ARRAY_FIELDS) {
+      parts.push(Buffer.from(f[k].buffer, f[k].byteOffset, f[k].byteLength));
+    }
+  }
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, Buffer.concat(parts));
+  try { fs.renameSync(tmp, file); } catch { try { fs.unlinkSync(tmp); } catch { /* raced */ } }
+}
+
+function readFixtureCache(file) {
+  const buf = fs.readFileSync(file);
+  const headerLen = buf.readUInt32LE(0);
+  const meta = JSON.parse(buf.toString('utf8', 4, 4 + headerLen));
+  let off = 4 + headerLen;
+  return meta.map((m) => {
+    const f = { ...m };
+    delete f.lengths;
+    FIXTURE_ARRAY_FIELDS.forEach(([k, Type], i) => {
+      const len = m.lengths[i];
+      const bytes = len * Type.BYTES_PER_ELEMENT;
+      // Copy out of the file buffer so arrays own their storage.
+      f[k] = new Type(buf.buffer.slice(buf.byteOffset + off, buf.byteOffset + off + bytes));
+      off += bytes;
+    });
+    return f;
+  });
+}
+
 function buildFricativeFixtures() {
+  // Memoized: suites build the set once per describe block, and synthesis
+  // is the expensive part. Callers treat fixtures as read-only (the worker
+  // harness copies channel data before processing).
+  if (cachedFixtures) return cachedFixtures;
+  if (!process.env.VIP_FIXTURES_NO_CACHE && !process.env.VIP_FIXTURES_CHILD) {
+    try {
+      const file = fixtureCacheFile();
+      if (!fs.existsSync(file)) {
+        const { spawnSync } = require('child_process');
+        const script = `process.env.VIP_FIXTURES_CHILD='1';`
+          + `const m=require(${JSON.stringify(__filename)});`
+          + `m.__writeFixtureCache(${JSON.stringify(file)});`;
+        spawnSync(process.execPath, ['-e', script], { stdio: 'inherit', timeout: 120000 });
+      }
+      if (fs.existsSync(file)) {
+        cachedFixtures = readFixtureCache(file);
+        return cachedFixtures;
+      }
+    } catch { /* fall through to in-process synthesis */ }
+  }
   const fixtures = [];
   let seed = 4101;
   for (const phoneme of Object.keys(PHONEMES)) {
@@ -690,6 +787,7 @@ function buildFricativeFixtures() {
   fixtures.push(buildHissBeforeVowelControl(seed));
   seed += 17;
   fixtures.push(buildWeakNoiseBeforeVowelControl(seed));
+  cachedFixtures = fixtures;
   return fixtures;
 }
 
@@ -717,4 +815,7 @@ if (require.main === module) {
   }
 }
 
-module.exports = { buildFricativeFixtures, buildBoundarySweepFixture, buildHissOneFrameDipControl, PHONEMES, SR, DUR };
+module.exports = {
+  buildFricativeFixtures, buildBoundarySweepFixture, buildHissOneFrameDipControl, PHONEMES, SR, DUR,
+  __writeFixtureCache: (file) => writeFixtureCache(file, buildFricativeFixtures()),
+};
