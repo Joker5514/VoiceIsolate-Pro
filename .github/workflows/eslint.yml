@@ -46,7 +46,7 @@ jobs:
       - name: Run ESLint
         env:
           SARIF_ESLINT_IGNORE_SUPPRESSED: "true"
-        run: pnpm exec eslint public/app public/*.js src server server.js electron api api-routes scripts packages --format @microsoft/eslint-formatter-sarif --output-file eslint-results.sarif
+        run: pnpm exec eslint public/app public/*.js src server server.js middleware.js electron api api-routes scripts packages --format @microsoft/eslint-formatter-sarif --output-file eslint-results.sarif
         continue-on-error: true
 
       - name: Upload analysis results to GitHub
