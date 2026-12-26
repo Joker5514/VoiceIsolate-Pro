@@ -43,6 +43,10 @@ const VOWELS = [
 const FORMANT_BW = [90, 110, 160];
 const FORMANT_GAIN = [1, 0.6, 0.35];
 
+// Exact 1/h^1.2 harmonic amplitudes, precomputed: Math.pow per harmonic
+// per sample dominated synthesis and is far slower in Jest's vm realm.
+const HARMONIC_AMP = Array.from({ length: 129 }, (_, h) => (h === 0 ? 0 : 1 / Math.pow(h, 1.2)));
+
 /**
  * Syllable plan shared by voiced and whispered synthesis so a fixture's
  * activity map is known exactly.
@@ -124,7 +128,7 @@ function talker({ seconds, seed = 1, f0 = 125, whisper = false, formantScale = 1
         if (phase >= 1) phase -= 1;
         // Band-limited sawtooth: harmonics to 7 kHz, glottal-ish -1.2 slope.
         const H = Math.floor(7000 / f);
-        for (let h = 1; h <= H; h++) src += Math.sin(2 * Math.PI * h * phase) / Math.pow(h, 1.2);
+        for (let h = 1; h <= H; h++) src += Math.sin(2 * Math.PI * h * phase) * HARMONIC_AMP[h];
         src *= 0.35;
       }
       // Fricative onset (first 35% of the syllable), broadband 4–8 kHz.

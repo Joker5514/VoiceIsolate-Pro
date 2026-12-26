@@ -17,6 +17,7 @@ const manifest = fs.readFileSync(path.join(ROOT, 'android/app/src/main/AndroidMa
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const cap = JSON.parse(fs.readFileSync(path.join(ROOT, 'capacitor.config.json'), 'utf8'));
 const dl = fs.readFileSync(path.join(ROOT, 'public/download/index.html'), 'utf8');
+const sharedAssets = fs.readFileSync(path.join(ROOT, 'scripts/hash-platform-assets.mjs'), 'utf8');
 
 describe('Android complete app pipeline', () => {
   test('prepare script ships offline landing + Engineer + required models', () => {
@@ -28,15 +29,16 @@ describe('Android complete app pipeline', () => {
     expect(prepare).toContain('const REQUIRED_MODELS = androidModelFiles()');
     expect(prepare).toContain('demucs_v4_fp32.onnx');
     expect(prepare).toMatch(/EXCLUDE_MODELS/);
-    // Studio console skin required offline (same as web/Electron)
-    expect(prepare).toContain('app/engineer-console.css');
-    expect(prepare).toContain('app/engineer-console.js');
-    expect(prepare).toContain('app/workstation-premium.css');
-    expect(prepare).toContain('fonts/Geist-Variable.woff2');
-    expect(prepare).toContain('app/slider-map.js');
-    expect(prepare).toContain('app/workflow-tier.js');
-    expect(prepare).toContain('app/whisper-hunter.js');
-    expect(prepare).toContain('src/presentation/DspSlider.js');
+    // Studio console skin required offline (same as web/Electron), via the
+    // SHARED_ASSETS single source merged into prepare's required set.
+    expect(prepare).toContain("import { SHARED_ASSETS } from './hash-platform-assets.mjs'");
+    expect(prepare).toContain('...SHARED_ASSETS');
+    for (const asset of [
+      'app/engineer-console.css', 'app/engineer-console.js',
+      'app/workstation-premium.css', 'fonts/Geist-Variable.woff2',
+      'app/slider-map.js', 'app/workflow-tier.js', 'app/whisper-hunter.js',
+      'src/presentation/DspSlider.js',
+    ]) expect(sharedAssets).toContain(`'${asset}'`);
     expect(prepare).toContain('version: PACKAGE_VERSION');
     // Must NOT force-redirect away from landing into Engineer only
     expect(prepare).not.toContain("location.replace('/app/index.html')");
@@ -120,9 +122,11 @@ describe('Android complete app pipeline', () => {
     expect(verify).toContain("import { androidModelFiles } from './generate-model-manifests.mjs'");
     expect(verify).toContain('...androidModelFiles()');
     expect(verify).toContain('demucs_v4_fp32.onnx');
-    expect(verify).toContain('app/engineer-console.css');
-    expect(verify).toContain('app/engineer-console.js');
-    expect(verify).toContain('app/workstation-premium.css');
+    expect(verify).toContain("import { SHARED_ASSETS } from './hash-platform-assets.mjs'");
+    expect(verify).toContain('...SHARED_ASSETS');
+    for (const asset of [
+      'app/engineer-console.css', 'app/engineer-console.js', 'app/workstation-premium.css',
+    ]) expect(sharedAssets).toContain(`'${asset}'`);
     expect(verify).toContain('id="vipMetricGuide"');
     expect(verify).toContain('id="vipStemPath"');
     expect(verify).toContain("id: 'forensic'");

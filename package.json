@@ -194,7 +194,8 @@
       "api-routes/monetization.js",
       "api-routes/sync.js"
     ],
-    "openHandlesTimeout": 1000
+    "openHandlesTimeout": 1000,
+    "maxWorkers": "50%"
   },
   "packageManager": "pnpm@11.3.0",
   "engines": {
