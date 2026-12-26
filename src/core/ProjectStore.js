@@ -32,11 +32,21 @@ function open() {
   });
 }
 
+let idCounter = 0;
+
 function newId() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return crypto.randomUUID();
   }
-  return `p_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = crypto.getRandomValues(new Uint8Array(8));
+    const hex = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+    return `p_${Date.now().toString(36)}_${hex}`;
+  }
+  // No WebCrypto at all (very old WebView): timestamp + counter keeps local
+  // IDs unique without a weak RNG (code-scanning node_insecure_random_generator).
+  idCounter = (idCounter + 1) >>> 0;
+  return `p_${Date.now().toString(36)}_${idCounter.toString(36)}`;
 }
 
 /**
