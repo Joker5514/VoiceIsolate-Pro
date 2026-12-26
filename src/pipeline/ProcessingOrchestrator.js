@@ -412,7 +412,14 @@ export class ProcessingOrchestrator {
         } else if (msg.type === 'cancelled') {
           settle(() => reject(new CancellationError('Cancelled')));
         } else if (msg.type === 'error') {
-          settle(() => reject(new Error(msg.message || 'MLWorker error')));
+          // A worker timeout means a hung run was abandoned inside that
+          // worker; recycle it (landing parity) so a retry starts clean
+          // instead of queueing behind the hung run.
+          if (msg.code === 'VIP_TIMEOUT') {
+            failWorker(new Error(msg.message || 'MLWorker error'));
+          } else {
+            settle(() => reject(new Error(msg.message || 'MLWorker error')));
+          }
         }
       };
 
