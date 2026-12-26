@@ -132,16 +132,42 @@ export async function createHtd11kSession(ort, bytes, opts = {}) {
   const create = async (providers) => {
     const buf = bytes.slice(0); // create() may detach its input
     await verifyHtd11kBytes(buf, opts);
-    return ort.InferenceSession.create(buf, {
+    // Bounded per attempt: a hung WebGPU compile falls into the WASM
+    // retry below instead of pending forever; late sessions released.
+    const timeoutMs = Number.isFinite(opts.createTimeoutMs) ? opts.createTimeoutMs : 90000;
+    const attempt = ort.InferenceSession.create(buf, {
       graphOptimizationLevel: 'all',
       enableCpuMemArena: true,
       enableMemPattern: true,
       executionProviders: providers,
     });
+    let timer = null;
+    try {
+      return await Promise.race([
+        attempt,
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            const err = new Error(`[HTD11K] InferenceSession.create (${providers[0]}) timed out after ${timeoutMs}ms`);
+            err.code = 'VIP_TIMEOUT';
+            reject(err);
+          }, timeoutMs);
+        }),
+      ]);
+    } catch (err) {
+      if (err?.code === 'VIP_TIMEOUT') {
+        Promise.resolve(attempt).then((late) => { try { late?.release?.(); } catch { /* ignore */ } }).catch(() => {});
+      }
+      throw err;
+    } finally {
+      if (timer != null) clearTimeout(timer);
+    }
   };
   const wantWebGpu = opts.preferWebGpu !== false
     && Boolean(globalThis.navigator?.gpu)
-    && await globalThis.navigator.gpu.requestAdapter().catch(() => null);
+    && await Promise.race([
+      globalThis.navigator.gpu.requestAdapter().catch(() => null),
+      new Promise((resolve) => { setTimeout(() => resolve(null), 5000); }),
+    ]);
   if (!wantWebGpu) {
     return { session: await create(['wasm']), backend: 'wasm',
       fallbackReason: opts.preferWebGpu === false ? 'webgpu disabled by caller' : 'webgpu unavailable' };

@@ -159,6 +159,15 @@ function abandonHungInferenceRuns(sessionKeys) {
     _runQueueGeneration[key] = (_runQueueGeneration[key] || 0) + 1;
     _runQueueDepth[key] = 0;
     _runQueues[key] = Promise.resolve();
+    // Quarantine the session the hung run is executing on: resetting the
+    // queue alone let the next job start a second concurrent WASM run on
+    // that same InferenceSession (the queue exists to prevent exactly
+    // that). Dropping it from SESSIONS forces the next getSession to
+    // compile a fresh session; the abandoned run, if it ever settles,
+    // finishes on the orphaned object nobody else can reach. A hung run
+    // on the main chain still propagates VIP_TIMEOUT to the host, which
+    // recycles the whole worker — the only true kill.
+    if (sessionKey && SESSIONS[sessionKey]) delete SESSIONS[sessionKey];
   }
 }
 
@@ -215,7 +224,29 @@ async function queuedSessionRun(sessionKey, session, feeds, requestId) {
     // DSP-03: count at the actual model-invocation boundary. This is the
     // only session.run call in the worker — every inference passes here.
     recordSessionRun(sessionKey);
-    const result = await session.run(feeds);
+    // Bounded run: every caller feeds one chunk/batch/frame, never a whole
+    // file, so a run that does not settle inside the bound is hung, not
+    // slow. Without this, an optional lane's hung run (GTCRN/ina) produced
+    // no progress and the host stall watchdog killed the whole job —
+    // finished BSRNN stem included — instead of the lane's own catch
+    // returning the stem unchanged. On timeout the queue is abandoned and
+    // the session quarantined (abandonHungInferenceRuns), then the coded
+    // error propagates: optional lanes catch it, the main chain's host
+    // recycles the worker on VIP_TIMEOUT.
+    let result;
+    try {
+      result = await withTimeout(
+        (async () => {
+          const result = await session.run(feeds);
+          return result;
+        })(),
+        sessionRunTimeoutMs(sessionKey),
+        `Inference ${sessionKey || 'session'}`,
+      );
+    } catch (err) {
+      if (err?.code === 'VIP_TIMEOUT') abandonHungInferenceRuns(sessionKey);
+      throw err;
+    }
     checkCancelled(requestId);
     return result;
   } finally {
@@ -700,6 +731,12 @@ function postRequestProgress(requestId, message) {
 
 const SESSION_COMPILE_TIMEOUT_MS = 90000;
 /**
+ * Outer bound for a whole createSessionFromBytes call (WebGPU attempt +
+ * WASM retry, each per-attempt bounded above, plus TOCTOU re-verify).
+ * Must exceed one attempt, or the outer timer pre-empts the fallback.
+ */
+const SESSION_CREATE_TOTAL_TIMEOUT_MS = SESSION_COMPILE_TIMEOUT_MS * 2 + 15000;
+/**
  * Bound on the 1 s startup self-test — the first real inference a session
  * runs. Dec 26 2026 stems log: ort.provider-verified (webgpu, bsrnn_vocals)
  * was the last line and no output ever arrived. Provider announce happens
@@ -711,6 +748,24 @@ const SESSION_COMPILE_TIMEOUT_MS = 90000;
  * WASM (below), a WASM session fails visibly.
  */
 const SELF_TEST_TIMEOUT_MS = 45000;
+
+/**
+ * Per-run bound for queuedSessionRun. All runs are one batch/chunk/frame:
+ * spectral batches (≤512 frames), waveform segments (~7.8 s), HTD chunks,
+ * DFN chunks, universal ≤4 s windows. 60 s is far beyond a healthy chunk
+ * even on slow WASM, yet bounded so a hung run fails visibly instead of
+ * relying on the host's 45 s no-progress watchdog (which load heartbeats
+ * can mask and which kills the whole job). Small-frame optional lanes
+ * (GTCRN frame, Silero chunk, ina segment) get 20 s so their catch —
+ * return the finished stem unchanged — fires well inside that watchdog.
+ */
+const SESSION_RUN_TIMEOUT_MS = 60000;
+const SESSION_RUN_TIMEOUT_SMALL_MS = 20000;
+function sessionRunTimeoutMs(sessionKey) {
+  return ['gtcrn', 'vad', 'vad_int8', 'ina_smn'].includes(sessionKey)
+    ? SESSION_RUN_TIMEOUT_SMALL_MS
+    : SESSION_RUN_TIMEOUT_MS;
+}
 
 function withTimeout(promise, ms, label) {
   return new Promise((resolve, reject) => {
@@ -793,9 +848,35 @@ async function idbPut(key, value) {
   });
 }
 
+/**
+ * Stage progress, deduped everywhere and throttled for GTCRN. GTCRN
+ * reports every 64 frames (~2.2/s on long files); the host only needs
+ * ~2 updates/s. Rules: a stage change, a label (phase) change, or a
+ * terminal percent (≥99) posts immediately; an identical
+ * stage+percent+label is dropped for every stage; GTCRN same-phase
+ * percent movement inside POST_STAGE_MIN_INTERVAL_MS is dropped (the
+ * next report carries the newer percent, so nothing is lost but paint
+ * churn). Other stages (hum notches, load steps) are naturally sparse
+ * and keep their exact cadence — hosts/watchdogs pin it.
+ */
+const POST_STAGE_MIN_INTERVAL_MS = 500;
+let _lastPostStage = null;
 function postStage(stage, percent, extra = {}) {
   if (ACTIVE_REQUEST_ID == null) return;
   checkCancelled(ACTIVE_REQUEST_ID);
+  const label = extra.label || '';
+  // Phase identity ignores embedded percents ("…enhancing… (42%)"), so a
+  // percent ticking inside the label cannot defeat the throttle, while a
+  // real phase change (resample → enhance) still posts immediately.
+  const phase = label.replace(/[\d.]+%?/g, '#');
+  const now = Date.now();
+  const last = _lastPostStage;
+  if (last && last.requestId === ACTIVE_REQUEST_ID && last.stage === stage) {
+    if (last.percent === percent && last.label === label) return;
+    if (stage === 'gtcrn' && last.phase === phase && percent < 99
+      && now - last.at < POST_STAGE_MIN_INTERVAL_MS) return;
+  }
+  _lastPostStage = { requestId: ACTIVE_REQUEST_ID, stage, percent, label, phase, at: now };
   self.postMessage({ type: 'stage', requestId: ACTIVE_REQUEST_ID, stage, percent, ...extra });
 }
 
@@ -1156,7 +1237,10 @@ async function resolveBackend() {
   // because ort silently falls back in ways that hide misconfiguration.
   let webgpuOk = false;
   try {
-    webgpuOk = Boolean(self.navigator?.gpu && await self.navigator.gpu.requestAdapter());
+    // Bounded: a wedged adapter request must not hang session creation
+    // (and every queued job behind it) with heartbeats masking the stall.
+    webgpuOk = Boolean(self.navigator?.gpu
+      && await withTimeout(self.navigator.gpu.requestAdapter(), 5000, 'WebGPU adapter request'));
   } catch { webgpuOk = false; }
   BACKEND = webgpuOk ? 'webgpu' : 'wasm';
   return BACKEND;
@@ -1185,10 +1269,30 @@ async function createSessionFromBytes(entry, bytes, sessionKey) {
     if (typeof entry.sha256 === 'string' && /^[0-9a-f]{64}$/.test(entry.sha256)) {
       await verifyIntegrity(entry, buf);
     }
-    return ort.InferenceSession.create(buf, {
+    // Bounded per attempt: the old bound wrapped the whole
+    // createSessionFromBytes call, so a hung WebGPU compile burned the
+    // full 90 s and then threw — the WASM retry below never ran, while
+    // load heartbeats masked the host stall watchdog meanwhile. A
+    // per-attempt timeout is fallback-eligible (catch below); a session
+    // that materialises after its timeout is released, never published.
+    const attempt = ort.InferenceSession.create(buf, {
       ...opts,
       executionProviders: providers,
     });
+    try {
+      return await withTimeout(
+        attempt,
+        SESSION_COMPILE_TIMEOUT_MS,
+        `Compile ${entry.id} (${providers[0]})`,
+      );
+    } catch (err) {
+      if (err?.code === 'VIP_TIMEOUT') {
+        Promise.resolve(attempt).then((late) => {
+          try { late?.release?.(); } catch { /* ignore */ }
+        }).catch(() => {});
+      }
+      throw err;
+    }
   };
   // Slice: InferenceSession.create may detach/neuter the input ArrayBuffer.
   // Callers (and IDB cache entries) must keep a usable copy for retries.
@@ -1219,10 +1323,14 @@ async function createSessionFromBytes(entry, bytes, sessionKey) {
     return session;
   } catch (err) {
     const kind = classifyOrtFailure(err);
-    if (kind === 'other') throw err;
+    // A hung WebGPU compile (per-attempt timeout above) is a device hang,
+    // not a model error: fall back to WASM like a compile failure instead
+    // of throwing past the retry.
+    if (kind === 'other' && err?.code !== 'VIP_TIMEOUT') throw err;
     const msg = String(err?.message || err || '');
     // Normalise to the reason strings the branch tests and ort-fallback messages use.
-    const reason = kind === 'device-loss' ? 'device-loss' : 'session-compile';
+    const reason = kind === 'device-loss' ? 'device-loss'
+      : err?.code === 'VIP_TIMEOUT' ? 'session-compile-timeout' : 'session-compile';
     if (kind === 'device-loss') {
       disableWebGpu(msg);
     } else {
@@ -1302,7 +1410,7 @@ async function selfTestSessionOrFallback(entry, session, bytes, sessionKey) {
     });
     const wasmSession = await withTimeout(
       createSessionFromBytes(entry, bytes, sessionKey),
-      SESSION_COMPILE_TIMEOUT_MS,
+      SESSION_CREATE_TOTAL_TIMEOUT_MS,
       `Compile ${entry.id} (WASM after self-test timeout)`,
     );
     const wasmVerdict = await withTimeout(
@@ -1339,7 +1447,7 @@ async function getSession(entry, sessionKey = entry.id, { quiet = false } = {}) 
     if (!quiet) postStage('load', 55, { modelId: entry.id, label: `Compiling ${entry.name || entry.id}…` });
     const session = await withTimeout(
       createSessionFromBytes(entry, bytes, sessionKey),
-      SESSION_COMPILE_TIMEOUT_MS,
+      SESSION_CREATE_TOTAL_TIMEOUT_MS,
       `Compile ${entry.id}`,
     );
     if (_webgpuDisabledReason && SESSION_BACKENDS[sessionKey] !== 'wasm') {
@@ -1347,7 +1455,7 @@ async function getSession(entry, sessionKey = entry.id, { quiet = false } = {}) 
       _wasmSessionKeys[sessionKey] = true;
       const wasmSession = await withTimeout(
         createSessionFromBytes(entry, bytes, sessionKey),
-        SESSION_COMPILE_TIMEOUT_MS,
+        SESSION_CREATE_TOTAL_TIMEOUT_MS,
         `Compile ${entry.id} (WASM after device loss)`,
       );
       // ML-02: self-test the WASM retry session too (same rules as below) —
@@ -2960,8 +3068,17 @@ async function processRequest({ requestId, modelId, modelIds, channelData, sampl
           'resample-up': 'GTCRN cascade — resampling back…',
         };
         const cascade = await runGtcrnCascade(clean, sampleRate, requestId,
-          (p, phase) => postStage('gtcrn', 92 + Math.round(p * 7),
-            { modelId: 'gtcrn', label: gtcrnLabels[phase] || 'GTCRN cascade…' }));
+          (p, phase) => {
+            // Cascade-local percent in the label + field: the global bar
+            // only has integer 92–99 for the whole cascade, which read as
+            // "stuck, no percent" on long files. Hosts render the label.
+            const cascadePercent = Math.round(Math.min(1, Math.max(0, p)) * 100);
+            postStage('gtcrn', 92 + Math.round(p * 7), {
+              modelId: 'gtcrn',
+              cascadePercent,
+              label: `${gtcrnLabels[phase] || 'GTCRN cascade…'} (${cascadePercent}%)`,
+            });
+          });
         clean = cascade.channels;
         const guard = cascade.guard;
         const allPassthrough = guard.passthroughChannels >= clean.length;

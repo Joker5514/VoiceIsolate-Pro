@@ -5221,6 +5221,9 @@ class VoiceIsolatePro {
             startSec: cropIn,
             endSec: cropOut,
             signal,
+            // Reuse the app's running context instead of a fresh
+            // post-gesture one whose resume() can pend forever (8% stall).
+            audioContext: this.ctx || null,
             onProgress: (pct, stage) => {
               if (signal?.aborted) {
                 throw Object.assign(new Error('Cancelled'), { name: 'CancellationError', code: 'CANCELLED' });

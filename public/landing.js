@@ -38,6 +38,7 @@ import { isVideoSource, isImageFile, getFileInputAccept } from '/src/core/media-
 import { saveExportBlob, filtersForFilename } from '/src/core/DesktopBridge.js';
 import {
   exportVideoWithProcessedAudio,
+  sliceAudioBufferWindowChunked,
   triggerBlobDownload,
 } from '/src/pipeline/video-export.js';
 
@@ -994,11 +995,22 @@ async function onDownloadProcessed({ video = false, drive = false } = {}) {
       try {
         result = await exportVideoWithProcessedAudio(sourceFile, full, {
           startSec: region.in, endSec: region.out, signal,
+          // Reuse the mixer's running context: a fresh post-render context
+          // can stall suspended in resume() (the frozen-at-8% export).
+          audioContext: mixer.ctx || null,
           onProgress: (pct) => { throwIfAborted(signal); setProcStage('export', Math.round(pct), 'Encoding video…'); },
         });
       } catch (err) {
         if (isCancellationError(err)) throw err;
-        throw new Error(`Video export failed: ${err.message}. Use Export mix as WAV to save audio locally.`);
+        // WAV fallback (Engineer parity): a bounded video failure — e.g.
+        // the resume() timeout — still delivers the processed audio,
+        // cropped to the same region the video would have used.
+        console.warn('[VIP][landing] video export failed — falling back to WAV', err);
+        setProcStage('export', 70, 'Video export unavailable — encoding WAV instead…');
+        const cropped = mixer.ctx
+          ? await sliceAudioBufferWindowChunked(mixer.ctx, full, region.in, region.out, { signal })
+          : full;
+        result = { blob: await encodeReviewedWav(cropped, { signal }), filename: `${base}-processed.wav` };
       }
     } else {
       setProcStage('export', 70, 'Encoding WAV locally…');
@@ -1242,6 +1254,15 @@ function getWorker() {
           stageEnd('model_load');
           stageStart('isolate');
           setProcStage('separate', msg.percent ?? 0, currentJobLabel);
+        } else if (msg.stage === 'gtcrn') {
+          // GTCRN cascade: global percent is compressed to 92–99, so the
+          // label carries the cascade-local percent. Previously this fell
+          // into the log-only branch and the UI froze on the last
+          // separate percent for the whole cascade ("no-percent" stall).
+          vipLog('info', 'process.stage', { stage: msg.stage, modelId: msg.modelId || null, cascadePercent: msg.cascadePercent ?? null });
+          quickClean.setState('processing', 'Processing locally. Cancel leaves your source file unchanged.');
+          stageEnd('model_load');
+          setProcStage('separate', msg.percent ?? 92, msg.label || 'GTCRN cascade…');
         } else if (msg.stage) {
           vipLog('info', 'process.stage', { stage: msg.stage, modelId: msg.modelId || null });
         }

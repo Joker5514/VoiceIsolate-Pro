@@ -1,7 +1,7 @@
 /**
  * VoiceIsolate Pro — one-shot USM worker client (Layer 3: Pipeline)
  *
- * Runs classical separateUniversal in a dedicated module worker
+ * Runs classical chunked USM separation in a dedicated module worker
  * (src/workers/USMWorker.js) for callers that must never compute on the main
  * thread, such as prompted isolation. Each call owns its worker and terminates
  * it when the job settles, is aborted or times out: the STFT/NMF pass is
@@ -45,12 +45,28 @@ export function separateUniversalInWorker(samples, sampleRate, config, opts = {}
       fn(value);
     };
     const onAbort = () => finish(reject, abortError());
-    const timer = setTimeout(() => finish(reject, new Error('[VIP][USM] separation timed out')), timeoutMs);
+    // timeoutMs is an inactivity window extended by real per-chunk
+    // progress, under a duration-scaled hard cap: chunked long files
+    // (>~124 s) must not die at a fixed cap while progressing.
+    const startedAt = Date.now();
+    const durationSec = samples.length / Math.max(1, sampleRate || 48000);
+    const hardCapMs = Math.max(timeoutMs, Math.ceil(durationSec * 4000));
+    let timer = null;
+    const armTimer = () => {
+      if (timer != null) clearTimeout(timer);
+      const remaining = Math.min(timeoutMs, startedAt + hardCapMs - Date.now());
+      timer = setTimeout(
+        () => finish(reject, new Error('[VIP][USM] separation timed out')),
+        Math.max(0, remaining),
+      );
+    };
+    armTimer();
     signal?.addEventListener?.('abort', onAbort, { once: true });
     worker.onmessage = (ev) => {
       const m = ev.data || {};
       if (m.requestId !== 1) return;
       if (m.type === 'progress' || m.type === 'heartbeat') {
+        if (m.type === 'progress') armTimer();
         try { onProgress?.(m.percent || 0, m.stage || 'usm'); } catch { /* UI callback */ }
       } else if (m.type === 'result') {
         finish(resolve, m.result);

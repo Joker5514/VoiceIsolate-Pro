@@ -12,7 +12,7 @@
  */
 'use strict';
 
-import { separateUniversal } from '../core/UniversalSourceMatrix.js';
+import { separateUniversalChunked, planUsmSeparation } from '../core/UniversalSourceMatrix.js';
 
 self.onmessage = (event) => {
   const msg = event.data || {};
@@ -48,7 +48,29 @@ self.onmessage = (event) => {
     const config = msg.config || { mode: 'auto', numSources: 6 };
 
     post('progress', { percent: 15, stage: 'stft-nmf' });
-    const result = separateUniversal(samples, sampleRate, config);
+    // Chunked: inputs past the single-pass memory budget (~124 s @48 kHz)
+    // window automatically with per-chunk progress instead of refusing.
+    // The preflight plan is reported so hosts can show the split.
+    const plan = planUsmSeparation(samples.length, sampleRate, config);
+    if (plan.needsChunking) {
+      post('progress', {
+        percent: 16,
+        stage: 'usm-chunked',
+        chunks: plan.chunks.length,
+        chunkSec: Math.round(plan.chunkSamples / sampleRate),
+        durationSec: Math.round(plan.durationSec),
+      });
+    }
+    const result = separateUniversalChunked(samples, sampleRate, config, {
+      onProgress: (fraction, chunk, chunks) => {
+        post('progress', {
+          percent: 15 + Math.round(fraction * 75),
+          stage: chunks > 1 ? `usm-chunk-${chunk}-of-${chunks}` : 'stft-nmf',
+          chunk,
+          chunks,
+        });
+      },
+    });
     clearHeartbeat();
     post('progress', { percent: 95, stage: 'pack' });
 
@@ -78,6 +100,8 @@ self.onmessage = (event) => {
           sources,
           shape: result.shape,
           method: result.method,
+          chunked: Boolean(result.chunked),
+          chunks: result.chunks || 1,
           // stft dropped — large; stems already rendered
         },
       },
