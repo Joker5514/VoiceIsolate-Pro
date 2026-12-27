@@ -578,10 +578,14 @@ pnpm prod:verify           # THE production gate (static + browser; --network, -
 ```
 
 **`pnpm prod:verify` is the single definition of "verified".** `ci.yml` runs it
-on every PR and `main` push (all tiers, `--network --desktop` under xvfb);
-`deploy.yml` starts from a successful `ci` run on a `main` push, deploys that
-run's `head_sha` in a serialized group, and skips a SHA that is no longer the
-tip of `main`. It never builds PR code (a `workflow_run` job holds secrets);
+on every PR and `main` push (all tiers, `--network --desktop` under xvfb).
+Production itself is not gated by it: `vercel.json` sets
+`git.deploymentEnabled.main: true` (Randy, Dec 20 2026), so merges to `main`
+auto-deploy via the Vercel Git integration regardless of the `ci` verdict —
+do not flip that without Randy's word, and do not describe prod as gated.
+`deploy.yml` starts from a successful `ci` run on a `main` push and redundantly
+re-deploys that run's `head_sha` in a serialized group, skipping a SHA that is
+no longer the tip of `main`. It never builds PR code (a `workflow_run` job holds secrets);
 previews belong to the Vercel Git integration. `release-build.yml` calls
 `ci.yml` on the immutable triggering SHA before building. Do not add a second, weaker success definition to another
 workflow, and do not suppress a gate step with `continue-on-error` or `|| true`.

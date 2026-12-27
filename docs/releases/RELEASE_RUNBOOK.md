@@ -179,19 +179,21 @@ There is no Windows CI workflow — the EXE is built locally
    must report `Valid`. Publish the `.exe`, its `.blockmap`, and
    `latest.yml` to the same GitHub release or auto-update checks 404.
 
-## Vercel production deploy gate
+## Vercel production deployment (ungated auto-deploy)
 
-`vercel.json` keeps `git.deploymentEnabled.main: false` so merges to `main` do
-not auto-deploy before verification. Do **not** manually toggle `main: true` in
-git and push a follow-up revert (that pattern caused accidental reverts such as
-PR #1020).
+`vercel.json` keeps `git.deploymentEnabled.main: true` (Randy, Dec 20 2026), so
+merges to `main` auto-deploy to production through the Vercel Git integration —
+before and regardless of any CI verdict. Production is **not** CI-gated, and
+`deploy.yml` is only a redundant verified-SHA redeploy after `ci` passes; it
+does not decide what goes live. Flipping `deploymentEnabled.main` is Randy's
+call — do not change it in a cleanup or docs PR.
 
-Instead, deploy directly from a verified clean checkout with the guarded wrapper:
+To redeploy a verified clean checkout directly, use the guarded wrapper:
 
 ```bash
-pnpm check:vercel-gate       # verify git.deploymentEnabled.main === false
+pnpm check:vercel-gate       # verify git.deploymentEnabled.main === true
 pnpm deploy:vercel:prod      # runs build + `vercel --prod` without editing vercel.json
 ```
 
-If an emergency Git-triggered deploy is ever used, run `pnpm check:vercel-gate`
-immediately afterward to verify `git.deploymentEnabled.main` is restored to `false`.
+After any manual deploy, run `pnpm check:vercel-gate` to confirm
+`git.deploymentEnabled.main` still matches the setting above.

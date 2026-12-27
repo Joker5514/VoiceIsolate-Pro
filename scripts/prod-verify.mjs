@@ -16,7 +16,10 @@
  *            probe — on by default, `--no-browser` to skip. The probe fails
  *            if an engine is not installed (`pnpm test:browser-compat`
  *            installs all three via its pretest hook; CI installs them too)
- *   network  live release/download contract + remote model-delivery liveness —
+ *   network  live release/download contract, remote model-delivery liveness
+ *            and the production routing contract (/app/ 200, /api/health
+ *            JSON 404, unknown path real 404 — a soft-200 there is Vercel
+ *            dashboard preset/rewrites, see scripts/prod-routing-check.mjs) —
  *            opt-in with `--network` (needs GitHub API, public download routes
  *            and/or the model CDN hosts)
  *   desktop  Electron runtime security smoke — opt-in with `--desktop`
@@ -95,11 +98,15 @@ const STEPS = [
   ['e2e-landing', 'browser', 'landing E2E', node('scripts/landing-smoke.cjs')],
   ['e2e-quick-clean', 'browser', 'landing E2E', node('scripts/quick-clean-smoke.cjs')],
   ['e2e-shell-qa', 'browser', 'browser E2E', node('scripts/shell-qa-smoke.cjs')],
+  ['e2e-video-export', 'browser', 'browser E2E', node('scripts/video-export-smoke.cjs')],
   ['privacy-runtime', 'browser', 'privacy', node('scripts/privacy-runtime-smoke.cjs')],
   ['csp-runtime', 'browser', 'privacy', node('scripts/csp-runtime-smoke.cjs')],
   ['browser-compat', 'browser', 'browser compat', node('scripts/browser-compat-smoke.cjs')],
   ['model-delivery-remote', 'network', 'model integrity', node('scripts/validate-onnx-models.js', '--remote')],
   ['downloads', 'network', 'provenance', node('scripts/validate-download-links.mjs')],
+  // Live routing contract: unknown path must 404 (no soft-200), /api/health
+  // must be a JSON 404 (no API on the static origin), /app/ must answer 200.
+  ['prod-routing', 'network', 'production routing', node('scripts/prod-routing-check.mjs')],
   // Needs the Electron binary and a display (xvfb-run on Linux).
   ['electron-security', 'desktop', 'security', node('scripts/electron-security-smoke.cjs')],
   ['electron-csp-runtime', 'desktop', 'security', node('scripts/electron-csp-runtime-smoke.cjs')],
