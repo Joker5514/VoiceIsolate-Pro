@@ -71,7 +71,6 @@ describe('version headers (fix 2)', () => {
     'public/app/dsp-worker.js',
     'public/app/pipeline-state.js',
     'public/app/ring-buffer.js',
-    'public/app/paywall.js',
     'public/app/diarization-timeline.js',
     'public/app/batch-processor.js',
     'public/app/revenuecat.js',

@@ -104,10 +104,10 @@ describe('vip:// Content Security Policy (VIP-025)', () => {
     }
     // Import map retired: the loader imports the vendored path directly.
     expect(read('public/app/three-loader.js')).toContain("import('/lib/three.module.min.js')");
-    // Paywall actions ride data attributes, not inline onclick.
-    const paywall = read('public/app/paywall.js');
-    expect(paywall).not.toContain('onclick=');
-    expect(paywall).toContain('data-paywall-action');
+    // Dead paywall stripped Dec 26: nothing shipped may load it (its only
+    // API call was /api/checkout on a static origin with no API deployed).
+    expect(fs.existsSync(path.join(ROOT, 'public/app/paywall.js'))).toBe(false);
+    expect(html).not.toContain('paywall');
   });
 });
 

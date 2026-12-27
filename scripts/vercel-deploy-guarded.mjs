@@ -6,10 +6,11 @@
  *   vercel.json keeps git.deploymentEnabled.main = true (Randy, Dec 20 2026) so
  *   merges to main auto-deploy to production.
  *
- * Preferred deploy path:
+ * Preferred manual redeploy path:
  *   Use `pnpm deploy:vercel:prod` (wraps `vercel --prod`) WITHOUT editing
- *   vercel.json. Run `pnpm check:vercel-gate` in CI/local checks to guarantee
- *   vercel.json never stays unlocked.
+ *   vercel.json. Run `pnpm check:vercel-gate` in CI/local checks to confirm
+ *   the auto-deploy setting above has not drifted. This is not a gate:
+ *   merges to main are already live via the Git integration.
  */
 'use strict';
 
@@ -68,7 +69,7 @@ if (isMain) {
   }
 
   if (dryRun) {
-    console.log('[vercel-deploy] Dry run OK: vercel.json gate stays on; would run build + `vercel --prod`.');
+    console.log('[vercel-deploy] Dry run OK: deploymentEnabled.main stays true; would run build + `vercel --prod`.');
     process.exit(0);
   }
 

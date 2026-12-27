@@ -1,18 +1,21 @@
 name: CI & Deploy
 
-# Deployments consume verified code; they do not decide whether it is
-# verified. This workflow starts only after the `ci` production gate passes
-# on a main push and deploys that exact head SHA.
+# This workflow does not gate production. vercel.json sets
+# git.deploymentEnabled.main: true (Randy, Dec 20 2026), so every merge to
+# main auto-deploys to production through the Vercel Git integration —
+# before and regardless of any `ci` verdict. Flipping that is Randy's call;
+# until he makes it, production is ungated and this file must not claim
+# otherwise (Dec 26 audit).
+#
+# What this workflow does: after the `ci` production gate passes on a main
+# push, it re-deploys that exact head SHA with `vercel deploy --prod` — a
+# redundant second deploy of code the Git integration already shipped,
+# kept as a verified-SHA redeploy path. Skipping it (superseded SHA, no
+# token) changes nothing about what is live.
 #
 # PR previews are left to the Vercel Git integration, which builds in
 # Vercel's unprivileged preview environment. A workflow_run job holds
 # repository secrets, so it must never build or deploy pull-request code.
-#
-# Production is gated on two sides: vercel.json sets
-# git.deploymentEnabled.main to false, so a main push triggers NO Vercel
-# Git deployment at all — the live site only changes when this workflow
-# runs `vercel deploy --prod` after the `ci` gate passes. PR branches
-# still get preview deployments from the Git integration.
 on:
   workflow_run:
     workflows: [ci]
@@ -35,9 +38,9 @@ env:
 jobs:
   # NOTE: Do not use `secrets.*` in job-level `if:` — GitHub can fail the whole
   # workflow with "workflow file issue" and zero jobs. Gate on event/ref only;
-  # skip inside steps when VERCEL_TOKEN is empty (with git.deploymentEnabled.main
-  # false in vercel.json, a main push creates no Vercel Git deployment, so
-  # skipping here leaves production on the last verified SHA).
+  # skip inside steps when VERCEL_TOKEN is empty (production is already live
+  # via the Git integration auto-deploy — git.deploymentEnabled.main: true in
+  # vercel.json — so skipping here only skips the redundant redeploy).
   deploy-production:
     name: Deploy Production
     if: >-
@@ -83,4 +86,4 @@ jobs:
         run: vercel deploy --prod --token=$VERCEL_TOKEN
       - name: Skip deploy (superseded or no VERCEL_TOKEN)
         if: steps.tip.outputs.current != 'true' || env.VERCEL_TOKEN == ''
-        run: echo "⚠️  Skipping Vercel CLI production — superseded SHA or VERCEL_TOKEN not set (Vercel Git integration creates no deployment for main pushes — vercel.json git.deploymentEnabled — so production stays on the last verified SHA)."
+        run: echo "⚠️  Skipping redundant Vercel CLI redeploy — superseded SHA or VERCEL_TOKEN not set (production already auto-deployed from main via the Vercel Git integration; vercel.json git.deploymentEnabled.main: true)."
