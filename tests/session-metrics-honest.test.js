@@ -69,9 +69,9 @@ describe('session metrics say what they measure', () => {
     const line = logs.find((x) => x.msg === '[VIP] Session metrics');
     expect(line).toBeTruthy();
     expect(line.data.measured).toBe('post-process');
-    expect(line.data.basis.voiceClarity).toMatch(/speech-locked share of the processed stem.*level-invariant/i);
-    expect(line.data.basis.snrDb).toMatch(/speech frames vs between-phrase gaps/i);
-    expect(line.data.basis.whisperRetention).toMatch(/Removed/);
+    expect(line.data.basis.voiceClarity).toMatch(/retention-gated clarity:.*speech-locked share of processed stem.*presence retention/i);
+    expect(line.data.basis.snrDb).toMatch(/original-defined speech frames vs original-gap frames.*capped at 40/i);
+    expect(line.data.basis.whisperRetention).toMatch(/per-frame presence retention of original speech frames/i);
     expect(line.data.basis.outputLevelDb).toMatch(/integrated LUFS.*last export/i);
     expect(line.data.values.voiceClarity).toBe(97);
     // Before any export, Output is not claimed (it used to be the stem RMS).

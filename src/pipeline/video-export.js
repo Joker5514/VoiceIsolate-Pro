@@ -147,6 +147,44 @@ let _fallbackUrl = null;
  * @param {string} [filename]
  * @returns {string|null} the link URL
  */
+/**
+ * Prepare the cropped [startSec, endSec] AudioBuffer for video remuxing.
+ * When the source AudioBuffer's sample rate differs from the recording
+ * AudioContext's sample rate and OfflineAudioContext is available, renders
+ * the exact window offline at audioCtx.sampleRate so real-time MediaRecorder
+ * capture does not depend on live SRC. Falls back cleanly to chunked slicing.
+ */
+export async function prepareExportAudioBuffer(audioCtx, audioBuffer, startSec, endSec, opts = {}) {
+  const signal = opts.signal || null;
+  const targetRate = Number(audioCtx?.sampleRate) || audioBuffer.sampleRate;
+  const srcRate = audioBuffer.sampleRate;
+  const channels = Math.max(1, audioBuffer.numberOfChannels || 1);
+  const OfflineCtx = globalThis.OfflineAudioContext || globalThis.webkitOfflineAudioContext;
+  if (typeof OfflineCtx === 'function' && targetRate > 0 && targetRate !== srcRate) {
+    const duration = Math.max(0.05, Math.min(audioBuffer.duration, endSec) - Math.max(0, startSec));
+    const frameCount = Math.max(1, Math.round(duration * targetRate));
+    try {
+      const offline = new OfflineCtx(channels, frameCount, targetRate);
+      const src = offline.createBufferSource();
+      src.buffer = audioBuffer;
+      src.connect(offline.destination);
+      src.start(0, Math.max(0, startSec), duration);
+      const rendered = await offline.startRendering();
+      if (signal?.aborted) {
+        const err = new Error('Cancelled');
+        err.name = 'CancellationError';
+        err.code = 'CANCELLED';
+        throw err;
+      }
+      if (rendered && rendered.length > 0) return rendered;
+    } catch (err) {
+      if (err?.code === 'CANCELLED' || err?.name === 'CancellationError') throw err;
+      console.warn('[VIP][video-export] OfflineAudioContext prep failed; falling back to chunked slice:', err?.message || err);
+    }
+  }
+  return sliceAudioBufferWindowChunked(audioCtx, audioBuffer, startSec, endSec, opts);
+}
+
 export function offerDownloadLink(blob, filename) {
   if (typeof document === 'undefined') return null;
   const wrap = document.getElementById('procDownloadFallback');
@@ -249,6 +287,7 @@ export async function exportVideoWithProcessedAudio(sourceVideo, audioBuffer, op
   let audioCtx = null;
   let ownsAudioCtx = false;
   let recorder = null;
+  let removeVisibilityListener = null;
 
   try {
     await waitForVideoReady(video);
@@ -298,7 +337,7 @@ export async function exportVideoWithProcessedAudio(sourceVideo, audioBuffer, op
 
     onProgress(11, 'preparing-audio');
     const dest = audioCtx.createMediaStreamDestination();
-    const sliced = await sliceAudioBufferWindowChunked(audioCtx, audioBuffer, startSec, endSec, {
+    const sliced = await prepareExportAudioBuffer(audioCtx, audioBuffer, startSec, endSec, {
       signal,
     });
     const bufferSource = audioCtx.createBufferSource();
@@ -332,6 +371,25 @@ export async function exportVideoWithProcessedAudio(sourceVideo, audioBuffer, op
       };
     });
 
+    let lastPct = 12;
+    let hiddenWarned = false;
+    const warnIfHidden = () => {
+      if (hiddenWarned || !document.hidden) return;
+      hiddenWarned = true;
+      const msg = 'Keep this tab visible during video export — background tabs are throttled by the browser.';
+      console.warn(`[VIP][video-export] ${msg}`);
+      try { opts.onWarning?.('tab-hidden', msg); } catch { /* ignore */ }
+      try { onProgress(lastPct, 'background-tab-warning'); } catch { /* ignore */ }
+    };
+    const onVisibilityChange = () => { warnIfHidden(); };
+    if (typeof document.addEventListener === 'function') {
+      document.addEventListener('visibilitychange', onVisibilityChange);
+      removeVisibilityListener = () => {
+        try { document.removeEventListener('visibilitychange', onVisibilityChange); } catch { /* ignore */ }
+      };
+    }
+    warnIfHidden();
+
     onProgress(12, 'recording');
     recorder.start(250);
 
@@ -359,6 +417,7 @@ export async function exportVideoWithProcessedAudio(sourceVideo, audioBuffer, op
         }
         const elapsed = (performance.now() - t0) / 1000;
         const pct = Math.min(96, 12 + Math.round((elapsed / exportDuration) * 84));
+        lastPct = pct;
         try { onProgress(pct, 'recording'); } catch (e) { reject(e); return; }
         if (elapsed >= exportDuration - 0.02) {
           resolve();
@@ -386,6 +445,7 @@ export async function exportVideoWithProcessedAudio(sourceVideo, audioBuffer, op
     const filename = processedVideoFilename(sourceVideo.name, ext);
     return { blob, filename, mime: blob.type || mime };
   } finally {
+    if (removeVisibilityListener) removeVisibilityListener();
     try { if (recorder && recorder.state !== 'inactive') recorder.stop(); } catch { /* ignore */ }
     try { video.pause(); } catch { /* ignore */ }
     try { video.removeAttribute('src'); video.load(); } catch { /* ignore */ }

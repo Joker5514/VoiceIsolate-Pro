@@ -75,7 +75,27 @@ const GTCRN_CASCADE_DEFAULTS = Object.freeze({
   mix: 0.65,
   targetRms: 0.1,
   retentionThresholdPct: 70,
+  retentionFloorPct: 55,
+  retentionFullPct: 85,
+  attenLimDb: 15,
 });
+
+/**
+ * Smooth wet/dry blend weight in [0, 1] for the GTCRN cascade retention guard.
+ * Replaces a hard binary cutoff at 70% with a C1-smooth Hermite ramp:
+ *   retentionPct <= floorPct  -> 0 (full BSRNN passthrough)
+ *   retentionPct >= fullPct   -> 1 (full cascade output)
+ *   in between                -> smoothstep(t) wet blend with BSRNN dry anchor.
+ */
+function computeCascadeBlendWeight(retentionPct, opts = {}) {
+  const floorPct = Number.isFinite(opts.floorPct) ? opts.floorPct : GTCRN_CASCADE_DEFAULTS.retentionFloorPct;
+  const fullPct = Number.isFinite(opts.fullPct) ? opts.fullPct : GTCRN_CASCADE_DEFAULTS.retentionFullPct;
+  if (!Number.isFinite(retentionPct)) return 1;
+  if (retentionPct <= floorPct) return 0;
+  if (retentionPct >= fullPct || fullPct <= floorPct) return 1;
+  const t = (retentionPct - floorPct) / (fullPct - floorPct);
+  return t * t * (3 - 2 * t);
+}
 
 /**
  * Presence retention of pre-cascade speech frames after the cascade.
@@ -455,6 +475,10 @@ class GtcrnEnhancer {
     this.hfMode = opts.hfMode === 'discard' ? 'discard' : 'residual';
     this.mix = Number.isFinite(opts.mix) ? Math.min(1, Math.max(0, opts.mix)) : 1;
     this.targetRms = Number.isFinite(opts.targetRms) && opts.targetRms > 0 ? opts.targetRms : 0;
+    // Per-bin attenuation floor (DeepFilterNet atten_lim_db pattern): when >0,
+    // no complex STFT bin is attenuated more than attenLimDb below the input bin.
+    this.attenLimDb = Number.isFinite(opts.attenLimDb) && opts.attenLimDb > 0 ? opts.attenLimDb : 0;
+    this._minBinGain = this.attenLimDb > 0 ? Math.pow(10, -this.attenLimDb / 20) : 0;
     this.preRollSamples = Math.max(0, Math.floor(opts.preRollSamples || 0));
     this.fallback = opts.fallback === 'throw' ? 'throw' : 'passthrough';
     this.onFallback = typeof opts.onFallback === 'function' ? opts.onFallback : null;
@@ -533,23 +557,38 @@ class GtcrnEnhancer {
    */
   async _runPacked(state, mix) {
     const T = this.ort.Tensor;
-    const out = await this.session.run({
+    const feeds = {
       mix: new T('float32', mix, MIX_DIMS),
       conv_cache: new T('float32', state.conv_cache, GTCRN.cacheShapes.conv_cache),
       tra_cache: new T('float32', state.tra_cache, GTCRN.cacheShapes.tra_cache),
       inter_cache: new T('float32', state.inter_cache, GTCRN.cacheShapes.inter_cache),
-    });
-    const enh = out.enh?.data;
-    if (!enh || enh.length !== BINS * 2) throw new Error('[GtcrnEnhancer] graph returned no enh[1,257,1,2]');
-    for (const name of ['conv_cache', 'tra_cache', 'inter_cache']) {
-      const next = out[`${name}_out`]?.data;
-      if (!next || next.length !== state[name].length) {
-        throw new Error(`[GtcrnEnhancer] graph returned bad ${name}_out`);
+    };
+    let out = null;
+    try {
+      out = await this.session.run(feeds);
+      const enhData = out.enh?.data;
+      if (!enhData || enhData.length !== BINS * 2) throw new Error('[GtcrnEnhancer] graph returned no enh[1,257,1,2]');
+      const enh = state._enh || (state._enh = new Float32Array(BINS * 2));
+      enh.set(enhData);
+      for (const name of ['conv_cache', 'tra_cache', 'inter_cache']) {
+        const next = out[`${name}_out`]?.data;
+        if (!next || next.length !== state[name].length) {
+          throw new Error(`[GtcrnEnhancer] graph returned bad ${name}_out`);
+        }
+        state[name].set(next);
       }
-      state[name].set(next);
+      state.framesRun++;
+      return enh;
+    } finally {
+      for (const k of Object.keys(feeds)) {
+        try { feeds[k]?.dispose?.(); } catch { /* ignore */ }
+      }
+      if (out && typeof out === 'object') {
+        for (const k of Object.keys(out)) {
+          try { out[k]?.dispose?.(); } catch { /* ignore */ }
+        }
+      }
     }
-    state.framesRun++;
-    return enh;
   }
 
   /** Enhance mono 16 kHz samples. Same length out. Throws on failure. */
@@ -588,7 +627,27 @@ class GtcrnEnhancer {
       fft512(fr, fi, false);
       for (let k = 0; k < BINS; k++) { mix[k * 2] = fr[k]; mix[k * 2 + 1] = fi[k]; }
       const enh = await this._runPacked(state, mix);
-      for (let k = 0; k < BINS; k++) { fr[k] = enh[k * 2]; fi[k] = enh[k * 2 + 1]; }
+      const minBinGain = this._minBinGain;
+      if (minBinGain > 0) {
+        for (let k = 0; k < BINS; k++) {
+          const inRe = mix[k * 2];
+          const inIm = mix[k * 2 + 1];
+          const enhRe = enh[k * 2];
+          const enhIm = enh[k * 2 + 1];
+          const inMag = Math.hypot(inRe, inIm);
+          const enhMag = Math.hypot(enhRe, enhIm);
+          if (inMag > 1e-9 && enhMag < inMag * minBinGain) {
+            const keep = (minBinGain * inMag - enhMag) / Math.max(inMag - enhMag, 1e-12);
+            fr[k] = enhRe + keep * (inRe - enhRe);
+            fi[k] = enhIm + keep * (inIm - enhIm);
+          } else {
+            fr[k] = enhRe;
+            fi[k] = enhIm;
+          }
+        }
+      } else {
+        for (let k = 0; k < BINS; k++) { fr[k] = enh[k * 2]; fi[k] = enh[k * 2 + 1]; }
+      }
       for (let k = BINS; k < N_FFT; k++) { fr[k] = fr[N_FFT - k]; fi[k] = -fi[N_FFT - k]; }
       fi[0] = 0;
       fi[N_FFT / 2] = 0;
@@ -687,5 +746,5 @@ class GtcrnEnhancer {
 
 
 
-scope.vipGtcrn={GtcrnEnhancer,GTCRN,GTCRN_CASCADE_DEFAULTS,cascadeRetentionPct};
+scope.vipGtcrn={GtcrnEnhancer,GTCRN,GTCRN_CASCADE_DEFAULTS,cascadeRetentionPct,computeCascadeBlendWeight};
 })(typeof self!=='undefined'?self:globalThis);
