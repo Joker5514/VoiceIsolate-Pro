@@ -96,8 +96,15 @@ function rejectWarmupWaiters(error) {
  * VAD runs 31.25 session calls per audio second, so even a 15-minute file
  * reports well inside it.
  */
+/**
+ * Jobs at or above this audio duration trigger a post-job worker recycle
+ * once idle (and after any deferred VAD trim settles) so grown WASM linear
+ * memory is returned to the browser.
+ */
+export const LONG_JOB_RECYCLE_SEC = 120;
+
 const VAD_TRIM_WATCH_TIMEOUT_MS = 15 * 60 * 1000;
-function watchDeferredVadTrim(worker, requestId, out, onVadTrim) {
+function watchDeferredVadTrim(worker, requestId, out, onVadTrim, onSettled) {
   if (_pendingVadTrimCleanup) _pendingVadTrimCleanup();
   let timer = null;
   const cleanup = () => {
@@ -111,11 +118,20 @@ function watchDeferredVadTrim(worker, requestId, out, onVadTrim) {
     cleanup();
     out.vadTrim = m.vadTrim || null;
     try { onVadTrim?.(out.vadTrim, out); } catch { /* consumer callbacks must not break the host */ }
+    try { onSettled?.(); } catch { /* ignore */ }
   };
-  timer = setTimeout(cleanup, VAD_TRIM_WATCH_TIMEOUT_MS);
+  timer = setTimeout(() => {
+    cleanup();
+    try { onSettled?.(); } catch { /* ignore */ }
+  }, VAD_TRIM_WATCH_TIMEOUT_MS);
   if (typeof timer?.unref === 'function') timer.unref();
   _pendingVadTrimCleanup = cleanup;
   worker.addEventListener('message', onMsg);
+}
+
+function recycleIdleWorker(worker, reason) {
+  if (!worker || _worker !== worker || _activeRequestId != null) return;
+  recycleWorker(worker, new Error(reason));
 }
 
 function recycleWorker(worker, error) {
@@ -579,16 +595,27 @@ export async function separateStems(channelData, sampleRate, options = {}) {
             gtcrn: m.gtcrn || null, ina: m.ina || null, vadTrim: m.vadTrim || null,
             modelChain: m.modelChain || modelIds,
           };
+          const durationSec = described.numberOfFrames / Math.max(1, described.sampleRate);
+          const shouldRecycleLongJob = durationSec >= LONG_JOB_RECYCLE_SEC;
+          const maybeRecycleAfterLongJob = () => {
+            if (shouldRecycleLongJob) {
+              recycleIdleWorker(w, '[VIP][StemSeparation] post-long-job worker recycle');
+            }
+          };
           // Deferred VAD report arrives after stems; deliver it via
           // out.vadTrim + options.onVadTrim without delaying resolve.
           if (m.vadTrim?.deferred) {
-            watchDeferredVadTrim(w, requestId, out, options.onVadTrim);
+            watchDeferredVadTrim(w, requestId, out, options.onVadTrim, maybeRecycleAfterLongJob);
           }
           // Fallback stems must never be cached under the attempted-lane key.
           const fallbackNoCache = (route.gtcrnEnabled && m.gtcrn && !m.gtcrn.applied)
             || (route.effectiveLane === 'htd11k' && out.route.effectiveLane !== 'htd11k');
-          if (out.passthrough || options.skipCache || fallbackNoCache) {
+          const finishResolve = () => {
             resolve(out);
+            if (!m.vadTrim?.deferred) maybeRecycleAfterLongJob();
+          };
+          if (out.passthrough || options.skipCache || fallbackNoCache) {
+            finishResolve();
             return;
           }
           // Cache an independent copy before handing the arrays to the caller
@@ -596,17 +623,23 @@ export async function separateStems(channelData, sampleRate, options = {}) {
           // stem pair is ~350 MB and one synchronous copy froze the tab.
           // Cancel during the copy settles at the next slice, as AbortError.
           setCachedStemsAsync(cacheKey, out, budgetedChannelCopy(signal))
-            .then(() => (signal?.aborted ? reject(abortError()) : resolve(out)), (err) => {
+            .then(() => (signal?.aborted ? reject(abortError()) : finishResolve()), (err) => {
               if (signal?.aborted || err?.name === 'AbortError') {
                 reject(abortError());
                 return;
               }
               console.warn('[VIP][StemSeparation] stem cache store failed:', err?.message || err);
-              resolve(out);
+              finishResolve();
             });
         });
       } else if (m.type === 'cancelled') {
-        finish(() => reject(abortError()));
+        finish(() => {
+          // Reclaim grown WASM linear memory and guarantee no abandoned
+          // in-flight inference can overlap a subsequent retry.
+          const err = abortError();
+          recycleWorker(w, err);
+          reject(err);
+        });
       } else if (m.type === 'error') {
         const error = new Error(m.message || 'Separation failed');
         if (m.code) error.code = m.code;
