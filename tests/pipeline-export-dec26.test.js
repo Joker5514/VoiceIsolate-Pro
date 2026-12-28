@@ -209,7 +209,7 @@ describe('InferenceSession create/run bounds + heartbeat masking', () => {
 describe('worker queue abandonment + process cap', () => {
   test('abandoned session is quarantined, not reused concurrently', () => {
     const worker = read('src/workers/MLWorker.js');
-    expect(worker).toMatch(/if \(sessionKey && SESSIONS\[sessionKey\]\) delete SESSIONS\[sessionKey\];/);
+    expect(worker).toMatch(/if \(opts\.quarantine !== false && sessionKey && SESSIONS\[sessionKey\]\) delete SESSIONS\[sessionKey\];/);
     // Run timeout abandons + quarantines before propagating.
     expect(worker).toMatch(/if \(err\?\.code === 'VIP_TIMEOUT'\) abandonHungInferenceRuns\(sessionKey\);/);
   });

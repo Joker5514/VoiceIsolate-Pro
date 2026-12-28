@@ -53,7 +53,7 @@ describe('A1 mobile first-run UX', () => {
     expect(landingCss).toMatch(/scroll-padding-bottom:\s*calc\(196px/);
     expect(polish).toMatch(/padding-bottom:\s*calc\(196px/);
     expect(fit).toMatch(/padding-bottom:\s*calc\(196px/);
-    expect(overhaul).toMatch(/--vip-dock-reserve:\s*196px/);
+    expect(overhaul).toMatch(/--vip-dock-reserve:\s*308px/); // JS-off fallback covers open transport 240 + nav 60 + 8
     expect(overhaul).toMatch(/padding-bottom:\s*calc\(var\(--vip-dock-reserve/);
     expect(overhaul).toMatch(/#pacReady \{[\s\S]*?min-width:\s*4\.6rem/);
     expect(overhaul).toMatch(/summary\.pac-bar \{[\s\S]*?flex-wrap:\s*wrap/);

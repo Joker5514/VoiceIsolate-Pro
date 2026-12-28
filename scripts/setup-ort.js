@@ -13,9 +13,19 @@
  * in public/lib/ (i.e. they are committed to the repo), the script exits 0
  * without attempting to copy from node_modules. This is the production path
  * on Vercel where the WASM files are committed directly to the repository.
+ *
+ * VERSION GUARD (Dec 28 2026): the committed blobs are onnxruntime-web
+ * 1.25.1, the version proven in prod and on-device. A Dependabot bump of
+ * package.json alone (1.31.1, #1124) silently diverged: Node tests resolved
+ * the new package while prod kept shipping the old blobs. package.json is
+ * therefore pinned back to the shipped 1.25.1, and this script now FAILS
+ * if the installed package version differs from the vendored version, so
+ * the divergence cannot recur silently. A deliberate ORT upgrade must
+ * update VENDORED_ORT_VERSION here, replace the public/lib blobs from the
+ * new package, and re-run the S24/device acceptance pass before shipping.
  */
 
-const { existsSync, mkdirSync, copyFileSync, readdirSync, unlinkSync } = require('fs');
+const { existsSync, mkdirSync, copyFileSync, readdirSync, unlinkSync, readFileSync } = require('fs');
 const { join } = require('path');
 
 const ROOT     = join(__dirname, '..');
@@ -38,6 +48,24 @@ const EXPECTED_COMMITTED = [
 ];
 
 const SOFT_ENV = process.env.VIP_ORT_SETUP_SOFT === '1';
+
+// Version of the ORT blobs committed under public/lib/. Keep in lockstep
+// with the exact onnxruntime-web pin in package.json (see header).
+const VENDORED_ORT_VERSION = '1.25.1';
+const installedOrtPkg = join(ROOT, 'node_modules', 'onnxruntime-web', 'package.json');
+if (existsSync(installedOrtPkg)) {
+  const installedVersion = JSON.parse(readFileSync(installedOrtPkg, 'utf8')).version;
+  if (installedVersion !== VENDORED_ORT_VERSION) {
+    console.error(
+      `[setup-ort] FATAL: installed onnxruntime-web ${installedVersion} != vendored ${VENDORED_ORT_VERSION}.\n` +
+      '            Prod ships the committed public/lib blobs, so a package-only bump\n' +
+      '            would silently diverge tests from prod. Either pin package.json back\n' +
+      `            to ${VENDORED_ORT_VERSION}, or do a deliberate upgrade: update\n` +
+      '            VENDORED_ORT_VERSION, replace the public/lib blobs, retest on device.'
+    );
+    process.exit(1);
+  }
+}
 
 // Auto-detect soft mode: if all committed WASM files already exist, skip copy.
 const allCommitted = EXPECTED_COMMITTED.every((f) => existsSync(join(DEST_DIR, f)));

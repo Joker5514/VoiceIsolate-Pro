@@ -1396,32 +1396,35 @@ html body.eng-console .vip-help-btn {
      transport + field-nav height on <html>. A body declaration would shadow
      that inherited value and freeze padding at the fallback. */
   :root {
-    --vip-dock-reserve: 168px;
+    /* JS-off fallback must cover the OPEN stack: transport cap 240px +
+       field nav 60px + 8px air. engineer-console.js publishes the measured
+       reserve on <html> when it runs, overriding this fallback. */
+    --vip-dock-reserve: 308px;
   }
   html:has(body.eng-console) {
-    scroll-padding-bottom: calc(var(--vip-dock-reserve, 168px) + env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: calc(var(--vip-dock-reserve, 308px) + env(safe-area-inset-bottom, 0px));
  }
   html body.eng-console .dsp-slider-row,
   html body.eng-console button.slider-lock-btn,
   html body.eng-console #procDownloadFallbackLink,
   html body.eng-console #section-save {
-    scroll-margin-bottom: calc(var(--vip-dock-reserve, 168px) + 12px);
+    scroll-margin-bottom: calc(var(--vip-dock-reserve, 308px) + 12px);
  }
   html body.eng-console,
   html body.eng-console.ws {
     padding-right: 0;
-    padding-bottom: calc(var(--vip-dock-reserve, 168px) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(var(--vip-dock-reserve, 308px) + env(safe-area-inset-bottom, 0px));
  }
 }
 
 @media (max-width: 768px) {
   :root {
-    --vip-dock-reserve: 196px;
+    --vip-dock-reserve: 308px;
   }
   html body.eng-console,
   html body.eng-console.ws,
   html body.eng-console.ec-skin:not(.ws) {
-    padding-bottom: calc(var(--vip-dock-reserve, 196px) + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(var(--vip-dock-reserve, 308px) + env(safe-area-inset-bottom, 0px));
  }
   html body.eng-console #pacReady {
     flex: 1 1 auto;
@@ -1453,7 +1456,12 @@ html body.eng-console .vip-help-btn {
   html body.eng-console details#section-transport.card.transport-card.pac {
     position: fixed;
     top: auto;
-    bottom: env(safe-area-inset-bottom, 0px);
+    /* Sit ON the field nav across the whole tablet band, not just <=640px:
+       at 641-1199px transport and nav were both bottom:0 (transport
+       z180 over nav z60) and precision-studio.css hid the nav above
+       640px, so tablet users lost field navigation entirely (Dec 28
+       audit P1-1). Nav is shown in this band below; transport lifts. */
+    bottom: calc(var(--vip-field-nav-h) + env(safe-area-inset-bottom, 0px));
     left: 0;
     right: 0;
     width: 100%;
@@ -1487,6 +1495,10 @@ html body.eng-console .vip-help-btn {
     background: var(--ov-surface);
  }
   html body.eng-console nav#psFieldNav.ps-field-nav {
+    /* precision-studio.css (components layer) is display:none above 640px;
+       this overrides-layer rule shows the nav through the tablet band. */
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     position: fixed;
     bottom: 0;
     left: 0;
@@ -1534,15 +1546,10 @@ html body.eng-console .vip-help-btn {
  }
 }
 
-@media (max-width: 640px) {
-  html body.eng-console details#section-transport.card.transport-card.pac {
-    bottom: calc(var(--vip-field-nav-h) + env(safe-area-inset-bottom, 0px));
- }
-}
-
 @media (max-height: 400px) {
   :root {
-    --vip-dock-reserve: 132px;
+    /* Short screens: open transport cap 112px + field nav 60px + 8px. */
+    --vip-dock-reserve: 180px;
   }
   html body.eng-console details#section-transport.card.transport-card.pac[open] {
     max-height: min(112px, 36svh);
