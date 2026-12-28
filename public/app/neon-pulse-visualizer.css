@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED components */
+@layer components {
 /*
  * neon-pulse-visualizer.css  v2.0
  * ─────────────────────────────────────────────────────────────
@@ -240,4 +242,5 @@
   .np-badge-pulse {
     animation: none;
   }
+}
 }

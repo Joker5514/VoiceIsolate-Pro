@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED components */
+@layer components {
 /*
   VoiceIsolate Pro — Slider Theme v4.0 (Premium)
   ================================================
@@ -638,7 +640,7 @@ input[type="range"].slider:disabled::-webkit-slider-thumb,
 }
 
 .sr-lock-btn:hover {
-  opacity:      1 !important;
+  opacity:      1;
   color:        var(--vip-lock-accent);
   background:   var(--vip-lock-soft);
   border-color: var(--vip-lock-border);
@@ -825,8 +827,8 @@ input[type="range"].slider:disabled::-webkit-slider-thumb,
   .rt-badge,
   .sr-lock-btn,
   .vip-slider-tooltip {
-    animation:  none !important;
-    transition: none !important;
+    animation:  none;
+    transition: none;
   }
 }
 /* ══════════════════════════════════════════════════════════════
@@ -846,7 +848,7 @@ input[type="range"].slider:disabled::-webkit-slider-thumb,
 .sr-row.dsp-slider-row,
 .slider-row.dsp-slider-row,
 .dsp-slider-row {
-  display: grid !important;
+  display: grid;
   grid-template-columns: minmax(96px, 118px) minmax(80px, 1fr) minmax(72px, 88px) var(--vip-hit) var(--vip-hit);
   grid-template-areas:
     "label track num reset lock"
@@ -1018,9 +1020,30 @@ input[type="range"].slider:disabled::-webkit-slider-thumb,
   margin: 0;
   touch-action: none;
   cursor: grab;
-  pointer-events: auto !important;
+  pointer-events: auto;
   position: relative;
   z-index: 3;
+  -webkit-appearance: none;
+  appearance: none;
+  height: var(--vip-track-h, 8px);
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--vip-accent-dim)   0%,
+    var(--vip-accent)       calc(var(--pct, 50%) - 4%),
+    var(--vip-accent-tip)   var(--pct, 50%),
+    var(--vip-track-empty)  calc(var(--pct, 50%) + 0.15%),
+    rgba(255,255,255,0.045) 100%
+  );
+}
+.dsp-slider-track-wrap > input[type="range"]::-webkit-slider-thumb,
+.dsp-slider-row input[type="range"].dsp-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--vip-accent-tip, #ff8fa3);
+  border: 2px solid var(--vip-accent, #ff2d55);
 }
 .dsp-slider-row input[type="range"].dsp-slider:active { cursor: grabbing; }
 
@@ -1062,14 +1085,14 @@ input.dsp-slider-number.sr-val,
 /* Lock + reset hit targets ≥ 40×40 */
 .slider-lock-btn,
 .slider-reset-btn {
-  display: inline-flex !important;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--vip-hit) !important;
-  height: var(--vip-hit) !important;
-  min-width: var(--vip-hit) !important;
-  min-height: var(--vip-hit) !important;
-  padding: 0 !important;
+  width: var(--vip-hit);
+  height: var(--vip-hit);
+  min-width: var(--vip-hit);
+  min-height: var(--vip-hit);
+  padding: 0;
   margin: 0;
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -1077,7 +1100,7 @@ input.dsp-slider-number.sr-val,
   color: var(--vip-text-dim);
   cursor: pointer;
   flex-shrink: 0;
-  pointer-events: auto !important;
+  pointer-events: auto;
   z-index: 4;
   position: relative;
 }
@@ -1112,12 +1135,12 @@ input.dsp-slider-number.sr-val,
   clip: rect(0 0 0 0);
 }
 body.is-slider-dragging {
-  user-select: none !important;
-  -webkit-user-select: none !important;
-  cursor: grabbing !important;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing;
 }
 body.is-slider-dragging * {
-  cursor: grabbing !important;
+  cursor: grabbing;
 }
 
 /* Control search / filter bar */
@@ -1138,9 +1161,12 @@ body.is-slider-dragging * {
 .control-search-input {
   flex: 1 1 auto;
   min-width: 0;
-  width: 100% !important;
-  text-align: left !important;
-  justify-content: flex-start !important;
+  width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: left;
+  justify-content: flex-start;
 }
 .control-search-clear {
   flex: 0 0 auto;
@@ -1157,11 +1183,11 @@ body.is-slider-dragging * {
 }
 .slider-filter-chip.is-active,
 .slider-filter-chip[aria-pressed="true"] {
-  border-color: rgba(0, 255, 231, 0.45) !important;
+  border-color: rgba(0, 255, 231, 0.45);
   /* AA: --vip-rt (#ff2d55) measured 4.41:1 on the dark chip; #ff4d6d is the
      same hue lifted to ~4.9:1. */
-  color: #ff4d6d !important;
-  background: rgba(0, 255, 231, 0.1) !important;
+  color: #ff4d6d;
+  background: rgba(0, 255, 231, 0.1);
 }
 .control-reset-row {
   display: flex;
@@ -1181,7 +1207,7 @@ body.is-slider-dragging * {
 }
 .btn-reset-group {
   min-height: 32px;
-  font-size: 0.68rem !important;
+  font-size: 0.68rem;
 }
 details.filter-empty {
   display: none;
@@ -1196,7 +1222,7 @@ body.eng-console .ec-col-rack .slider-panel,
 body.eng-console .ec-col-rack .sr-row,
 body.eng-console .ec-col-rack input,
 body.eng-console .ec-col-rack button {
-  pointer-events: auto !important;
+  pointer-events: auto;
 }
 
 /* High contrast */
@@ -1222,6 +1248,7 @@ body.eng-console .ec-col-rack button {
   .slider-lock-btn,
   .slider-reset-btn,
   .dsp-slider-number {
-    transition: none !important;
+    transition: none;
   }
+}
 }

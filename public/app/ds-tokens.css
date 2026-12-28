@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED tokens */
+@layer tokens {
 /* ============================================================
    VoiceIsolate Pro — Design System Tokens
    Single source of truth for all CSS custom properties.
@@ -32,6 +34,13 @@
      to spare (it was a 1-point margin: 100000 vs 99999). */
   --z-processing-overlay: 99999;
   --z-debug-panel: 100100;
+  --z-file-input: 2;
+  --z-sticky: 20;
+  --z-header: 40;
+  --z-rail: 45;
+  --z-field-nav: 60;
+  --z-transport: 180;
+  --z-overlay: 220;
 
   /* ── Precision Studio semantic surfaces ───────────────────── */
   --surface-root:  #070708;
@@ -194,4 +203,5 @@
 .ec-meter-val {
   font-variant-numeric: tabular-nums;
   font-family: var(--font-mono);
+}
 }

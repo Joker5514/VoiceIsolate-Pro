@@ -7,6 +7,7 @@
   <meta name="description" content="VoiceIsolate Pro Engineer Mode — 32-stage local DSP, WhisperHunter faint-voice DSP (not transcription), and forensic voice isolation. No cloud uploads." />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/icon.jpg" />
+  <link rel="stylesheet" href="css-layers.css" />
   <link rel="stylesheet" href="precision-studio.css" />
   <!-- onnxruntime-web is loaded locally from /lib/ort.min.js — never from CDN -->
   <!-- No import map: three-loader.js imports the vendored /lib path directly (CSP). -->
@@ -369,8 +370,8 @@
       </div>
       <!-- Signal Canvas host — mounted by premium module -->
       <div id="unifiedSignalCanvas" style="position:relative;min-height:320px;background:#0d131b;border:1px solid #1d2a34;border-radius:10px;overflow:hidden;">
-        <canvas id="engineerWaveCanvas" width="1200" height="200" style="width:100%;height:200px;display:block;"></canvas>
-        <canvas id="engineerSpecCanvas" width="1200" height="160" style="width:100%;height:160px;display:block;border-top:1px solid #1d2a34;"></canvas>
+        <canvas id="engineerWaveCanvas" width="1200" height="200" style="width:100%;height:200px;display:block;" role="img" aria-label="Signal Canvas waveform"></canvas>
+        <canvas id="engineerSpecCanvas" width="1200" height="160" style="width:100%;height:160px;display:block;border-top:1px solid #1d2a34;" role="img" aria-label="Signal Canvas spectrogram"></canvas>
         <!-- Contextual action palette -->
         <div class="vip-context-palette" id="regionActionPalette" role="toolbar" aria-label="Region actions">
           <button type="button" class="vip-context-palette__btn vip-context-palette__btn--primary" data-action="isolate">Isolate</button>
@@ -667,7 +668,7 @@
         </details>
         <div class="control-search-row" role="search" aria-label="Find DSP controls">
           <div class="control-search-field">
-            <input type="search" id="sliderSearch" class="btn btn-outline control-search-input" placeholder="Search controls (denoise, SNR, de-reverb, voice…)" aria-label="Search controls by name, function, or alias" autocomplete="off" />
+            <input type="search" id="sliderSearch" class="btn btn-outline control-search-input" placeholder="Search controls" aria-label="Search controls by name, function, or alias" autocomplete="off" />
             <button id="sliderSearchClear" class="btn btn-outline control-search-clear" type="button" aria-label="Clear control search">Clear</button>
           </div>
           <div class="slider-filter-modes" role="group" aria-label="Filter controls">
@@ -865,6 +866,7 @@
       <details class="card viz-card vip-section" id="vizCard" open>
         <summary class="vip-section-summary viz-hdr">
           <span>Waveform &amp; Spectrum</span>
+        </summary>
           <div class="viz-actions">
             <button id="btnVizTabPrev" class="btn btn-xs btn-viz-tab-nav" type="button" aria-label="Previous visualization" title="Previous visualization"><span aria-hidden="true">&#8249;</span></button>
             <button id="btnVizTabNext" class="btn btn-xs btn-viz-tab-nav" type="button" aria-label="Next visualization" title="Next visualization"><span aria-hidden="true">&#8250;</span></button>
@@ -872,7 +874,6 @@
             <button id="btnVizGallery" class="btn btn-xs btn-viz-gallery" type="button" aria-pressed="false" title="Show all visualizations at once">Show All</button>
             <button id="fullscreenSpectroBtn" class="btn btn-xs" type="button" aria-label="Toggle Fullscreen" title="Toggle Fullscreen"><span aria-hidden="true">⛶</span></button>
           </div>
-        </summary>
         <div id="vizCardBody" class="viz-card-body vip-section-body">
         <div id="neon-pulse-slot" class="neon-pulse-slot"></div>
         <div id="vizIsoConfirm" class="viz-iso-confirm hidden" role="group" aria-label="Confirm isolation processing" aria-hidden="true">
@@ -895,29 +896,29 @@
         </div>
           </div>
         </div>
-          <div id="tab-spectrogram" role="tabpanel" aria-labelledby="btn-spectrogram" class="panel active" data-viz-panel="spectrogram" tabindex="0">
+          <div id="tab-spectrogram" role="tabpanel" aria-labelledby="btn-spectrogram" class="panel active" data-viz-panel="spectrogram" tabindex="0" aria-hidden="false">
             <div class="viz-panel-label">Spectrogram</div>
             <div class="viz-legend">Live spectrum rail · scrolling spectrogram · local-only render</div>
-            <div id="spectro3d-container" class="spectro3d-container"><div class="viz-iso-badge hidden" id="iso-badge-spec"></div><canvas id="spectroCanvas" class="viz-canvas"></canvas></div>
-            <canvas id="spectro2DCanvas" class="viz-canvas spectro2d"></canvas>
-            <canvas id="freqCanvas" class="viz-canvas freq-cv"></canvas>
+            <div id="spectro3d-container" class="spectro3d-container"><div class="viz-iso-badge hidden" id="iso-badge-spec"></div><canvas id="spectroCanvas" class="viz-canvas" role="img" aria-label="Scrolling spectrogram"></canvas></div>
+            <canvas id="spectro2DCanvas" class="viz-canvas spectro2d" role="img" aria-label="Two-dimensional spectrogram"></canvas>
+            <canvas id="freqCanvas" class="viz-canvas freq-cv" role="img" aria-label="Frequency spectrum"></canvas>
           </div>
-          <div id="tab-waveform" role="tabpanel" aria-labelledby="btn-waveform" class="panel" data-viz-panel="waveform"><div class="viz-panel-label">Waveform</div><div class="viz-legend">Static inspection before playback · live playhead during transport</div><canvas id="waveCanvas" class="viz-canvas wave-cv"></canvas><canvas id="inputCanvas" class="viz-canvas wave-cv vip-canvas-alias" aria-hidden="true" tabindex="-1"></canvas></div>
-          <div id="tab-abcompare" role="tabpanel" aria-labelledby="btn-abcompare" class="panel" data-viz-panel="abcompare"><div class="viz-panel-label">A/B Compare</div><div class="viz-legend">Original vs processed waveform overlay for transport A/B</div><div class="wave-row"><canvas id="waveOrigCanvas" class="viz-canvas wave-cv"></canvas><canvas id="waveProcCanvas" class="viz-canvas wave-cv"></canvas><canvas id="outputCanvas" class="viz-canvas wave-cv vip-canvas-alias" aria-hidden="true" tabindex="-1"></canvas></div></div>
-          <div id="tab-lufs" role="tabpanel" aria-labelledby="btn-lufs" class="panel" data-viz-panel="lufs"><div class="viz-panel-label" title="Playback mean-square level with a −0.691 offset. K-weighting is omitted.">Level</div><p class="hint vip-level-note">Blank until playback. The numbers are a mean-square estimate, not an ITU loudness reading.</p><div class="lufs-readouts"><div class="lufs-rd"><span class="lufs-val" id="lufsI">—</span><span class="lufs-lbl" title="Running mean of the playback window.">Window</span></div><div class="lufs-rd"><span class="lufs-val" id="lufsS">—</span><span class="lufs-lbl" title="Shorter playback window.">Short</span></div></div></div>
-          <div id="tab-clusters" role="tabpanel" aria-labelledby="btn-clusters" class="panel" data-viz-panel="clusters">
+          <div id="tab-waveform" role="tabpanel" aria-labelledby="btn-waveform" class="panel" data-viz-panel="waveform" hidden aria-hidden="true"><div class="viz-panel-label">Waveform</div><div class="viz-legend">Static inspection before playback · live playhead during transport</div><canvas id="waveCanvas" class="viz-canvas wave-cv" role="img" aria-label="Waveform"></canvas><canvas id="inputCanvas" class="viz-canvas wave-cv vip-canvas-alias" aria-hidden="true" tabindex="-1"></canvas></div>
+          <div id="tab-abcompare" role="tabpanel" aria-labelledby="btn-abcompare" class="panel" data-viz-panel="abcompare" hidden aria-hidden="true"><div class="viz-panel-label">A/B Compare</div><div class="viz-legend">Original vs processed waveform overlay for transport A/B</div><div class="wave-row"><canvas id="waveOrigCanvas" class="viz-canvas wave-cv" role="img" aria-label="Original waveform"></canvas><canvas id="waveProcCanvas" class="viz-canvas wave-cv" role="img" aria-label="Processed waveform"></canvas><canvas id="outputCanvas" class="viz-canvas wave-cv vip-canvas-alias" aria-hidden="true" tabindex="-1"></canvas></div></div>
+          <div id="tab-lufs" role="tabpanel" aria-labelledby="btn-lufs" class="panel" data-viz-panel="lufs" hidden aria-hidden="true"><div class="viz-panel-label" title="Playback mean-square level with a −0.691 offset. K-weighting is omitted.">Level</div><p class="hint vip-level-note">Blank until playback. The numbers are a mean-square estimate, not an ITU loudness reading.</p><div class="lufs-readouts"><div class="lufs-rd"><span class="lufs-val" id="lufsI">—</span><span class="lufs-lbl" title="Running mean of the playback window.">Window</span></div><div class="lufs-rd"><span class="lufs-val" id="lufsS">—</span><span class="lufs-lbl" title="Shorter playback window.">Short</span></div></div></div>
+          <div id="tab-clusters" role="tabpanel" aria-labelledby="btn-clusters" class="panel" data-viz-panel="clusters" hidden aria-hidden="true">
             <div class="viz-panel-label">Clusters</div>
-            <canvas id="diarCanvas" class="viz-canvas"></canvas>
+            <canvas id="diarCanvas" class="viz-canvas" role="img" aria-label="Speaker cluster map"></canvas>
             <div id="panel-vu-meters" class="vu-meter-container">
               <div class="vu-meter" style="--vu-level:42%"><div class="vu-meter-fill"></div><div class="vu-meter-peak" style="--peak-top:58%"></div><span class="vu-meter-label">IN</span></div>
               <div class="vu-meter" style="--vu-level:36%"><div class="vu-meter-fill"></div><div class="vu-meter-peak" style="--peak-top:64%"></div><span class="vu-meter-label">OUT</span></div>
             </div>
             <div class="lufs-readouts"><span class="vu-val">Input -12.4 dB</span><span class="vu-val">Output -10.9 dB</span></div>
           </div>
-          <div id="tab-aura" role="tabpanel" aria-labelledby="btn-aura" class="panel" data-viz-panel="aura"><div class="viz-panel-label">Aura</div><div class="viz-iso-badge hidden" id="iso-badge-aura"></div><canvas id="auraCanvas" class="viz-canvas"></canvas></div>
-          <div id="tab-topo" role="tabpanel" aria-labelledby="btn-topo" class="panel" data-viz-panel="topo"><div class="viz-panel-label">3D Topo</div><div class="viz-iso-badge hidden" id="iso-badge-topo"></div><div id="topoContainer" class="spectro3d-container"></div></div>
-          <div id="tab-swarm" role="tabpanel" aria-labelledby="btn-swarm" class="panel" data-viz-panel="swarm"><div class="viz-panel-label">Swarm</div><div class="viz-iso-badge hidden" id="iso-badge-swarm"></div><div id="swarmContainer" class="spectro3d-container"></div></div>
-          <div id="tab-liquid" role="tabpanel" aria-labelledby="btn-liquid" class="panel" data-viz-panel="liquid"><div class="viz-panel-label">Liquid</div><div class="viz-iso-badge hidden" id="iso-badge-liquid"></div><canvas id="liquidCanvas" class="viz-canvas"></canvas></div>
+          <div id="tab-aura" role="tabpanel" aria-labelledby="btn-aura" class="panel" data-viz-panel="aura" hidden aria-hidden="true"><div class="viz-panel-label">Aura</div><div class="viz-iso-badge hidden" id="iso-badge-aura"></div><canvas id="auraCanvas" class="viz-canvas" role="img" aria-label="Aura visualization"></canvas></div>
+          <div id="tab-topo" role="tabpanel" aria-labelledby="btn-topo" class="panel" data-viz-panel="topo" hidden aria-hidden="true"><div class="viz-panel-label">3D Topo</div><div class="viz-iso-badge hidden" id="iso-badge-topo"></div><div id="topoContainer" class="spectro3d-container"></div></div>
+          <div id="tab-swarm" role="tabpanel" aria-labelledby="btn-swarm" class="panel" data-viz-panel="swarm" hidden aria-hidden="true"><div class="viz-panel-label">Swarm</div><div class="viz-iso-badge hidden" id="iso-badge-swarm"></div><div id="swarmContainer" class="spectro3d-container"></div></div>
+          <div id="tab-liquid" role="tabpanel" aria-labelledby="btn-liquid" class="panel" data-viz-panel="liquid" hidden aria-hidden="true"><div class="viz-panel-label">Liquid</div><div class="viz-iso-badge hidden" id="iso-badge-liquid"></div><canvas id="liquidCanvas" class="viz-canvas" role="img" aria-label="Liquid visualization"></canvas></div>
         </div>
       </details>
 

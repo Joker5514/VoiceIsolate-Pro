@@ -18,7 +18,7 @@ const PACKAGE_VERSION = JSON.parse(
 const REQUIRED = [
   // Android-only offline marker (not in the cross-platform parity set).
   'vip-android.json',
-  // Literal single source: the 49-entry SHARED_ASSETS parity set
+  // Literal single source: the 51-entry SHARED_ASSETS parity set
   // (landing + Engineer shell, worklets, ORT pair, fonts), so
   // `android:verify` and `assets:hash-parity` check the same shell.
   // Do not hand-copy a subset here — tests/a2-platform-asset-hash.test.js

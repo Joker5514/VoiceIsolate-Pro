@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED layout */
+@layer layout {
 /* Premium Audio Control — one collapsible surface for the existing transport.
    Loaded after vip-workstation.css, which hid the summary and pinned a tall dock.
    IDs and audio-engine listeners stay on the original nodes. */
@@ -24,18 +26,18 @@
   padding: 0;
   color: var(--pac-ink);
   color-scheme: dark;
-  background: var(--pac-bg) !important;
-  border: 0 !important;
-  border-top: 1px solid var(--pac-line) !important;
-  border-radius: 0 !important;
-  box-shadow: 0 -8px 18px rgba(0, 0, 0, 0.4) !important;
+  background: var(--pac-bg);
+  border: 0;
+  border-top: 1px solid var(--pac-line);
+  border-radius: 0;
+  box-shadow: 0 -8px 18px rgba(0, 0, 0, 0.4);
   overflow: hidden;
 }
 
 :is(body.eng-console, body.v3) details.transport-card.pac:hover {
-  border-color: var(--pac-line) !important;
-  box-shadow: 0 -8px 18px rgba(0, 0, 0, 0.4) !important;
-  transform: none !important;
+  border-color: var(--pac-line);
+  box-shadow: 0 -8px 18px rgba(0, 0, 0, 0.4);
+  transform: none;
 }
 
 /* The summary is the collapsed bar. vip-workstation.css set it to display:none. */
@@ -69,9 +71,9 @@
 
 :is(body.eng-console, body.v3) details.transport-card.pac > summary.pac-bar::before,
 :is(body.eng-console, body.v3) details.transport-card.pac > summary.pac-bar::after {
-  content: none !important;
-  display: none !important;
-  border: 0 !important;
+  content: none;
+  display: none;
+  border: 0;
   width: 0;
   height: 0;
 }
@@ -390,40 +392,40 @@
 :is(body.eng-console.ec-skin, body.v3) .pac #processBtn:hover:not(:disabled) {
   min-height: 32px;
   padding: 0 12px;
-  border-radius: 4px !important;
-  background: #152026 !important;
-  border: 1px solid rgba(127, 212, 222, 0.55) !important;
-  color: #e7f4f6 !important;
-  box-shadow: none !important;
-  text-shadow: none !important;
+  border-radius: 4px;
+  background: #152026;
+  border: 1px solid rgba(127, 212, 222, 0.55);
+  color: #e7f4f6;
+  box-shadow: none;
+  text-shadow: none;
   font-size: 11px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 :is(body.eng-console.ec-skin, body.v3) .pac #processBtn:disabled {
-  background: #12181c !important;
-  color: var(--pac-disabled) !important;
-  border-color: rgba(226, 232, 238, 0.1) !important;
+  background: #12181c;
+  color: var(--pac-disabled);
+  border-color: rgba(226, 232, 238, 0.1);
 }
 
 :is(body.eng-console, body.v3) .pac #reprocessBtn,
 :is(body.eng-console, body.v3) .pac #reprocessBtn:hover:not(:disabled) {
   min-height: 32px;
   padding: 0 12px;
-  border-radius: 4px !important;
-  background: transparent !important;
-  border: 1px solid rgba(226, 232, 238, 0.22) !important;
-  color: var(--pac-ink) !important;
-  box-shadow: none !important;
+  border-radius: 4px;
+  background: transparent;
+  border: 1px solid rgba(226, 232, 238, 0.22);
+  color: var(--pac-ink);
+  box-shadow: none;
   font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
 
 :is(body.eng-console, body.v3) .pac #reprocessBtn:disabled {
-  color: var(--pac-disabled) !important;
-  border-color: rgba(226, 232, 238, 0.1) !important;
+  color: var(--pac-disabled);
+  border-color: rgba(226, 232, 238, 0.1);
 }
 
 :is(body.eng-console, body.v3) .pac :focus-visible {
@@ -444,12 +446,12 @@
 :is(body.eng-console, body.v3) .pac [hidden] { display: none !important; }
 
 /* One Process control. The mobile bar nodes stay in the DOM for their wiring. */
-:is(body.eng-console, body.v3) .mobile-action-bar { display: none !important; }
+:is(body.eng-console, body.v3) .mobile-action-bar { display: none; }
 
 /* Phone speed and compare rules in mobile.css do not apply inside this module. */
 :is(body.eng-console, body.v3) .pac .tp-speed,
-:is(body.eng-console, body.v3) .pac .tp-ab { display: flex !important; }
-:is(body.eng-console, body.v3) .pac .tp-ab-label:not([hidden]) { display: inline-flex !important; }
+:is(body.eng-console, body.v3) .pac .tp-ab { display: flex; }
+:is(body.eng-console, body.v3) .pac .tp-ab-label:not([hidden]) { display: inline-flex; }
 
 /* Below the workstation breakpoint the module is a bottom dock. */
 :is(body.eng-console, body.v3).ec-skin:not(.ws) > details.transport-card.pac {
@@ -527,7 +529,7 @@
   min-width: 32px;
   min-height: 32px;
   padding: 0;
-  border-radius: 999px !important;
+  border-radius: 999px;
   background: #d90429;
   color: #fff;
   border: 1px solid rgba(255, 143, 163, 0.45);
@@ -566,7 +568,7 @@
 
 :is(body.eng-console, body.v3) details.transport-card.pac .btn-tp:not(.btn-tp-play),
 :is(body.eng-console, body.v3) details.transport-card.pac .btn-ab {
-  border-radius: 4px !important;
+  border-radius: 4px;
   background: #151b22;
   color: var(--pac-ink);
   border: 1px solid rgba(226, 232, 238, 0.14);
@@ -720,3 +722,4 @@ body.eng-console details.transport-card.pac > summary.pac-bar #pacProcessBar {
 }
 body.eng-console details.transport-card.pac > summary.pac-bar #pacProcessBar:empty { display: none; }
 body.eng-console details.transport-card.pac > summary.pac-bar #processBtn { white-space: nowrap; }
+}

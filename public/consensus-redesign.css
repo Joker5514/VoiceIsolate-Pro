@@ -1,28 +1,31 @@
+/* VIP_LAYER_WRAPPED layout */
+@layer layout {
 /* Consensus redesign (Gemini+ChatGPT, Dec 18 2026): matte obsidian,
    champagne hairline/active accent only, serif display, sans UI, mono nums.
    Additive layer loaded last; no IDs/contracts changed. */
 :root{--vip-obsidian:#0B0C0E;--vip-surface:#121418;--vip-elevated:#191C22;--vip-hairline:#252A33;--vip-champagne:#C9B081;--vip-text:#F3F4F6;--vip-dim:#9CA3AF;--vip-ok:#3FB970;--vip-warn:#E0A526;--vip-bad:#E5484D;--vip-rail:296px;--vip-header:48px;--vip-transport:64px;--vip-dock-peek:60px;--vip-actionbar:0px;--vip-z-transport:40;--vip-z-dock:220;--vip-z-popover:230;--vip-z-drawer:240}
-body{background:var(--vip-obsidian)!important;color:var(--vip-text);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
-.hdr,header{border-bottom:1px solid var(--vip-hairline)!important;background:var(--vip-surface)!important}
+body{background:var(--vip-obsidian);color:var(--vip-text);font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.hdr,header{border-bottom:1px solid var(--vip-hairline);background:var(--vip-surface)}
 .hdr{min-height:var(--vip-header)}
-.hdr-title,.v3-display,.vip-hero-title{font-family:"Instrument Serif",Georgia,"Times New Roman",serif!important;font-weight:400;letter-spacing:.01em}
-.hs-val,.tp-time,.slider-val,.vip-live-metrics__value{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,monospace!important;font-variant-numeric:tabular-nums}
-.card,.panel,.vip-card,details.vip-section{background:var(--vip-surface)!important;border:1px solid var(--vip-hairline)!important;border-radius:10px;box-shadow:none!important}
-.btn-primary,.v3-btn--primary{background:var(--vip-elevated)!important;color:var(--vip-text)!important;border:1px solid var(--vip-champagne)!important;box-shadow:none!important}
-:focus-visible{outline:1px solid var(--vip-champagne)!important;outline-offset:2px}
+.hdr-title,.v3-display,.vip-hero-title{font-family:"Instrument Serif",Georgia,"Times New Roman",serif;font-weight:400;letter-spacing:.01em}
+.hs-val,.tp-time,.slider-val,.vip-live-metrics__value{font-family:"JetBrains Mono",ui-monospace,SFMono-Regular,monospace;font-variant-numeric:tabular-nums}
+.card,.panel,.vip-card,details.vip-section{background:var(--vip-surface);border:1px solid var(--vip-hairline);border-radius:10px;box-shadow:none}
+.btn-primary,.v3-btn--primary{background:var(--vip-elevated);color:var(--vip-text);border:1px solid var(--vip-champagne);box-shadow:none}
+:focus-visible{outline:1px solid var(--vip-champagne);outline-offset:2px}
 input[type=range]{accent-color:var(--vip-champagne)}
 /* Logo: 28px header lockup active, 160px empty centerpiece, never over signal */
 .vip-consensus-logo{width:28px;height:28px;object-fit:cover;border-radius:6px;border:1px solid var(--vip-champagne);flex:none}
 .vip-hero-media{max-width:160px}
 .vip-hero-video,.vip-hero-fallback-img{border:1px solid var(--vip-hairline);border-radius:12px}
-/* Signal hero: spectrogram + waveform both visible, 78/22, one axis */
-#vizCardBody #tab-spectrogram,#vizCardBody #tab-waveform{display:block!important}
-#vizCardBody #tab-spectrogram{height:78%;min-height:220px}
-#vizCardBody #tab-waveform{height:22%;min-height:72px;border-top:1px dashed var(--vip-hairline)}
-#unifiedSignalCanvas{border:1px solid var(--vip-hairline)!important;background:var(--vip-surface)!important}
-#engineerSpecCanvas{height:78%!important}#engineerWaveCanvas{height:22%!important}
+/* Signal hero: only the active visualization is shown. Gallery mode may
+   stack panels; single-view tabs keep ARIA and display in sync. */
+#vizCardBody #tab-spectrogram.panel.active,#vizCardBody #tab-waveform.panel.active{display:block}
+#vizCardBody .panel[data-viz-panel]:not(.active){display:none}
+#vizCardBody #tab-spectrogram{min-height:220px}
+#vizCardBody #tab-waveform{min-height:72px}
+#unifiedSignalCanvas{border:1px solid var(--vip-hairline);background:var(--vip-surface)}
 /* Pinned transport */
-#landingTransport,.vip-workstation__transport{position:sticky;bottom:0;z-index:var(--vip-z-transport);min-height:var(--vip-transport);background:var(--vip-surface)!important;border-top:1px solid var(--vip-champagne)!important}
+#landingTransport,.vip-workstation__transport{position:sticky;bottom:0;z-index:var(--vip-z-transport);min-height:var(--vip-transport);background:var(--vip-surface);border-top:1px solid var(--vip-champagne)}
 /* Consensus rail: 296px right on desktop, bottom sheet on mobile */
 .vip-consensus-rail{position:fixed;top:calc(var(--vip-header) + 8px);right:8px;width:var(--vip-rail);z-index:45;background:var(--vip-surface);border:1px solid var(--vip-hairline);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:14px}
 .vip-consensus-rail h2{font-family:"Instrument Serif",Georgia,serif;font-weight:400;font-size:20px;margin:0}
@@ -30,7 +33,7 @@ input[type=range]{accent-color:var(--vip-champagne)}
 .vip-consensus-rail select,.vip-consensus-rail input[type=range]{width:100%;min-height:44px}
 .vip-consensus-rail button{min-height:44px;border:1px solid var(--vip-hairline);background:var(--vip-elevated);color:var(--vip-text);border-radius:8px;cursor:pointer}
 .vip-consensus-rail button[aria-pressed=true]{border-color:var(--vip-champagne)}
-.vip-help-btn{width:28px;height:28px;min-height:28px!important;border-radius:50%!important;color:var(--vip-champagne)!important}
+.vip-help-btn{width:28px;height:28px;min-height:28px;border-radius:50%;color:var(--vip-champagne)}
 .vip-popover{position:fixed;z-index:var(--vip-z-popover);max-width:280px;background:var(--vip-elevated);border:1px solid var(--vip-champagne);border-radius:10px;padding:12px;font-size:13px;line-height:1.5}
 .vip-guide-drawer{position:fixed;top:0;right:0;height:100dvh;width:min(420px,92vw);z-index:var(--vip-z-drawer);background:var(--vip-surface);border-left:1px solid var(--vip-champagne);padding:20px;overflow:auto}
 .vip-guide-drawer[hidden]{display:none}
@@ -38,7 +41,7 @@ input[type=range]{accent-color:var(--vip-champagne)}
 .vip-guide-drawer article{border-top:1px solid var(--vip-hairline);padding:10px 0;font-size:13px;line-height:1.55;color:var(--vip-dim)}
 .vip-guide-drawer article b{color:var(--vip-text)}
 /* One preset control: sheet shows a read-only chip, main select stays sole control */
-.vip-mode-chip{display:inline-flex;align-items:center;min-height:28px;padding:2px 10px;border:1px solid var(--vip-champagne);border-radius:999px;color:var(--vip-text);font-size:12px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vip-mode-chip{display:inline-flex;align-items:center;min-height:28px;padding:2px 10px;border:1px solid var(--vip-champagne);border-radius:999px;color:var(--vip-text);font-size:12px;max-width:100%;overflow:visible;white-space:normal;line-height:1.25}
 .vip-consensus-rail{box-sizing:border-box}
 .vip-dock-body{display:flex;flex-direction:column;gap:14px}
 .vip-dock-head{display:flex;align-items:center;gap:10px}
@@ -50,10 +53,10 @@ input[type=range]{accent-color:var(--vip-champagne)}
 .v3-mixer .stem-row,#enhancePanel .stem-lane{border-top:1px solid var(--vip-hairline)}
 .slider-group>summary{border-bottom:1px solid var(--vip-hairline)}
 @media (min-width:1100px){body{padding-right:calc(var(--vip-rail) + 16px)}
- /* Workstation shell sets padding:0!important (engineer-console.css), which
+ /* Workstation shell sets padding:0 (engineer-console.css), which
     wiped the rail reservation and let the fixed dock occlude MASTER OUTPUT.
     Re-assert the reserved column so the grid ends before the dock starts. */
- body.eng-console.ws{padding-right:calc(var(--vip-rail) + 16px)!important}}
+ body.eng-console.ws{padding-right:calc(var(--vip-rail) + 16px)}}
 @media (max-width:1099px){
  /* One dock: collapsed peek only; expanded overlays intentionally w/ close.
     Reserved space = peek + action bar + safe-area, so nothing hides under it. */
@@ -68,19 +71,19 @@ input[type=range]{accent-color:var(--vip-champagne)}
 }
 @media (max-width:768px){:root{--vip-actionbar:61px}}
 @media (min-width:1100px){#vipConsensusSheet{display:none}}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){*{animation:none;transition:none}}
 /* Dec19 virtual-phone fixes */
-.vip-dock-process-btn{flex:none;padding:0 14px;border-color:var(--vip-champagne)!important;font-weight:700}
+.vip-dock-process-btn{flex:none;padding:0 14px;border-color:var(--vip-champagne);font-weight:700}
 .vip-dock-process-btn:disabled{opacity:.45}
-select,#memoryProfile{background:var(--vip-elevated)!important;color:var(--vip-text)!important;border:1px solid var(--vip-hairline)!important;border-radius:8px;min-height:44px;padding:0 10px;position:relative;z-index:var(--vip-z-popover)}
-.vip-popover{bottom:calc(var(--vip-dock-peek) + var(--vip-actionbar) + 12px);top:auto!important;pointer-events:auto}
+select,#memoryProfile{background:var(--vip-elevated);color:var(--vip-text);border:1px solid var(--vip-hairline);border-radius:8px;min-height:44px;padding:0 10px;position:relative;z-index:var(--vip-z-popover)}
+.vip-popover{bottom:calc(var(--vip-dock-peek) + var(--vip-actionbar) + 12px);top:auto;pointer-events:auto}
 input[type=range]{background:linear-gradient(to right,var(--vip-champagne) var(--vip-fill,50%),var(--vip-hairline) var(--vip-fill,50%));height:6px;border-radius:999px;-webkit-appearance:none;appearance:none}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:var(--vip-champagne)}
 .stem-row label,.stem-lane label,.v3-mixer label{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 @media (max-width:1099px){
- .vip-workstation__transport,#landingTransport,.transport-card{flex-wrap:wrap!important;height:auto!important;max-height:none!important;overflow:visible!important}
- .pac-bar,.transport-seek{flex-wrap:wrap!important;min-width:0!important}
- .vip-tier-pills,.vip-hero-tiers,[class*=quick]{display:flex;overflow-x:auto;flex-wrap:nowrap!important;scrollbar-width:none;padding-bottom:4px}
+ .vip-workstation__transport,#landingTransport,.transport-card{flex-wrap:wrap;height:auto;max-height:none;overflow:visible}
+ .pac-bar,.transport-seek{flex-wrap:wrap;min-width:0}
+ .vip-tier-pills,.vip-hero-tiers,[class*=quick]{display:flex;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none;padding-bottom:4px}
  .vip-tier-pill{flex:none;white-space:nowrap}
  body{padding-bottom:calc(var(--vip-dock-peek) + var(--vip-actionbar) + env(safe-area-inset-bottom,0px) + 24px)}
 }
@@ -93,11 +96,11 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;heigh
    below the header, and narrowing the header clipped its links at 1280/1440
    (tests/landing-header-geometry.test.js). */
 @media (min-width:1100px){
- body.v3{padding-right:calc(var(--vip-rail) + 16px)!important}
+ body.v3{padding-right:calc(var(--vip-rail) + 16px)}
  body.v3>header.titlebar{margin-right:calc(-1 * (var(--vip-rail) + 16px))}
  /* Signal Canvas view switch (inline-styled nowrap flex row) overflowed its card
     once the rail gutter narrowed the stage column. Let the header/switch wrap. */
- #unifiedSignalCanvas [data-header]{flex-wrap:wrap!important;row-gap:6px}
+ #unifiedSignalCanvas [data-header]{flex-wrap:wrap;row-gap:6px}
  #unifiedSignalCanvas [data-header]>div{flex-wrap:wrap;row-gap:6px}
 }
 /* Engineer mobile/tablet: #section-transport (.transport-card) is the pinned
@@ -111,3 +114,4 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;heigh
 }
 /* Landing inference hint: nowrap pushed "(LOCAL)" past the 390px viewport edge */
 @media (max-width:600px){.ort-provider-hint{white-space:normal;overflow-wrap:anywhere;text-align:right;line-height:1.35}}
+}

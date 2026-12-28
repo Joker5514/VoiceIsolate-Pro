@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED layout */
+@layer layout {
 /* Shared workspace blocks. Web, Android, and Desktop load this same sheet.
    Sizes are presentation-only. Tokens come from design-tokens.css. */
 
@@ -131,19 +133,19 @@
 body.v3 .vip-block--fill.vip-block--sized > canvas.vis-canvas {
   flex: 1 1 0;
   width: 100%;
-  height: auto !important;
+  height: auto;
   min-height: 48px;
   max-height: none;
 }
 
 .vip-block--collapsed:not(details) {
-  height: auto !important;
+  height: auto;
   min-height: 44px;
   overflow: hidden;
 }
 
 .vip-block--collapsed:not(details) > :not(.vip-block-chrome):not(.vip-block-handle) {
-  display: none !important;
+  display: none;
 }
 
 /* A closed <details> block is its summary bar and nothing else.
@@ -203,7 +205,7 @@ details.vip-block:not([open]) > :is(.vip-block-chrome, .vip-block-handle) {
    (46vh/320px below 900px) and the auto grid rows made the panel plus bar
    taller than the dock: at 390x844 MAXIMIZE left the bar at y=821 under the
    tab bar at y=780, and a short grip drag pushed it out of the Stems dock.
-   !important beats the premium-audio-control grid and panel rules. The
+    beats the premium-audio-control grid and panel rules. The
    visual order stays panel, chrome, grip, bar.
 
    Current engines wrap everything but the summary in the details' own
@@ -290,7 +292,7 @@ body.eng-console.ws .ec-col-stage {
   }
 
   .vip-block--sized-w {
-    width: auto !important;
+    width: auto;
     max-width: 100%;
   }
 }
@@ -355,4 +357,5 @@ body.eng-console.ws .ec-col-stage {
     order: -1;
     padding: 4px 0;
   }
+}
 }

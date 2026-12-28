@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED components */
+@layer components {
 /* ============================================================
    VoiceIsolate Pro — debug-menu.css
    Live debug panel overlay — dark industrial theme
@@ -573,4 +575,5 @@ body.eng-console #vip-debug-toggle.vip-debug-toggle--engineer,
 body.eng-console #vip-diag-toggle.vip-debug-toggle--engineer {
   border-radius: 7px;
   align-self: center;
+}
 }

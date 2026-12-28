@@ -16,7 +16,7 @@ const indexHtml = fs.readFileSync(path.join(ROOT, 'public/app/index.html'), 'utf
 describe('slider expand — CSS contracts', () => {
   test('open details forces slider-group-content visible (not max-height:0 trap)', () => {
     expect(styleCss).toMatch(/details\.slider-group\.vip-section\[open\]\s*>\s*\.slider-group-content/);
-    expect(styleCss).toMatch(/display\s*:\s*block\s*!important/);
+    expect(styleCss).toMatch(/details\.slider-group\.vip-section\[open\][\s\S]{0,120}display\s*:\s*block/);
     // Collapsed bodies use not([open]) not only .active
     expect(styleCss).toMatch(/details\.slider-group\.vip-section:not\(\[open\]\)/);
   });

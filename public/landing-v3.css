@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED layout */
+@layer layout {
 /*
  * Landing v3 (Claude Design handoff "VoiceIsolate Pro v3").
  * Loads last; scoped to body.v3 so it wins over the legacy landing stack.
@@ -376,7 +378,7 @@ body.v3 .v3-local { display: flex; align-items: center; gap: 8px; font-size: 12.
 body.v3 .v3-local i { width: 7px; height: 7px; border-radius: 50%; background: var(--v3-ok); }
 body.v3 .v3-aside { margin: 0; font-size: 13px; color: var(--v3-fg-3); }
 
-body.v3 .v3-workspace { max-width: none !important; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; outline: none; }
+body.v3 .v3-workspace { max-width: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; outline: none; }
 
 /* Cards */
 body.v3 .v3-card,
@@ -650,29 +652,29 @@ body.v3 .v3-close .vip-cta-band { display: flex; gap: 10px; flex-wrap: wrap; mar
 
 @media (prefers-reduced-motion: reduce) {
   html:has(body.v3) { scroll-behavior: auto; }
-  body.v3 .v3-in, body.v3 .v3-stage, body.v3 .v3-drop .upload-svg { animation: none !important; }
-  body.v3 .v3-sculpture__layer { transform: none !important; }
+  body.v3 .v3-in, body.v3 .v3-stage, body.v3 .v3-drop .upload-svg { animation: none; }
+  body.v3 .v3-sculpture__layer { transform: none; }
   body.v3 .v3-hero .v3-btn { transition: none; }
   body.v3 .v3-pipeline li:hover { transform: none; }
 }
 
 /* ComparisonToggle (src/ui/components) paints inline token styles; restyle to the v3 set. */
-body.v3 #comparisonToggleMount .vip-comparison-toggle { padding: 12px !important; gap: 10px !important; background: rgba(7, 11, 16, .5) !important; border: 1px solid var(--v3-line) !important; border-radius: 10px !important; outline: none; }
-body.v3 #comparisonToggleMount .vip-comparison-toggle > div:first-child span { font-family: var(--v3-mono) !important; color: var(--v3-fg-4) !important; }
-body.v3 #comparisonToggleMount [role="group"] { display: flex !important; gap: 2px; padding: 2px; background: var(--v3-bg) !important; border: 1px solid var(--v3-line) !important; border-radius: 8px !important; }
+body.v3 #comparisonToggleMount .vip-comparison-toggle { padding: 12px; gap: 10px; background: rgba(7, 11, 16, .5); border: 1px solid var(--v3-line); border-radius: 10px; outline: none; }
+body.v3 #comparisonToggleMount .vip-comparison-toggle > div:first-child span { font-family: var(--v3-mono); color: var(--v3-fg-4); }
+body.v3 #comparisonToggleMount [role="group"] { display: flex; gap: 2px; padding: 2px; background: var(--v3-bg); border: 1px solid var(--v3-line); border-radius: 8px; }
 body.v3 #comparisonToggleMount [data-mode] {
-  min-height: 32px !important; padding: 0 12px !important; border: 0 !important; border-radius: 6px !important;
-  background: transparent !important; box-shadow: none !important; color: var(--v3-fg-3) !important;
-  font: 500 12.5px/1 var(--v3-sans) !important; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 32px; padding: 0 12px; border: 0; border-radius: 6px;
+  background: transparent; box-shadow: none; color: var(--v3-fg-3);
+  font: 500 12.5px/1 var(--v3-sans); display: inline-flex; align-items: center; justify-content: center; gap: 6px;
 }
-body.v3 #comparisonToggleMount [data-mode] span { display: inline !important; font-size: 11px !important; }
-body.v3 #comparisonToggleMount [data-mode][aria-pressed="true"] { background: #161f29 !important; color: var(--v3-fg) !important; box-shadow: inset 0 -2px 0 var(--v3-cyan) !important; }
-body.v3 #comparisonToggleMount [data-desc] { font: 400 12.5px/1.5 var(--v3-sans) !important; color: var(--v3-fg-3) !important; }
+body.v3 #comparisonToggleMount [data-mode] span { display: inline; font-size: 11px; }
+body.v3 #comparisonToggleMount [data-mode][aria-pressed="true"] { background: #161f29; color: var(--v3-fg); box-shadow: inset 0 -2px 0 var(--v3-cyan); }
+body.v3 #comparisonToggleMount [data-desc] { font: 400 12.5px/1.5 var(--v3-sans); color: var(--v3-fg-3); }
 body.v3 #comparisonToggleMount [data-action] {
-  min-height: 32px !important; border-radius: 6px !important; background: transparent !important;
-  border: 1px solid var(--v3-line-2) !important; color: var(--v3-fg-2) !important; font: 500 12.5px/1 var(--v3-sans) !important; cursor: pointer;
+  min-height: 32px; border-radius: 6px; background: transparent;
+  border: 1px solid var(--v3-line-2); color: var(--v3-fg-2); font: 500 12.5px/1 var(--v3-sans); cursor: pointer;
 }
-body.v3 #comparisonToggleMount [data-action]:hover { background: var(--v3-hover) !important; color: var(--v3-fg) !important; }
+body.v3 #comparisonToggleMount [data-action]:hover { background: var(--v3-hover); color: var(--v3-fg); }
 
 body.v3 .v3-lanes__label { position: absolute; z-index: 1; top: 14px; right: 20px; font: 500 10.5px/1 var(--v3-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--v3-fg-4); pointer-events: none; }
 body.v3 .v3-workspace .v3-transport .vip-iconbtn { font-family: system-ui, sans-serif; }
@@ -786,7 +788,7 @@ body.v3 .v3-facts strong { font-size: 36px; }
 }
 
 /* Stems: panels flatten (no 3D tilt, so compare/export are never clipped). */
-body.v3 #stemsTilt, body.v3 #engineerTilt { transform: none !important; }
+body.v3 #stemsTilt, body.v3 #engineerTilt { transform: none; }
 body.v3 .v3-mixer { perspective: none; }
 body.v3 .v3-card, body.v3 .v3-tilt { border-radius: 10px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05), 0 24px 48px -32px rgba(0, 0, 0, .9); }
 body.v3 .v3-card > .v3-label:first-child { padding-bottom: 10px; border-bottom: 1px solid var(--v3-line); }
@@ -868,7 +870,7 @@ body.v3 .v3-ws-stage { display: contents; }
    child sets display, which would otherwise beat the browser's details rule. */
 body.v3 details > summary { cursor: pointer; list-style: none; }
 body.v3 details > summary::-webkit-details-marker { display: none; }
-body.v3 details:not([open]) > :not(summary) { display: none !important; }
+body.v3 details:not([open]) > :not(summary) { display: none; }
 body.v3 details > summary.v3-label {
   display: flex;
   align-items: center;
@@ -910,4 +912,5 @@ body.v3 details.v3-mixer > summary.v3-label {
   border: 1px solid var(--v3-line);
   border-radius: 10px;
   background: var(--v3-panel);
+}
 }

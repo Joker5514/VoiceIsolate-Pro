@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED layout */
+@layer layout {
 /* ============================================================
    VoiceIsolate Pro — ASTM FTS Processing Overlay Styles
    Neural Audio Processor · Canvas Spinner + Mini Spectrograph
@@ -58,7 +60,7 @@ body.vip-processing-lock {
   cursor: not-allowed;
 }
 .visually-hidden {
-  position: absolute !important;
+  position: absolute;
   width: 1px; height: 1px;
   padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0,0,0,0);
@@ -293,7 +295,7 @@ body.vip-processing-lock {
 @media (prefers-reduced-motion: reduce) {
   .proc-spinner-wrap::before,
   .proc-spinner-wrap::after,
-  .proc-spinner-canvas { animation: none !important; }
+  .proc-spinner-canvas { animation: none; }
 }
 
 /* ── Stage cluster ─────────────────────────────────────────── */
@@ -620,7 +622,7 @@ body.vip-processing-lock {
   .proc-backdrop-grid,
   .proc-bar-shine,
   .processing-card::before {
-    animation: none !important;
+    animation: none;
   }
 }
 
@@ -635,7 +637,8 @@ body.vip-processing-lock {
   .proc-cancel-btn,
   .processing-overlay,
   .proc-bar-fill {
-    transition: none !important;
-    animation: none !important;
+    transition: none;
+    animation: none;
   }
+}
 }

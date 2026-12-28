@@ -33,6 +33,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SHARED_ASSETS = [
   // Landing shell
   'index.html',
+  'css-layers.css',
   'landing.js',
   'landing.css',
   'landing-v3.css',
@@ -42,6 +43,7 @@ export const SHARED_ASSETS = [
   'stems-overhaul.css',
   // Engineer shell (one console on Web · Android · Desktop)
   'app/index.html',
+  'app/css-layers.css',
   'app/app.js',
   'app/engineer-boot.js',
   'app/engineer-console.js',

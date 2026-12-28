@@ -1,9 +1,8 @@
 /* Extracted from public/app/index.html inline module (CSP: no inline scripts).
    Relative dynamic imports resolve against this file, which sits beside
    index.html, so they resolve exactly as they did from the document. */
-// Inline onclick removed for CSP script-src-attr 'none': same
-// preventDefault on the visualizer action bar, wired here instead.
-document.querySelector('.viz-actions')?.addEventListener('click', (event) => event.preventDefault());
+// Viz actions sit beside the summary (not inside it), so clicks no longer
+// need preventDefault to stop the disclosure from toggling.
 
 // Offline Engineer pipeline runs through app.js (32-stage Deca-Pass + WhisperHunter).
 // JobController first so overlay cancel / AbortSignal is available immediately.

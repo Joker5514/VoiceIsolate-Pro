@@ -49,7 +49,7 @@ export function openFilePicker(fileInput) {
     opacity: '0.001',
     overflow: 'hidden',
     pointerEvents: 'auto',
-    zIndex: '2147483646',
+    zIndex: '2',
   });
 
   let opened = false;

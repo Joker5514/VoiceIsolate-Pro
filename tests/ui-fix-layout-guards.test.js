@@ -469,7 +469,7 @@ describe('Output-panel Master pass (fix/output-master-panel)', () => {
     // overflowed ~40px right, under the meter. Narrow layouts must
     // therefore stay GRID and change only the template — never fight the
     // !important with a display swap.
-    expect(code(sliderThemeCss)).toMatch(/\.dsp-slider-row \{[^}]*display: grid !important;/);
+    expect(code(sliderThemeCss)).toMatch(/\.dsp-slider-row \{[^}]*display: grid;/);
     // No display:flex on a Master row itself anywhere in the Master
     // sheet (descendant rules like the track-wrap's own flex are fine —
     // only the row's display matters, and the pattern anchors on the

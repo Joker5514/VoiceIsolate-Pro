@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED tokens */
+@layer tokens {
 /* VoiceIsolate-Pro — Unified Premium Signal-First Design Tokens
  * Single source of truth for Browser, Android, Desktop.
  * Pearlescent red is the only accent family.
@@ -195,4 +197,5 @@
   outline: none;
   box-shadow: var(--vip-focus-ring);
   border-radius: var(--vip-radius-sm);
+}
 }

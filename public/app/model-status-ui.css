@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED components */
+@layer components {
 /**
  * model-status-ui.css – VoiceIsolate Pro
  * Styles for ML model download status panel
@@ -441,3 +443,4 @@
 }
 
 /* Made with Bob */
+}

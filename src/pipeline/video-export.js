@@ -215,7 +215,29 @@ export function offerDownloadLink(blob, filename) {
       if (node.tagName === 'DETAILS') node.open = true;
       node = node.parentElement;
     }
-    link.scrollIntoView?.({ block: 'nearest' });
+    const reduceMotion = typeof matchMedia === 'function'
+      && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reserve = (() => {
+      if (typeof getComputedStyle !== 'function') return 16;
+      const transport = document.getElementById('section-transport');
+      const nav = document.getElementById('psFieldNav');
+      let px = 16;
+      for (const el of [transport, nav]) {
+        if (!el || typeof el.getBoundingClientRect !== 'function') continue;
+        const cs = getComputedStyle(el);
+        if (cs.position === 'fixed' && cs.display !== 'none') {
+          px += Math.ceil(el.getBoundingClientRect().height);
+        }
+      }
+      return px;
+    })();
+    if (link.style) link.style.scrollMarginBottom = `${reserve}px`;
+    if (wrap.style) wrap.style.scrollMarginBottom = `${reserve}px`;
+    link.scrollIntoView?.({
+      block: 'center',
+      inline: 'nearest',
+      behavior: reduceMotion ? 'auto' : 'smooth',
+    });
     link.focus?.({ preventScroll: true });
   } catch { /* visibility nicety must never break the export */ }
   return _fallbackUrl;
