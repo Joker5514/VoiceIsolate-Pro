@@ -53,8 +53,8 @@ importers:
   .:
     dependencies:
       '@capacitor/core':
-        specifier: ^8.7.1
-        version: 8.7.1
+        specifier: ^8.7.2
+        version: 8.7.2
       '@grpc/grpc-js':
         specifier: ^1.14.7
         version: 1.14.7
@@ -81,14 +81,14 @@ importers:
         version: 0.188.0
     devDependencies:
       '@capacitor/android':
-        specifier: ^8.7.1
-        version: 8.7.1(@capacitor/core@8.7.1)
+        specifier: ^8.7.2
+        version: 8.7.2(@capacitor/core@8.7.2)
       '@capacitor/cli':
         specifier: ^8.7.1
         version: 8.7.1
       '@capacitor/ios':
         specifier: ^8.7.1
-        version: 8.7.1(@capacitor/core@8.7.1)
+        version: 8.7.1(@capacitor/core@8.7.2)
       '@electron/notarize':
         specifier: ^2.5.0
         version: 2.5.0
@@ -117,8 +117,8 @@ importers:
         specifier: ^10.17.0
         version: 10.17.0(jiti@2.7.0)
       globals:
-        specifier: ^16.0.0
-        version: 16.5.0
+        specifier: ^17.15.1
+        version: 17.15.1
       jest:
         specifier: ^30.5.2
         version: 30.5.2(@types/node@26.6.5)
@@ -134,8 +134,6 @@ importers:
       supertest:
         specifier: ^7.3.2
         version: 7.3.2
-
-  packages/vip-sam-runtime: {}
 
 packages:
 
@@ -338,8 +336,8 @@ packages:
   '@cacheable/utils@2.5.0':
     resolution: {integrity: sha512-buipgOVDkkPXNR5+xBpDw7Zk2n1EvU7qBJCNUcL7rhQ//kfpOXPAvQ511Os0vpLYJ1pZnvudNytkQt2hst3wqA==}
 
-  '@capacitor/android@8.7.1':
-    resolution: {integrity: sha512-SAEjhi2IbjTKpGKi/D2NPJViJnqtPsdo23kTotOHH4kLbxlrt5tyDyaItmsvodhLbbWScrx6dvIRHsIl7rpvwA==}
+  '@capacitor/android@8.7.2':
+    resolution: {integrity: sha512-X9ZGpz7UFBwJUHpQngEX7dVn1fcrjW/ZQ4nuLl61j74hVc4Yp9xuXhSgmgoizPC0AdUMXnA7gVqbw+lRehBLAA==}
     peerDependencies:
       '@capacitor/core': ^8.7.0
 
@@ -348,8 +346,8 @@ packages:
     engines: {node: '>=22.0.0'}
     hasBin: true
 
-  '@capacitor/core@8.7.1':
-    resolution: {integrity: sha512-ysrJo4CG4ympkKotvSWLR1y/mDdJArUcIApVQcULGHWAc06fWwXK66kSFght9q/6Nmcdfr8yTzVn/tu2U9iMZQ==}
+  '@capacitor/core@8.7.2':
+    resolution: {integrity: sha512-0cVoop+A1cvGwkKUnZRAeqUHgNXXkwFfYTNQR+51Ar037+2M4GOq0dCeLOL7iqRHABogwsBaVDoMpJIn1knJHw==}
 
   '@capacitor/ios@8.7.1':
     resolution: {integrity: sha512-FQD0pshjQnU9KsysiGEdn9hkllna41SPTMCiX3Dj/9fN7mqOzPz+eJiQuukej/7mfJQAGVgMa9QDTfWlnhZ85w==}
@@ -1828,8 +1826,8 @@ packages:
     resolution: {integrity: sha512-AhO5QUcj8llrbG09iWhPU2B204J1xnPeL8kQmVorSsy+Sjj1sk8gIyh6cUocGmH4L0UuhAJy+hJMRA4mgA4mFQ==}
     engines: {node: '>=8'}
 
-  globals@16.5.0:
-    resolution: {integrity: sha512-c/c15i26VrJ4IRt5Z89DnIzCGDn9EcebibhAOjw5ibqEHsE1wLUgkPn9RDmNcUKyU87GeaL633nyJ+pplFR2ZQ==}
+  globals@17.15.1:
+    resolution: {integrity: sha512-F38EYmQkyFjZRJYF47oJBW7OrGX7bwqDeMJVty5FjcsaP7yxt32w+cx+4unNrLBwfkGTiyDu1S+cHj+/ZL+7gQ==}
     engines: {node: '>=18'}
 
   globalthis@1.0.4:
@@ -3490,9 +3488,9 @@ snapshots:
       hashery: 1.5.1
       keyv: 5.6.0
 
-  '@capacitor/android@8.7.1(@capacitor/core@8.7.1)':
+  '@capacitor/android@8.7.2(@capacitor/core@8.7.2)':
     dependencies:
-      '@capacitor/core': 8.7.1
+      '@capacitor/core': 8.7.2
 
   '@capacitor/cli@8.7.1':
     dependencies:
@@ -3517,13 +3515,13 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@capacitor/core@8.7.1':
+  '@capacitor/core@8.7.2':
     dependencies:
       tslib: 2.8.1
 
-  '@capacitor/ios@8.7.1(@capacitor/core@8.7.1)':
+  '@capacitor/ios@8.7.1(@capacitor/core@8.7.2)':
     dependencies:
-      '@capacitor/core': 8.7.1
+      '@capacitor/core': 8.7.2
 
   '@csstools/color-helpers@5.1.0': {}
 
@@ -5341,7 +5339,7 @@ snapshots:
     dependencies:
       type-fest: 0.20.2
 
-  globals@16.5.0: {}
+  globals@17.15.1: {}
 
   globalthis@1.0.4:
     dependencies:

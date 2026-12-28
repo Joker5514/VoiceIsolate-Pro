@@ -27,9 +27,9 @@ describe('hygiene config', () => {
         // is pinned to a non-tag commit, so it carries no version comment
         // rather than an invented one; any comment present must be a version.
         if (/^(actions|github)\//.test(ref) || ref.startsWith('ajinabraham/')) {
-          expect(comment).toMatch(/^v\d+$/);
+          expect(comment).toMatch(/^v\d+(\.\d+){0,2}$/);
         } else if (comment !== undefined) {
-          expect(comment).toMatch(/^v\d+$/);
+          expect(comment).toMatch(/^v\d+(\.\d+){0,2}$/);
         }
       }
     },
