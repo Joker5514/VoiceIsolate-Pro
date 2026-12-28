@@ -868,10 +868,14 @@
     };
     if (_viewMode === 'gallery') {
       panels.forEach((p) => paintPanel(p, true));
+      // Gallery still exposes a tablist, so keep the last active tab
+      // selected and Tab-reachable. Clearing every tab left the list with
+      // no selected or keyboard-focusable control.
       qsa('.tab-btn[data-tab]').forEach((b) => {
-        b.classList.remove('active');
-        b.setAttribute('aria-selected', 'false');
-        b.setAttribute('tabindex', '-1');
+        const on = b.dataset.tab === _activeTab;
+        b.classList.toggle('active', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+        b.setAttribute('tabindex', on ? '0' : '-1');
       });
     } else {
       panels.forEach((p) => paintPanel(p, p.dataset.vizPanel === _activeTab));

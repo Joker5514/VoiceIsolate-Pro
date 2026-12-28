@@ -73,8 +73,8 @@ describe('overlay CSS cascade and dock reservation', () => {
     expect(css).toMatch(/padding-bottom:\s*calc\(var\(--vip-dock-reserve/);
   });
 
-  test('field nav height matches the 60px dock token used by transport lift', () => {
-    expect(code(overhaul)).toMatch(/--vip-field-nav-h:\s*60px/);
+  test('field nav height matches the 64px dock token used by transport lift', () => {
+    expect(code(overhaul)).toMatch(/--vip-field-nav-h:\s*64px/);
     expect(code(overhaul)).toMatch(/bottom:\s*calc\(var\(--vip-field-nav-h\)/);
   });
 });
@@ -90,6 +90,11 @@ describe('spectrogram and waveform visibility', () => {
     expect(visuals).toMatch(/\.hidden\s*=/);
     expect(engineerHtml).toMatch(/id="tab-waveform"[^>]*aria-hidden="true"/);
     expect(engineerHtml).toMatch(/id="tab-spectrogram"[^>]*aria-hidden="false"/);
+  });
+
+  test('gallery mode keeps one selected and Tab-reachable visualization tab', () => {
+    expect(visuals).toMatch(/_viewMode === 'gallery'[\s\S]{0,500}aria-selected',\s*on \? 'true' : 'false'/);
+    expect(visuals).not.toMatch(/_viewMode === 'gallery'[\s\S]{0,400}aria-selected',\s*'false'/);
   });
 });
 

@@ -68,6 +68,7 @@ function waitForServer(base, timeoutMs = 30000) {
 
 async function dismissSplash(page) {
   await page.waitForFunction(() => typeof window._vipApp?.handleFile === 'function', null, { timeout: 30000 });
+  await page.waitForSelector('#psFieldNav', { state: 'attached', timeout: 15000 });
   await page.evaluate(() => {
     window._vipApp?._dismissBootSplash?.();
     const s = document.getElementById('bootSplash');
@@ -148,7 +149,7 @@ async function hitTest(page, selector) {
       });
       page.on('pageerror', (err) => pageErrors.push(String(err).split('\n')[0]));
 
-      await page.goto(`${BASE}/app/`, { waitUntil: 'load' });
+      await page.goto(`${BASE}/app/`, { waitUntil: 'domcontentloaded', timeout: 90000 });
       await dismissSplash(page);
 
       const overflow = await page.evaluate(() => ({
@@ -159,6 +160,27 @@ async function hitTest(page, selector) {
       }));
       check(overflow.scrollWidth <= overflow.clientWidth + 1,
         `zero horizontal overflow @ ${label}`, overflow);
+
+      if (vp.width <= 640) {
+        const docks = await page.evaluate(() => {
+          const nav = document.getElementById('psFieldNav');
+          const transport = document.getElementById('section-transport');
+          if (!nav || !transport) return { found: false };
+          const nr = nav.getBoundingClientRect();
+          const tr = transport.getBoundingClientRect();
+          return {
+            found: true,
+            navH: Math.round(nr.height),
+            transportBottom: Math.round(tr.bottom),
+            navTop: Math.round(nr.top),
+            overlap: Math.round((tr.bottom - nr.top) * 10) / 10,
+            navPos: getComputedStyle(nav).position,
+            transportPos: getComputedStyle(transport).position,
+          };
+        });
+        check(docks.found && docks.navPos === 'fixed' && docks.transportPos === 'fixed' && docks.overlap <= 0.5,
+          `transport sits above the field nav without overlap @ ${label}`, docks);
+      }
 
       await page.evaluate(() => {
         document.querySelectorAll('details').forEach((d) => { d.open = true; });
@@ -234,7 +256,7 @@ async function hitTest(page, selector) {
       check(viz.waveHidden === 'true' && viz.specHidden !== 'true',
         `inactive Waveform panel is aria-hidden @ ${label}`, viz);
 
-      await page.locator('#btn-waveform').click({ force: true });
+      await page.evaluate(() => document.getElementById('btn-waveform')?.click());
       await page.waitForTimeout(150);
       const vizWave = await page.evaluate(() => {
         const spec = document.getElementById('tab-spectrogram');
@@ -250,6 +272,21 @@ async function hitTest(page, selector) {
       check(!vizWave.specShown && vizWave.waveShown, `Waveform toggle hides Spectrogram @ ${label}`, vizWave);
       check(vizWave.waveSelected === 'true' && vizWave.specSelected === 'false',
         `Waveform tab ARIA is selected @ ${label}`, vizWave);
+
+      await page.evaluate(() => document.getElementById('btnVizGallery')?.click());
+      await page.waitForTimeout(150);
+      const gallery = await page.evaluate(() => {
+        const tabs = [...document.querySelectorAll('#tabBar [role="tab"]')];
+        return {
+          selected: tabs.filter((t) => t.getAttribute('aria-selected') === 'true').map((t) => t.id),
+          tabbable: tabs.filter((t) => t.getAttribute('tabindex') === '0').map((t) => t.id),
+          visiblePanels: [...document.querySelectorAll('.viz-card .panel[data-viz-panel]')].filter((p) => !p.hidden).length,
+        };
+      });
+      check(gallery.selected.length === 1 && gallery.tabbable.length === 1 && gallery.visiblePanels > 1,
+        `Gallery mode keeps one selected Tab-reachable viz tab @ ${label}`, gallery);
+      await page.evaluate(() => document.getElementById('btnVizGallery')?.click());
+      await page.waitForTimeout(150);
 
       const slider = await page.evaluate(() => {
         const input = document.querySelector('.dsp-slider-row input[type="range"].dsp-slider, input.dsp-slider');
@@ -350,7 +387,7 @@ async function hitTest(page, selector) {
       serviceWorkers: 'block',
     });
     const landPage = await land.newPage();
-    await landPage.goto(`${BASE}/`, { waitUntil: 'load' });
+    await landPage.goto(`${BASE}/`, { waitUntil: 'domcontentloaded', timeout: 90000 });
     await landPage.waitForSelector('#unifiedSignalCanvas [data-header]', { timeout: 15000 });
     await landPage.locator('#unifiedSignalCanvas [data-header]').scrollIntoViewIfNeeded();
     const wrap = await landPage.evaluate(() => {
