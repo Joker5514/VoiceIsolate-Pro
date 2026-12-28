@@ -165,8 +165,8 @@
     "jest": "^30.5.2",
     "jest-environment-jsdom": "^30.5.2",
     "jsdom": "^26.1.0",
-    "playwright": "^1.58.2",
-    "supertest": "^7.2.2"
+    "playwright": "^1.66.1",
+    "supertest": "^7.3.2"
   },
   "jest": {
     "testEnvironment": "node",
@@ -206,14 +206,14 @@
   },
   "dependencies": {
     "@capacitor/core": "^8.7.1",
-    "@grpc/grpc-js": "^1.14.5",
-    "@grpc/proto-loader": "^0.8.0",
-    "electron-updater": "^6.8.9",
+    "@grpc/grpc-js": "^1.14.7",
+    "@grpc/proto-loader": "^0.8.1",
+    "electron-updater": "^6.8.11",
     "express": "^5.3.0",
-    "express-rate-limit": "^8.3.2",
-    "onnxruntime-web": "1.25.1",
-    "stripe": "^23.0.0",
-    "three": "0.184.0"
+    "express-rate-limit": "^8.7.6",
+    "onnxruntime-web": "1.31.1",
+    "stripe": "^23.4.0",
+    "three": "0.188.0"
   },
   "overrides": {
     "protobufjs": ">=8.4.1",
