@@ -64,8 +64,9 @@ The original file is never modified.
 |---|---|
 | Web app | https://voice-isolate-pro.vercel.app/ |
 | Engineer Console | https://voice-isolate-pro.vercel.app/app/ |
-| Android debug APK (v25.0.2, Dec 19 2026) | [app-debug.apk](https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk) |
-| Latest GitHub Release | https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest |
+| Android debug APK (v25.0.2, Dec 19 2026 prerelease) | [app-debug.apk](https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk) |
+| Windows x64 installer (v25.0.3 release, Sep 9 2026; file version 25.0.2) | [VoiceIsolate-Pro-25.0.2-win-x64.exe](https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.3/VoiceIsolate-Pro-25.0.2-win-x64.exe) |
+| Latest GitHub Release (v25.0.3 — the newer Android APK is a prerelease, so `latest` does not resolve to it) | https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest |
 | Download hub | https://voice-isolate-pro.vercel.app/download/ |
 
 Repository version: **25.0.2** (Android `versionCode` **250002**). Release

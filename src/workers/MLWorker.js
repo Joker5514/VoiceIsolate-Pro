@@ -153,7 +153,7 @@ function inferenceQueueKey(sessionKey) {
  * WebGPU run is outstanding.
  * @param {string|string[]} sessionKeys
  */
-function abandonHungInferenceRuns(sessionKeys) {
+function abandonHungInferenceRuns(sessionKeys, opts = {}) {
   for (const sessionKey of [].concat(sessionKeys || [])) {
     const key = inferenceQueueKey(sessionKey);
     _runQueueGeneration[key] = (_runQueueGeneration[key] || 0) + 1;
@@ -167,7 +167,10 @@ function abandonHungInferenceRuns(sessionKeys) {
     // finishes on the orphaned object nobody else can reach. A hung run
     // on the main chain still propagates VIP_TIMEOUT to the host, which
     // recycles the whole worker — the only true kill.
-    if (sessionKey && SESSIONS[sessionKey]) delete SESSIONS[sessionKey];
+    // opts.quarantine === false: queue-wait timeouts abandon the queue
+    // generation without dropping the WAITING run's session — that session
+    // never ran; the hung run's own timeout already quarantined its own.
+    if (opts.quarantine !== false && sessionKey && SESSIONS[sessionKey]) delete SESSIONS[sessionKey];
   }
 }
 
@@ -218,7 +221,33 @@ async function queuedSessionRun(sessionKey, session, feeds, requestId) {
       // before the JS apply/iSTFT of batch k-1 instead of after it
       // (await layers would otherwise defer the run past that sync block).
       await cancellationPoint(requestId);
-      await prev;
+      // Bounded queue wait (Dec 28 audit): a run queued behind a hung run
+      // previously waited on `prev` with no timeout — the run bound only
+      // started after dequeue. Bound the wait at 4x the per-run bound
+      // (legit FIFO waits are one batch deep; this only fires on a hang),
+      // then abandon the queue generation so sibling waiters abort via the
+      // generation check below instead of waking into a stale queue.
+      try {
+        await withTimeout(prev, sessionRunTimeoutMs(sessionKey) * 4,
+          `Inference queue wait ${sessionKey || 'session'}`);
+      } catch (err) {
+        if (err?.code === 'VIP_TIMEOUT') {
+          abandonHungInferenceRuns(sessionKey, { quarantine: false });
+        }
+        throw err;
+      }
+      // Stale-generation guard: if the queue was abandoned while we waited
+      // (hung predecessor), do NOT proceed to run on the captured session
+      // when the old tail finally releases — that put a second run on the
+      // shared WASM global concurrently with the new generation, on a
+      // quarantined session. Abort as a timeout instead; optional lanes
+      // catch it, the main chain's host recycles the worker.
+      if ((_runQueueGeneration[key] || 0) !== generation) {
+        const err = new Error(
+          `Inference ${sessionKey || 'session'} aborted: queue generation abandoned (hung predecessor)`);
+        err.code = 'VIP_TIMEOUT';
+        throw err;
+      }
       checkCancelled(requestId);
     }
     // DSP-03: count at the actual model-invocation boundary. This is the
@@ -2777,17 +2806,23 @@ async function runGtcrnCascade(clean, sampleRate, requestId, onProgress) {
     const retentionPct = typeof self.vipGtcrn.cascadeRetentionPct === 'function'
       ? self.vipGtcrn.cascadeRetentionPct(clean[ch], r.samples, sampleRate)
       : null;
-    const blendWeight = retentionPct != null && typeof self.vipGtcrn.computeCascadeBlendWeight === 'function'
+    // Null retention (guard could not judge — faint speech buried in
+    // continuous noise) blends at unknownRetentionBlendWeight (0.5), never
+    // fails open to full cascade (Dec 28 audit).
+    const blendWeight = typeof self.vipGtcrn.computeCascadeBlendWeight === 'function'
       ? self.vipGtcrn.computeCascadeBlendWeight(retentionPct, {
         floorPct: cascadeDefaults.retentionFloorPct,
         fullPct: cascadeDefaults.retentionFullPct,
+        unknownBlendWeight: cascadeDefaults.unknownRetentionBlendWeight,
       })
-      : (retentionPct != null && retentionPct < cascadeDefaults.retentionThresholdPct ? 0 : 1);
+      : (retentionPct == null
+        ? (cascadeDefaults.unknownRetentionBlendWeight ?? 0.5)
+        : (retentionPct < cascadeDefaults.retentionThresholdPct ? 0 : 1));
     if (blendWeight <= 0) {
       guard.passthroughChannels++;
       guard.channels.push({ channel: ch, retentionPct, blendWeight: 0, action: 'bsrnn-passthrough' });
       console.warn(`[VIP][MLWorker] GTCRN cascade retention guard: channel ${ch} `
-        + `retention ${retentionPct.toFixed(1)}% <= ${guard.retentionFloorPct}% `
+        + `retention ${retentionPct == null ? 'unknown' : retentionPct.toFixed(1) + '%'} <= ${guard.retentionFloorPct}% `
         + '— keeping BSRNN stem unchanged for this channel.');
       out.push(Float32Array.from(clean[ch]));
     } else if (blendWeight < 1) {
@@ -2799,7 +2834,7 @@ async function runGtcrnCascade(clean, sampleRate, requestId, onProgress) {
       for (let i = 0; i < dry.length; i++) blended[i] = dry[i] * dryW + wet[i] * blendWeight;
       guard.channels.push({ channel: ch, retentionPct, blendWeight, action: 'cascade-blended' });
       console.warn(`[VIP][MLWorker] GTCRN cascade retention guard: channel ${ch} `
-        + `retention ${retentionPct.toFixed(1)}% — smooth wet/dry blend (${(blendWeight * 100).toFixed(0)}% cascade).`);
+        + `retention ${retentionPct == null ? 'unknown (gentler default)' : retentionPct.toFixed(1) + '%'} — smooth wet/dry blend (${(blendWeight * 100).toFixed(0)}% cascade).`);
       out.push(blended);
     } else {
       guard.channels.push({ channel: ch, retentionPct, blendWeight: 1, action: 'cascade-applied' });

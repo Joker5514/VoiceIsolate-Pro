@@ -13,6 +13,17 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # Vendored in public/lib and pinned to the shipped blobs; a
+      # package-only bump silently diverges tests from prod (Dec 28 2026).
+      # Upgrade deliberately: blobs + VENDORED_*_VERSION + device retest.
+      - dependency-name: "onnxruntime-web"
+      - dependency-name: "three"
+      # Capacitor 9 is a planned native migration (cli+core+android+ios
+      # together, gradle/Xcode project updates, S24 retest), not a
+      # Dependabot merge. #1125 closed on that basis Dec 28 2026.
+      - dependency-name: "@capacitor/*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:

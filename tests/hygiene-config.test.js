@@ -23,9 +23,9 @@ describe('hygiene config', () => {
       for (const [, ref, comment] of uses) {
         expect(ref).toMatch(/@[0-9a-f]{40}$/);
         // Version comment required where the pinned SHA is a release tag
-        // (all first-party actions + njsscan v6). returntocorp/semgrep-action
-        // is pinned to a non-tag commit, so it carries no version comment
-        // rather than an invented one; any comment present must be a version.
+        // (all first-party actions + njsscan v6). Semgrep runs via the
+        // native pinned CLI since Dec 28 2026 (deprecated action removed),
+        // so every remaining action here is a tagged release.
         if (/^(actions|github)\//.test(ref) || ref.startsWith('ajinabraham/')) {
           expect(comment).toMatch(/^v\d+(\.\d+){0,2}$/);
         } else if (comment !== undefined) {

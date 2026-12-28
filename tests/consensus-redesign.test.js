@@ -92,9 +92,14 @@ describe('ui/cleanup-audit layout + a11y guards', () => {
     expect(css).toContain('#unifiedSignalCanvas [data-header]{flex-wrap:wrap');
     expect(css).not.toMatch(/#unifiedSignalCanvas \[data-header\]\{flex-wrap:wrap!important/);
   });
-  test('engineer pinned playback bar is lifted above the mobile bottom dock', () => {
+  test('engineer pinned playback bar lift lives in ui-overhaul overrides, not dead layout rule', () => {
     expect(engineer).toContain('id="section-transport"');
-    expect(css).toMatch(/@media \(max-width:640px\),\(min-width:769px\) and \(max-width:1099px\)\{\s*body\.eng-console #section-transport\.transport-card\{bottom:calc\(var\(--vip-dock-peek\) \+ var\(--vip-actionbar\)/);
+    // Dec 28 audit P1-2: the consensus (@layer layout) lift could never beat
+    // ui-overhaul (@layer overrides) and was deleted; the live lift is the
+    // <=1199.98px transport bottom in ui-overhaul.css.
+    expect(css).not.toMatch(/body\.eng-console #section-transport\.transport-card\{bottom:/);
+    const overhaul = fs.readFileSync(path.join(__dirname, '../public/app/ui-overhaul.css'), 'utf8');
+    expect(overhaul).toMatch(/details#section-transport\.card\.transport-card\.pac \{[\s\S]*?bottom: calc\(var\(--vip-field-nav-h\)/);
   });
   test('landing inference hint wraps on phones', () => {
     expect(css).toMatch(/@media \(max-width:600px\)\{\.ort-provider-hint\{white-space:normal/);

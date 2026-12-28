@@ -103,15 +103,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;heigh
  #unifiedSignalCanvas [data-header]{flex-wrap:wrap;row-gap:6px}
  #unifiedSignalCanvas [data-header]>div{flex-wrap:wrap;row-gap:6px}
 }
-/* Engineer mobile/tablet: #section-transport (.transport-card) is the pinned
-   playback bar, but only #landingTransport/.vip-workstation__transport were
-   lifted above the bottom dock, so the dock (z 220) covered Play/seek/Process.
-   Lift it only where the bar is pinned to the viewport bottom under the dock:
-   <=640px (bar sits on the 64px field nav) and 769-1099px (bar at bottom:0).
-   641-768px the bar already sits below the dock. */
-@media (max-width:640px),(min-width:769px) and (max-width:1099px){
- body.eng-console #section-transport.transport-card{bottom:calc(var(--vip-dock-peek) + var(--vip-actionbar) + env(safe-area-inset-bottom,0px))}
-}
+/* #section-transport bottom positioning is owned by ui-overhaul.css
+   (@layer overrides): transport sits on the field nav at <=1199.98px.
+   A lift rule here (@layer layout) could never win against the overrides
+   layer and only gave false confidence — deleted Dec 28 2026 (audit P1-2).
+   Do not re-add transport/rail/body-padding rules for the Engineer shell
+   in this sheet; put them in ui-overhaul.css. */
 /* Landing inference hint: nowrap pushed "(LOCAL)" past the 390px viewport edge */
 @media (max-width:600px){.ort-provider-hint{white-space:normal;overflow-wrap:anywhere;text-align:right;line-height:1.35}}
 }

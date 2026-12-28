@@ -1,12 +1,10 @@
-# This workflow uses actions that are not certified by GitHub.
-# They are provided by a third-party and are governed by
-# separate terms of service, privacy policy, and support
-# documentation.
-
-# This workflow file requires a free account on Semgrep.dev to
-# manage rules, file ignores, notifications, and more.
+# Semgrep scanning with SARIF upload to GitHub code scanning.
 #
-# See https://semgrep.dev/docs
+# Native CLI migration (Dec 28 2026): returntocorp/semgrep-action is
+# deprecated/archived, so this installs the pinned Semgrep CLI from PyPI
+# and runs `semgrep ci` directly. Rules/deployment come from Semgrep.dev
+# (SEMGREP_APP_TOKEN); without a token the scan falls back to the public
+# `auto` config so forks/PRs still get a SARIF instead of a hard failure.
 
 name: Semgrep
 
@@ -14,7 +12,6 @@ on:
   push:
     branches: [ "main" ]
   pull_request:
-    # The branches below must be a subset of the branches above
     branches: [ "main" ]
   schedule:
     - cron: '16 7 * * 1'
@@ -31,17 +28,22 @@ jobs:
     name: Scan
     runs-on: ubuntu-latest
     steps:
-      # Checkout project source
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      # Scan code using project's configuration on https://semgrep.dev/manage
-      - uses: returntocorp/semgrep-action@fcd5ab7459e8d91cb1777481980d1b18b4fc6735
-        with:
-          publishToken: ${{ secrets.SEMGREP_APP_TOKEN }}
-          publishDeployment: ${{ secrets.SEMGREP_DEPLOYMENT_ID }}
-          generateSarif: "1"
+      - name: Install Semgrep CLI (pinned)
+        run: pip install semgrep==1.190.0
 
-      # Upload SARIF file generated in previous step
+      - name: Run Semgrep
+        env:
+          SEMGREP_APP_TOKEN: ${{ secrets.SEMGREP_APP_TOKEN }}
+        run: |
+          if [ -n "$SEMGREP_APP_TOKEN" ]; then
+            semgrep ci --sarif-output=semgrep.sarif
+          else
+            echo "SEMGREP_APP_TOKEN not set; falling back to public auto config"
+            semgrep scan --config auto --sarif-output=semgrep.sarif || true
+          fi
+
       - name: Upload SARIF file
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:

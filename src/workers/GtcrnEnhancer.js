@@ -78,6 +78,9 @@ const GTCRN_CASCADE_DEFAULTS = Object.freeze({
   retentionFloorPct: 55,
   retentionFullPct: 85,
   attenLimDb: 15,
+  // Unknown retention (null: no speech-like frames to judge) must not fail
+  // open to full cascade on a non-silent stem (Dec 28 audit) — blend half.
+  unknownRetentionBlendWeight: 0.5,
 });
 
 /**
@@ -90,7 +93,15 @@ const GTCRN_CASCADE_DEFAULTS = Object.freeze({
 function computeCascadeBlendWeight(retentionPct, opts = {}) {
   const floorPct = Number.isFinite(opts.floorPct) ? opts.floorPct : GTCRN_CASCADE_DEFAULTS.retentionFloorPct;
   const fullPct = Number.isFinite(opts.fullPct) ? opts.fullPct : GTCRN_CASCADE_DEFAULTS.retentionFullPct;
-  if (!Number.isFinite(retentionPct)) return 1;
+  if (!Number.isFinite(retentionPct)) {
+    // Null/non-finite retention = guard could not judge (e.g. faint speech
+    // buried in continuous vehicle noise never cleared the speech-frame
+    // threshold). Gentler default, never full-wet fail-open.
+    const unknown = Number.isFinite(opts.unknownBlendWeight)
+      ? opts.unknownBlendWeight
+      : GTCRN_CASCADE_DEFAULTS.unknownRetentionBlendWeight;
+    return Math.min(1, Math.max(0, unknown));
+  }
   if (retentionPct <= floorPct) return 0;
   if (retentionPct >= fullPct || fullPct <= floorPct) return 1;
   const t = (retentionPct - floorPct) / (fullPct - floorPct);
@@ -102,9 +113,11 @@ function computeCascadeBlendWeight(retentionPct, opts = {}) {
  * Speech frames are defined from the PRE-cascade stem (quietest-30% gap,
  * +6 dB margin — same basis as SessionStats), each scoring
  * ((Epost/Epre)/qRef)^0.25 capped at 1 with qRef the 75th percentile ratio.
- * Uniform level change scores ~100; faint frames removed while loud frames
- * survive drag the score down. Returns null when there is no speech-like
- * frame to judge (guard then does not block).
+ * Uniform level change within -6 dB scores ~100; faint frames removed
+ * while loud frames survive drag the score down, as does uniform loss
+ * beyond the -6 dB absolute floor. Faint-band frames (gap..gap+6 dB) count
+ * at half weight. Returns null when there is no speech-like frame to
+ * judge (caller then blends at unknownRetentionBlendWeight, not full wet).
  */
 function cascadeRetentionPct(pre, post, sampleRate = 48000) {
   const F = Math.max(32, Math.round((sampleRate || 48000) * 0.05));
@@ -130,17 +143,39 @@ function cascadeRetentionPct(pre, post, sampleRate = 48000) {
   }
   const gap = gapN ? gapSum / gapN : 0;
   const thr = gap * 10 ** (6 / 10);
-  const ratios = [];
+  // Faint band (Dec 28 audit): frames between the gap level and gap+6 dB
+  // are exactly the faint-speech frames the cascade historically ate on
+  // continuous vehicle noise, yet the old guard excluded them entirely, so
+  // retention could read >=85 (full wet) while they were destroyed. Include
+  // them at half weight; strong frames keep full weight and define qRef.
+  const entries = []; // { q: Epost/Epre, w: weight, strong: bool }
   for (let f = 0; f < frames; f++) {
-    if (Epre[f] > thr && Epre[f] > 1e-12) ratios.push(Epost[f] / Epre[f]);
+    if (!(Epre[f] > 1e-12)) continue;
+    if (Epre[f] > thr) entries.push({ q: Epost[f] / Epre[f], w: 1, strong: true });
+    else if (Epre[f] > gap) entries.push({ q: Epost[f] / Epre[f], w: 0.5, strong: false });
   }
-  if (!ratios.length) return null;
-  const rs = Float64Array.from(ratios).sort();
+  if (!entries.length) return null;
+  const strong = entries.filter((e) => e.strong);
+  const refPool = strong.length ? strong : entries;
+  const rs = Float64Array.from(refPool.map((e) => e.q)).sort();
   const qRef = rs[Math.min(rs.length - 1, Math.floor(rs.length * 0.75))];
   if (!(qRef > 0)) return 0;
   let sum = 0;
-  for (const q of ratios) sum += Math.min(1, (Math.max(0, q) / qRef) ** 0.25);
-  return Math.max(0, Math.min(100, (100 * sum) / ratios.length));
+  let weightSum = 0;
+  for (const { q, w } of entries) {
+    const ratio = Math.max(0, q);
+    const relative = Math.min(1, (ratio / qRef) ** 0.25);
+    // Absolute floor: qRef normalization alone scores uniform destruction
+    // ~100 (every frame -20 dB still looks "consistent"). Penalize frames
+    // whose absolute energy ratio falls below -6 dB (q < 0.25), scaling to
+    // ~0.45 at -20 dB, so a uniformly gutted stem trips the guard. A
+    // uniform -6 dB-or-less change (the mix-0.65 dry anchor's range) is
+    // unpenalized.
+    const absolute = Math.min(1, (ratio / 0.25) ** 0.25);
+    sum += w * Math.min(relative, absolute);
+    weightSum += w;
+  }
+  return Math.max(0, Math.min(100, (100 * sum) / weightSum));
 }
 // Fixed tensor dims, allocated once: runFrame used to spread-copy the cache
 // shapes into fresh arrays on every one of the 62.5 frame-runs per second.
@@ -637,9 +672,22 @@ class GtcrnEnhancer {
           const inMag = Math.hypot(inRe, inIm);
           const enhMag = Math.hypot(enhRe, enhIm);
           if (inMag > 1e-9 && enhMag < inMag * minBinGain) {
-            const keep = (minBinGain * inMag - enhMag) / Math.max(inMag - enhMag, 1e-12);
-            fr[k] = enhRe + keep * (inRe - enhRe);
-            fi[k] = enhIm + keep * (inIm - enhIm);
+            // Scale the enhanced bin UP to the floor magnitude preserving
+            // its phase. The old interpolation toward the input bin
+            // (enh + keep*(in-enh)) is only exact when enh is phase-aligned
+            // with in: an anti-phase enh bin (GTCRN predicts a complex
+            // mask, so large rotation on suppressed bins is plausible)
+            // interpolates through near-zero and breaches the -15 dB
+            // floor (Dec 28 audit). Magnitude scaling guarantees
+            // |out| = minBinGain*|in| for every phase.
+            if (enhMag > 1e-12) {
+              const scale = (minBinGain * inMag) / enhMag;
+              fr[k] = enhRe * scale;
+              fi[k] = enhIm * scale;
+            } else {
+              fr[k] = inRe * minBinGain;
+              fi[k] = inIm * minBinGain;
+            }
           } else {
             fr[k] = enhRe;
             fi[k] = enhIm;
