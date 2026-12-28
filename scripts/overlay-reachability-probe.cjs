@@ -282,9 +282,22 @@ async function hitTest(page, selector) {
       await page.locator('#procDownloadFallbackLink').scrollIntoViewIfNeeded().catch(() => {});
       const dl = await hitTest(page, '#procDownloadFallbackLink');
       const saveOpen = await page.evaluate(() => document.getElementById('section-save')?.open === true);
+      const dlPaint = await page.evaluate(() => {
+        const el = document.getElementById('procDownloadFallbackLink');
+        if (!el) return { found: false };
+        const cs = getComputedStyle(el);
+        return {
+          found: true,
+          color: cs.color,
+          decoration: cs.textDecorationLine || cs.textDecoration,
+        };
+      });
       check(saveOpen, `offerDownloadLink opens collapsed Save details @ ${label}`);
       check(dl.found && !dl.hidden && dl.onTop && !dl.occluded,
         `download link is focused into an unobstructed viewport @ ${label}`, dl);
+      check(dlPaint.found && /rgb\(\s*241,\s*214,\s*154\s*\)/.test(dlPaint.color)
+        && /underline/.test(dlPaint.decoration),
+        `download link is champagne gold with underline @ ${label}`, dlPaint);
 
       const shot = path.join(ARTIFACT_DIR, `engineer-${label}.png`);
       await page.screenshot({ path: shot, fullPage: false });

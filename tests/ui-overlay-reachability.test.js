@@ -109,6 +109,13 @@ describe('slider track, preset chip, download link', () => {
     expect(videoExport).toMatch(/scroll-margin-bottom|scrollMarginBottom|dockReserve|unobstruct/);
     expect(videoExport).toMatch(/focus/);
   });
+
+  test('fallback download link uses champagne gold instead of UA blue', () => {
+    expect(code(overhaul)).toMatch(/#procDownloadFallbackLink:link[\s\S]*color:\s*#F1D69A/);
+    expect(code(overhaul)).toMatch(/#procDownloadFallbackLink:visited[\s\S]*color:\s*#F1D69A/);
+    expect(code(overhaul)).toMatch(/#procDownloadFallbackLink:hover[\s\S]*color:\s*#FFFFFF/);
+    expect(code(overhaul)).not.toMatch(/#procDownloadFallbackLink[^{]*\{[^}]*!important/);
+  });
 });
 
 describe('medium UI and a11y cleanup', () => {

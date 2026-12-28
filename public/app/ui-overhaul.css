@@ -966,6 +966,22 @@ html body.eng-console #section-save > .vip-section-body > .btn {
   min-width: 0;
 }
 
+/* Fallback WAV link: default UA blue (#0000EE) fails on the dark Save card. */
+html body.eng-console #procDownloadFallbackLink,
+html body.eng-console #procDownloadFallbackLink:link,
+html body.eng-console #procDownloadFallbackLink:visited {
+  color: #F1D69A;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+html body.eng-console #procDownloadFallbackLink:hover {
+  color: #FFFFFF;
+}
+html body.eng-console #procDownloadFallbackLink:focus-visible {
+  outline: 2px solid #F1D69A;
+  outline-offset: 2px;
+}
+
 html body.eng-console .vip-block-chrome button {
   background: var(--ov-surface-deep);
   color: var(--ov-text);
