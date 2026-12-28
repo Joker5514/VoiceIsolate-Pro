@@ -21,9 +21,10 @@ describe('consensus redesign layer', () => {
     expect(css).toMatch(/--vip-rail:296px/); expect(css).toMatch(/--vip-header:48px/);
     expect(css).toMatch(/--vip-transport:64px/);
   });
-  test('spectrogram + waveform both visible 78/22', () => {
-    expect(css).toMatch(/#tab-spectrogram[^{]*\{[^}]*78%/);
-    expect(css).toMatch(/#tab-waveform[^{]*\{[^}]*22%/);
+  test('only the active spectrogram or waveform panel is displayed', () => {
+    expect(css).toMatch(/#vizCardBody #tab-spectrogram\.panel\.active/);
+    expect(css).toMatch(/#vizCardBody \.panel\[data-viz-panel\]:not\(\.active\)\{display:none\}/);
+    expect(css).not.toMatch(/#tab-spectrogram,#vizCardBody #tab-waveform\{display:block!important\}/);
   });
   test('logo lockup 28px, empty centerpiece 160px, mobile sheet 44px', () => {
     expect(css).toMatch(/\.vip-consensus-logo\{width:28px;height:28px/);
@@ -60,9 +61,9 @@ describe('consensus redesign layer', () => {
     // engineer-console.css: body.eng-console.ws{padding:0!important} would
     // otherwise erase the rail reservation and float the dock over MASTER OUTPUT.
     const ec = read('public/app/engineer-console.css');
-    expect(ec).toMatch(/body\.eng-console\.ws\s*\{[^}]*padding:\s*0\s*!important/);
+    expect(ec).toMatch(/body\.eng-console\.ws\s*\{[^}]*padding:\s*0/);
     expect(css).toMatch(/@media \(min-width:1100px\)\{body\{padding-right:calc\(var\(--vip-rail\) \+ 16px\)\}/);
-    expect(css).toMatch(/body\.eng-console\.ws\{padding-right:calc\(var\(--vip-rail\) \+ 16px\)!important\}/);
+    expect(css).toMatch(/body\.eng-console\.ws\{padding-right:calc\(var\(--vip-rail\) \+ 16px\)\}/);
   });
   test('no duplicate ids introduced in shells', () => {
     for (const html of [landing, engineer]) {
@@ -73,7 +74,7 @@ describe('consensus redesign layer', () => {
   test('Dec19 virtual-phone fixes', () => {
     expect(js).toContain('vipConsensusProcess'); expect(js).toContain('Ready — file loaded');
     expect(css).toContain('#memoryProfile'); expect(css).toContain('--vip-fill');
-    expect(css).toContain('white-space:nowrap'); expect(css).toContain('flex-wrap:wrap!important');
+    expect(css).toContain('white-space:nowrap'); expect(css).toContain('flex-wrap:wrap');
   });
 });
 
@@ -81,14 +82,14 @@ describe('ui/cleanup-audit layout + a11y guards', () => {
   test('landing reserves the desktop rail column but keeps the header full-bleed', () => {
     // landing-v3.css body.v3{padding:0} defeats the plain body reservation.
     expect(read('public/landing-v3.css')).toMatch(/body\.v3\s*\{[^}]*padding:\s*0/);
-    expect(css).toMatch(/body\.v3\{padding-right:calc\(var\(--vip-rail\) \+ 16px\)!important\}/);
+    expect(css).toMatch(/body\.v3\{padding-right:calc\(var\(--vip-rail\) \+ 16px\)\}/);
     // The rail starts below the header; narrowing the header clipped its links
     // at 1280/1440 (landing-header-geometry.test.js).
     expect(css).toMatch(/body\.v3>header\.titlebar\{margin-right:calc\(-1 \* \(var\(--vip-rail\) \+ 16px\)\)\}/);
     expect(landing).toContain('<header class="titlebar ps-titlebar v3-header">');
   });
   test('Signal Canvas view switch wraps beside the desktop rail', () => {
-    expect(css).toContain('#unifiedSignalCanvas [data-header]{flex-wrap:wrap!important');
+    expect(css).toContain('#unifiedSignalCanvas [data-header]{flex-wrap:wrap');
   });
   test('engineer pinned playback bar is lifted above the mobile bottom dock', () => {
     expect(engineer).toContain('id="section-transport"');

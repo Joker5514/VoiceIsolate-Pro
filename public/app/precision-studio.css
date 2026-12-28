@@ -1,8 +1,10 @@
+/* VIP_LAYER_WRAPPED components */
+@layer components {
 /* Precision Studio workstation chrome. Layout only — IDs stay in engineer-console.js. */
 
 body.ps-workstation {
   --ps-nav-w: 220px;
-  background: var(--surface-root, #070b10) !important;
+  background: var(--surface-root, #070b10);
 }
 
 body.ps-workstation .hdr {
@@ -202,8 +204,9 @@ body.eng-console input[type="range"]:hover {
   body.ps-workstation *,
   body.ps-workstation *::before,
   body.ps-workstation *::after {
-    animation: none !important;
-    transition: none !important;
-    scroll-behavior: auto !important;
+    animation: none;
+    transition: none;
+    scroll-behavior: auto;
   }
+}
 }

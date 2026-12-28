@@ -69,6 +69,7 @@
     "test:calibration": "node scripts/engineer-calibration-smoke.cjs",
     "pretest:calibration": "playwright install chromium",
     "test:shell-qa": "node scripts/shell-qa-smoke.cjs",
+    "test:overlay-qa": "node scripts/overlay-reachability-probe.cjs",
     "test:privacy-runtime": "node scripts/privacy-runtime-smoke.cjs",
     "pretest:privacy-runtime": "playwright install chromium",
     "test:csp-runtime": "node scripts/csp-runtime-smoke.cjs",

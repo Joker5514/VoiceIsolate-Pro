@@ -41,7 +41,7 @@ const EXCLUDE_MODELS = [
   'sam_audio.onnx',
 ];
 
-// Literal single source: the 49-entry SHARED_ASSETS parity set (landing +
+// Literal single source: the 51-entry SHARED_ASSETS parity set (landing +
 // Engineer shell, worklets, ORT pair, fonts) from hash-platform-assets.mjs.
 // Every asset-hash parity file must exist in build/ before cap sync, so
 // `assets:hash-parity` can never pass on a shell prepare did not check.

@@ -6,7 +6,7 @@ test('AUD-001 hero Process CTA disabled pre-upload/busy',()=>{
 test('AUD-002 WhisperHunter visible touch target CSS',()=>{
  const css=fs.readFileSync(path.join(__dirname,'../public/app/style.css'),'utf8');
  const mob=fs.readFileSync(path.join(__dirname,'../public/app/mobile.css'),'utf8');
- expect(css).toMatch(/#btn-whisper-hunter \{[^}]*display: inline-flex !important/);
+ expect(css).toMatch(/#btn-whisper-hunter \{[^}]*display: inline-flex/);
  expect(mob).toMatch(/#btn-whisper-hunter \{[^}]*min-height:/);
 });
 test('AUD-003 DSP-only copy, no ASR claim',()=>{

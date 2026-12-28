@@ -1,9 +1,11 @@
+/* VIP_LAYER_WRAPPED components */
+@import url('/src/ui/tokens/design-tokens.css') layer(tokens);
+@layer components {
 /* VoiceIsolate-Pro — Premium Signal-First UX
  * Unified across Browser, Android, Desktop
  * Dark graphite / deep navy foundation
  */
 
-@import url('/src/ui/tokens/design-tokens.css');
 
 :root {
   --vip-hero-gradient: linear-gradient(105deg, #f4f7fa 15%, #ff8fa3 58%, #ff2d55);
@@ -513,3 +515,4 @@
 
 /* Hero copy starts at the top of the hero, level with the workspace panel. */
 .vip-hero.ps-hero { align-items: start; }
+}

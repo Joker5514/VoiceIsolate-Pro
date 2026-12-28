@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED components */
+@layer components {
 /* VoiceIsolate Pro — Landing (Stem-Split & Live-Mix UI) */
 
 /* ── `hidden` attribute must always win ───────────────────────────────────
@@ -689,7 +691,7 @@ input[type="file"]:focus { border-color: var(--border-focus); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .vip-ploader__bar { animation: none !important; }
+  .vip-ploader__bar { animation: none; }
 }
 
 /* ── Video preview ────────────────────────────────────────────────────── */
@@ -992,7 +994,7 @@ input[type="range"]:disabled { opacity: 0.34; cursor: not-allowed; }
   /* Never let the mono badge collide with Download / Engineer */
   .arch-badge,
   #archBadgeMount {
-    display: none !important;
+    display: none;
   }
   .app-title {
     font-size: 12px;
@@ -1112,8 +1114,8 @@ input[type="range"]:disabled { opacity: 0.34; cursor: not-allowed; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
-    transition-duration: 0.001ms !important;
-    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms;
+    animation-duration: 0.001ms;
   }
 }
 
@@ -1314,8 +1316,8 @@ a.vip-btn {
               background var(--dur-base) var(--ease-out);
 }
 .upload-panel--dragging {
-  border-color: var(--border-focus) !important;
-  background: var(--red-wash) !important;
+  border-color: var(--border-focus);
+  background: var(--red-wash);
   outline: 2px dashed var(--border-focus);
   outline-offset: -3px;
 }
@@ -1477,4 +1479,5 @@ a.vip-btn {
   .compare-row__controls { flex-direction: column; align-items: stretch; }
   .compare-row__ab { width: 100%; }
   .vip-btn--ab { flex: 1; min-width: 0; min-height: 44px; }
+}
 }

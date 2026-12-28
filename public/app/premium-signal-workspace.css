@@ -1,8 +1,10 @@
+/* VIP_LAYER_WRAPPED layout */
+@import url('/src/ui/tokens/design-tokens.css') layer(tokens);
+@layer layout {
 /* VoiceIsolate Pro — Engineer Premium Signal-First Workspace
  * Unified across Browser, Android, Desktop
  */
 
-@import url('/src/ui/tokens/design-tokens.css');
 
 /* ── Unified Navigation ─────────────────────────────────────────────── */
 .vip-engineer-nav {
@@ -313,4 +315,5 @@
   border-radius: 50%;
   background: #31cf7d;
   box-shadow: 0 0 0 3px rgba(49,207,125,0.12), 0 0 10px rgba(49,207,125,0.32);
+}
 }

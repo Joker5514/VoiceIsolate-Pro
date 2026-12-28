@@ -53,7 +53,8 @@ describe('A1 mobile first-run UX', () => {
     expect(landingCss).toMatch(/scroll-padding-bottom:\s*calc\(196px/);
     expect(polish).toMatch(/padding-bottom:\s*calc\(196px/);
     expect(fit).toMatch(/padding-bottom:\s*calc\(196px/);
-    expect(overhaul).toMatch(/padding-bottom:\s*calc\(188px/);
+    expect(overhaul).toMatch(/--vip-dock-reserve:\s*196px/);
+    expect(overhaul).toMatch(/padding-bottom:\s*calc\(var\(--vip-dock-reserve/);
     expect(overhaul).toMatch(/#pacReady \{[\s\S]*?min-width:\s*4\.6rem/);
     expect(overhaul).toMatch(/summary\.pac-bar \{[\s\S]*?flex-wrap:\s*wrap/);
     expect(read('public/app/premium-audio-control.css')).toMatch(/overflow-x:\s*clip/);

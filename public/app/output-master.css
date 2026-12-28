@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED components */
+@layer components {
 /* ─────────────────────────────────────────────────────────────────────────────
    VoiceIsolate-Pro — Output-panel "Master" UI pass (fix/output-master-panel)
    ─────────────────────────────────────────────────────────────────────────────
@@ -633,7 +635,7 @@ body.vip-density-compact #section-output .vip-out-meter {
    browsers without container queries.
 
    STAYS A GRID — do NOT "fix" this back to display:flex: the base rule
-   pins `.dsp-slider-row { display: grid !important; }`
+   pins `.dsp-slider-row { display: grid; }`
    (slider-theme.css:849), so a flex display here is dead code. Round 3
    tried exactly that: the rows silently stayed on the 6-column Master
    grid at every width, the label stayed invisible at the 340px rack, and
@@ -725,10 +727,11 @@ body.vip-density-compact #section-output .vip-out-meter {
   #section-output .vip-out-meter,
   #section-output .vip-out-meter *,
   #section-output .vip-master-tool-btn {
-    transition: none !important;
-    animation: none !important;
+    transition: none;
+    animation: none;
   }
   #section-output .vip-out-meter-clip.is-clipping {
     animation: none;
   }
+}
 }

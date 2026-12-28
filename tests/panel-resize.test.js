@@ -326,8 +326,15 @@ describe('PanelResize wiring', () => {
 
 describe('engineer-console.css, parsed through the CSSOM', () => {
   /** Find a top-level rule by exact selector text. */
+  function* walkRules(rules) {
+    for (const rule of rules) {
+      yield rule;
+      if (rule.cssRules) yield* walkRules(rule.cssRules);
+    }
+  }
+
   function findRule(sheet, selector) {
-    for (const rule of sheet.cssRules) {
+    for (const rule of walkRules(sheet.cssRules)) {
       if (rule.selectorText === selector) return rule;
     }
     return null;
@@ -338,7 +345,7 @@ describe('engineer-console.css, parsed through the CSSOM', () => {
     const doc = globalThis.document;
     doc.head.innerHTML = `<style>${read('public/app/engineer-console.css')}</style>`;
     sheet = doc.styleSheets[doc.styleSheets.length - 1];
-    expect(sheet.cssRules.length).toBeGreaterThan(50);
+    expect([...walkRules(sheet.cssRules)].length).toBeGreaterThan(50);
   });
 
   afterAll(() => {
@@ -373,7 +380,7 @@ describe('engineer-console.css, parsed through the CSSOM', () => {
     expect(width.style.getPropertyValue('cursor')).toBe('ew-resize');
     // Every resize rule is prefixed with body.eng-console.ws, so below the
     // workstation breakpoint the handles never render.
-    for (const rule of sheet.cssRules) {
+    for (const rule of walkRules(sheet.cssRules)) {
       if (rule.selectorText && rule.selectorText.includes('vip-panel-resize-handle')) {
         expect(rule.selectorText.startsWith('body.eng-console.ws')).toBe(true);
       }

@@ -39,7 +39,7 @@ describe('A2 platform asset-hash parity', () => {
     const { SHARED_ASSETS } = await import('../scripts/hash-platform-assets.mjs');
     // 16-file A2 set grew to the full prepare/verify shell; pin the gaps
     // that used to ship unchecked (landing.css, engineer-boot, ORT pair…).
-    expect(SHARED_ASSETS).toHaveLength(49);
+    expect(SHARED_ASSETS).toHaveLength(51);
     expect(new Set(SHARED_ASSETS).size).toBe(SHARED_ASSETS.length);
     for (const rel of [
       'landing.css', 'transport-polish.css', 'app/engineer-boot.js',
@@ -68,10 +68,10 @@ describe('A2 platform asset-hash parity', () => {
 
   test('prepare/verify required sets are literally SHARED_ASSETS, no hardcoded subset', async () => {
     const { SHARED_ASSETS } = await import('../scripts/hash-platform-assets.mjs');
-    expect(SHARED_ASSETS).toHaveLength(49);
+    expect(SHARED_ASSETS).toHaveLength(51);
     // The required-set array in each Android script must be the shared
     // list itself (plus Android-only extras), never a second hand-copied
-    // subset of it that can drift from the 49-entry parity set.
+    // subset of it that can drift from the 51-entry parity set.
     const requiredArray = (script, name) => {
       const src = fs.readFileSync(path.join(ROOT, 'scripts', script), 'utf8');
       const match = src.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\n\\];`));

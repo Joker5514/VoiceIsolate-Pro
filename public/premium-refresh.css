@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED components */
+@layer components {
 /* VoiceIsolate Pro — premium commercial shell refresh.
    Kept separate so the cross-platform processing UI and bindings stay intact.
    Core semantic tokens come only from /app/ds-tokens.css; this file may extend
@@ -147,4 +149,5 @@ input[type='range'] { accent-color: var(--action-live); }
   .vip-btn--primary:hover,
   .ps-btn--process:hover,
   #processBtn:hover { transform: none; }
+}
 }

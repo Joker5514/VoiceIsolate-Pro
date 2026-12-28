@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED layout */
+@layer layout {
 /*
  * Premium workstation skin. Loads on the Engineer shell.
  * Pearlescent red is the only accent. Brass is reserved for the analog
@@ -45,41 +47,41 @@ body.eng-console.ec-skin {
   --font-mono: 'Geist Mono', ui-monospace, monospace;
   background:
     radial-gradient(ellipse 80% 50% at 50% -10%, rgba(217, 4, 41, 0.18), transparent 55%),
-    #070708 !important;
+    #070708;
   color: #f4eef1;
 }
 
 body.eng-console.ec-skin .hdr {
-  background: rgba(10, 14, 20, 0.86) !important;
-  border: 0 !important;
-  border-bottom: 1px solid rgba(255, 45, 85, 0.22) !important;
-  box-shadow: none !important;
+  background: rgba(10, 14, 20, 0.86);
+  border: 0;
+  border-bottom: 1px solid rgba(255, 45, 85, 0.22);
+  box-shadow: none;
   backdrop-filter: blur(14px);
 }
 body.eng-console .hdr-badge {
-  color: #ff2d55 !important;
-  border-color: rgba(255, 45, 85, 0.35) !important;
-  background: transparent !important;
+  color: #ff2d55;
+  border-color: rgba(255, 45, 85, 0.35);
+  background: transparent;
 }
 body.eng-console .vip-engineer-nav {
   background: #070708;
   border-bottom: 1px solid #1d2a34;
 }
 body.eng-console .vip-engineer-nav__item--active {
-  color: #e8eef5 !important;
-  background: transparent !important;
-  box-shadow: inset 0 0 0 1px #ff2d55 !important;
+  color: #e8eef5;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px #ff2d55;
 }
-body.eng-console .vip-ondevice__dot { background: #3ddc97 !important; }
+body.eng-console .vip-ondevice__dot { background: #3ddc97; }
 
 body.eng-console .vip-hero {
   background:
     linear-gradient(#10161d, #0c1218) padding-box,
-    linear-gradient(135deg, rgba(255, 45, 85, 0.36), rgba(245, 185, 66, 0.30)) border-box !important;
-  border: 1px solid transparent !important;
+    linear-gradient(135deg, rgba(255, 45, 85, 0.36), rgba(245, 185, 66, 0.30)) border-box;
+  border: 1px solid transparent;
   border-radius: 16px;
 }
-body.eng-console .vip-hero-kicker { color: #ff2d55 !important; }
+body.eng-console .vip-hero-kicker { color: #ff2d55; }
 body.eng-console .vip-hero-title {
   font-family: 'Geist', ui-sans-serif, system-ui, sans-serif;
   letter-spacing: -0.04em;
@@ -95,16 +97,16 @@ body.eng-console .vip-hero-title em {
   color: #ff2d55;
 }
 body.eng-console #vipHero .vip-tier-pill {
-  border: 1px solid rgba(195, 203, 213, 0.28) !important;
-  background: transparent !important;
-  color: #c3cbd5 !important;
-  box-shadow: none !important;
+  border: 1px solid rgba(195, 203, 213, 0.28);
+  background: transparent;
+  color: #c3cbd5;
+  box-shadow: none;
 }
 body.eng-console #vipHero .vip-tier-pill[aria-pressed="true"] {
-  border-color: #ff2d55 !important;
-  background: transparent !important;
-  color: #e8eef5 !important;
-  box-shadow: inset 0 0 0 1px #ff2d55 !important;
+  border-color: #ff2d55;
+  background: transparent;
+  color: #e8eef5;
+  box-shadow: inset 0 0 0 1px #ff2d55;
 }
 
 /* Filled actions: white sits on the deep red (5.25:1). Upload stays glass. */
@@ -112,65 +114,65 @@ body.eng-console.ec-skin .btn-primary:not(#heroCtaUpload),
 body.eng-console.ec-skin #processBtn,
 body.eng-console.ec-skin #heroCtaProcess:not(:disabled),
 body.eng-console.ec-skin #mobileProcessBtn:not(:disabled) {
-  background: #d90429 !important;
-  border-color: rgba(255, 143, 163, 0.4) !important;
-  color: #fff !important;
-  border-radius: 999px !important;
-  box-shadow: 0 0 24px rgba(255, 45, 85, 0.35), inset 0 1px 0 rgba(255, 220, 230, 0.35) !important;
-  text-shadow: none !important;
+  background: #d90429;
+  border-color: rgba(255, 143, 163, 0.4);
+  color: #fff;
+  border-radius: 999px;
+  box-shadow: 0 0 24px rgba(255, 45, 85, 0.35), inset 0 1px 0 rgba(255, 220, 230, 0.35);
+  text-shadow: none;
 }
 body.eng-console.ec-skin .btn-primary:not(#heroCtaUpload):hover:not(:disabled),
 body.eng-console.ec-skin #processBtn:hover:not(:disabled),
 body.eng-console.ec-skin #heroCtaProcess:hover:not(:disabled) {
-  background: #d90429 !important;
-  color: #fff !important;
-  box-shadow: 0 0 36px rgba(255, 45, 85, 0.55), inset 0 1px 0 rgba(255, 220, 230, 0.45) !important;
-  transform: none !important;
+  background: #d90429;
+  color: #fff;
+  box-shadow: 0 0 36px rgba(255, 45, 85, 0.55), inset 0 1px 0 rgba(255, 220, 230, 0.45);
+  transform: none;
 }
 body.eng-console.ec-skin #processBtn:disabled,
 body.eng-console.ec-skin #mobileProcessBtn:disabled,
 body.eng-console.ec-skin #vipHero #heroCtaProcess:disabled {
-  background: #2a1218 !important;
-  color: #c4a8ae !important;
-  border-color: transparent !important;
-  border-radius: 999px !important;
-  box-shadow: none !important;
+  background: #2a1218;
+  color: #c4a8ae;
+  border-color: transparent;
+  border-radius: 999px;
+  box-shadow: none;
 }
 body.eng-console.ec-skin #vipHero #heroCtaProcess:not(:disabled) {
-  background: #d90429 !important;
-  border-color: rgba(255, 143, 163, 0.4) !important;
-  color: #fff !important;
-  border-radius: 999px !important;
-  box-shadow: none !important;
-  text-shadow: none !important;
+  background: #d90429;
+  border-color: rgba(255, 143, 163, 0.4);
+  color: #fff;
+  border-radius: 999px;
+  box-shadow: none;
+  text-shadow: none;
 }
 body.eng-console .btn-reprocess {
-  background: transparent !important;
-  color: #e8eef5 !important;
-  border: 1px solid rgba(255, 45, 85, 0.4) !important;
-  border-radius: 999px !important;
-  box-shadow: none !important;
+  background: transparent;
+  color: #e8eef5;
+  border: 1px solid rgba(255, 45, 85, 0.4);
+  border-radius: 999px;
+  box-shadow: none;
 }
 body.eng-console .btn-preset.active {
-  background: transparent !important;
-  color: #e8eef5 !important;
-  border-color: #ff2d55 !important;
-  box-shadow: inset 0 0 0 1px #ff2d55 !important;
+  background: transparent;
+  color: #e8eef5;
+  border-color: #ff2d55;
+  box-shadow: inset 0 0 0 1px #ff2d55;
 }
 body.eng-console.ec-skin #vipHero #heroCtaUpload {
-  background: transparent !important;
-  color: #e8eef5 !important;
-  border: 1px solid rgba(255, 45, 85, 0.4) !important;
-  border-radius: 999px !important;
-  box-shadow: none !important;
+  background: transparent;
+  color: #e8eef5;
+  border: 1px solid rgba(255, 45, 85, 0.4);
+  border-radius: 999px;
+  box-shadow: none;
 }
 
 body.eng-console .btn-danger,
 body.eng-console #btnCancelAnalysis,
 body.eng-console #mobileStopBtn {
-  background: transparent !important;
-  color: #ff5c6e !important;
-  border-color: rgba(255, 92, 110, 0.55) !important;
+  background: transparent;
+  color: #ff5c6e;
+  border-color: rgba(255, 92, 110, 0.55);
 }
 
 body.eng-console .engine-pill[data-state="error"] {
@@ -179,10 +181,10 @@ body.eng-console .engine-pill[data-state="error"] {
   background: rgba(239, 68, 68, 0.05);
 }
 
-body.eng-console .hdr-ver { color: #ff2d55 !important; }
+body.eng-console .hdr-ver { color: #ff2d55; }
 body.eng-console .vip-hero-fallback-mark {
-  color: #ff2d55 !important;
-  text-shadow: none !important;
+  color: #ff2d55;
+  text-shadow: none;
 }
 body.eng-console .vip-dsp-loader-ring--a {
   border-top-color: rgba(255, 45, 85, 0.75);
@@ -194,70 +196,70 @@ body.eng-console .vip-dsp-loader-ring--b {
 }
 body.eng-console .tab-btn.active,
 body.eng-console #tabBar [data-tab].active {
-  color: #e8eef5 !important;
-  background: transparent !important;
-  border-bottom-color: #ff2d55 !important;
-  text-shadow: none !important;
-  box-shadow: inset 0 -2px 0 #ff2d55 !important;
+  color: #e8eef5;
+  background: transparent;
+  border-bottom-color: #ff2d55;
+  text-shadow: none;
+  box-shadow: inset 0 -2px 0 #ff2d55;
 }
 body.eng-console .vip-research-panel {
-  border-color: rgba(255, 45, 85, 0.28) !important;
-  background: #121820 !important;
+  border-color: rgba(255, 45, 85, 0.28);
+  background: #121820;
 }
-body.eng-console .vip-research-head strong { color: #ff2d55 !important; }
+body.eng-console .vip-research-head strong { color: #ff2d55; }
 body.eng-console .btn-preset {
-  border-color: rgba(195, 203, 213, 0.28) !important;
-  background: transparent !important;
-  color: #c3cbd5 !important;
+  border-color: rgba(195, 203, 213, 0.28);
+  background: transparent;
+  color: #c3cbd5;
 }
 body.eng-console .tab-btn::after,
-body.eng-console .tab-btn.active::after { background: #ff2d55 !important; }
+body.eng-console .tab-btn.active::after { background: #ff2d55; }
 body.eng-console .spectro3d-container {
-  border-color: rgba(255, 45, 85, 0.22) !important;
-  box-shadow: none !important;
-  background: #070b10 !important;
+  border-color: rgba(255, 45, 85, 0.22);
+  box-shadow: none;
+  background: #070b10;
 }
 body.eng-console #btn-whisper-hunter,
 body.eng-console #btn-whisper-hunter:hover {
-  background: transparent !important;
-  border: 1px solid rgba(255, 45, 85, 0.4) !important;
-  color: #e8eef5 !important;
-  border-radius: 999px !important;
-  box-shadow: none !important;
-  transform: none !important;
+  background: transparent;
+  border: 1px solid rgba(255, 45, 85, 0.4);
+  color: #e8eef5;
+  border-radius: 999px;
+  box-shadow: none;
+  transform: none;
 }
 body.eng-console #btn-whisper-hunter.running {
-  background: rgba(255, 45, 85, 0.14) !important;
-  border-color: #ff2d55 !important;
-  box-shadow: 0 0 14px rgba(255, 45, 85, 0.35) !important;
+  background: rgba(255, 45, 85, 0.14);
+  border-color: #ff2d55;
+  box-shadow: 0 0 14px rgba(255, 45, 85, 0.35);
 }
 body.eng-console .btn-ab,
 body.eng-console .btn-ab.active {
-  background: transparent !important;
-  color: #c3cbd5 !important;
-  border-color: rgba(195, 203, 213, 0.35) !important;
-  box-shadow: none !important;
+  background: transparent;
+  color: #c3cbd5;
+  border-color: rgba(195, 203, 213, 0.35);
+  box-shadow: none;
 }
 body.eng-console .tp-ab-label,
 body.eng-console .tp-ab-label[data-version="A"] {
-  border-color: rgba(195, 203, 213, 0.35) !important;
-  background: rgba(195, 203, 213, 0.08) !important;
-  color: #c3cbd5 !important;
+  border-color: rgba(195, 203, 213, 0.35);
+  background: rgba(195, 203, 213, 0.08);
+  color: #c3cbd5;
 }
 body.eng-console .tp-ab-label .tp-ab-tag,
 body.eng-console .tp-ab-label[data-version="A"] .tp-ab-tag {
-  background: rgba(195, 203, 213, 0.22) !important;
-  color: #e8eef5 !important;
-  border-color: transparent !important;
+  background: rgba(195, 203, 213, 0.22);
+  color: #e8eef5;
+  border-color: transparent;
 }
 body.eng-console .tp-ab-label[data-version="B"] {
-  border-color: rgba(255, 45, 85, 0.45) !important;
-  background: rgba(255, 45, 85, 0.08) !important;
-  color: #ff2d55 !important;
+  border-color: rgba(255, 45, 85, 0.45);
+  background: rgba(255, 45, 85, 0.08);
+  color: #ff2d55;
 }
 body.eng-console .tp-ab-label[data-version="B"] .tp-ab-tag {
-  background: #d90429 !important;
-  color: #fff !important;
+  background: #d90429;
+  color: #fff;
 }
 
 body.eng-console .vip-signal-chain {
@@ -331,5 +333,6 @@ body.eng-console .ps-workspace-nav a[aria-current="page"] {
 
 @media (prefers-reduced-motion: reduce) {
   body.eng-console .vip-hero-wave-accent,
-  body.eng-console .vip-hero-video-scan { animation: none !important; }
+  body.eng-console .vip-hero-video-scan { animation: none; }
+}
 }

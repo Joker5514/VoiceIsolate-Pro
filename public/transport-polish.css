@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED layout */
+@layer layout {
 /* Shared loop/crop + sleek transport scrubber (landing + engineer) */
 
 .transport-seek {
@@ -244,4 +246,5 @@ input[type="range"].landing-seek-input::-moz-range-thumb {
   .transport-seek:hover .tp-seek-rail {
     height: 4px;
   }
+}
 }

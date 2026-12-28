@@ -29,8 +29,8 @@ describe('mission-100 pass 2: dock controls + tokens', () => {
 
   test('compact Engineer header min-height keys off --titlebar-h', () => {
     const css = read('public/ui-polish.css');
-    expect(css).toMatch(/html body\.eng-console \.hdr \{[^}]*min-height: var\(--titlebar-h, 48px\) !important;/);
-    expect(css).not.toMatch(/min-height: 60px !important; height: auto !important;/);
+    expect(css).toMatch(/html body\.eng-console \.hdr \{[^}]*min-height: var\(--titlebar-h, 48px\);/);
+    expect(css).not.toMatch(/min-height: 60px; height: auto;/);
   });
 
   test('Output tick labels do not use the dim token over the white tick', () => {

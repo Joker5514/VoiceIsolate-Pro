@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED components */
+@layer components {
 /* ====================================================================
    style-diag-log.css  —  VoiceIsolate Pro  Diagnostic Log Panel
    Dark theme: bg #0a0a0f | text #c9d1d9 | accent #00d4ff
@@ -107,4 +109,5 @@
 @keyframes diagFadeIn {
   from { opacity: 0; transform: translateY(4px); }
   to   { opacity: 1; transform: translateY(0);   }
+}
 }

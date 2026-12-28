@@ -1,7 +1,9 @@
+/* VIP_LAYER_WRAPPED layout */
+@import url('/app/ds-tokens.css') layer(tokens);
+@layer layout {
 /* Precision Studio shared chrome for marketing + technical surfaces.
    Tokens live in /app/ds-tokens.css. This file is layout only. */
 
-@import url('/app/ds-tokens.css');
 
 *,
 *::before,
@@ -448,10 +450,11 @@ body.ps-shell {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  * { animation: none; transition: none; scroll-behavior: auto; }
 }
 
 /* Logo link is a full 44px touch target on phones (UI audit Dec 2026). */
 @media (max-width: 600px) {
   .ps-titlebar .ps-logo { display: inline-flex; align-items: center; min-height: 44px; }
+}
 }

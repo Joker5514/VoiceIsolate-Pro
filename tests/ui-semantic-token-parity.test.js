@@ -21,7 +21,7 @@ describe('VoiceIsolate semantic design tokens', () => {
   });
 
   test('shared Precision Studio shell imports canonical tokens', () => {
-    expect(shell).toContain("@import url('/app/ds-tokens.css');");
+    expect(shell).toMatch(/@import url\('\/app\/ds-tokens\.css'\)(?: layer\(tokens\))?;/);
   });
 
   test('legacy landing declarations load before the canonical shell and cannot win the cascade', () => {

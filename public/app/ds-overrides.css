@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED layout */
+@layer layout {
 /* ============================================================
    VoiceIsolate Pro — Design System Overrides for Engineer Mode
    Applies the DS visual language on top of the legacy style.css.
@@ -6,234 +8,234 @@
 
 /* ── Body & base ─────────────────────────────────────────────────────── */
 body {
-  background: var(--bg) !important;
-  font-family: var(--font-ui) !important;
+  background: var(--bg);
+  font-family: var(--font-ui);
 }
 /* Remove the neon radial gradient & scrolling grid from legacy body */
-body::before { display: none !important; }
+body::before { display: none; }
 
 /* ── Header ──────────────────────────────────────────────────────────── */
 .hdr {
-  background: var(--surface-2) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  border-bottom: 1px solid var(--border-strong) !important;
-  box-shadow: var(--shadow-sm) !important;
-  padding: 4px 16px !important;
+  background: var(--surface-2);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-sm);
+  padding: 4px 16px;
   /* `height` (not min-height) clamped this wrapping flex header to 48px while
      its two content rows needed 66-104px, so the second row (actions + live
      stats) escaped the sticky bar and painted over the hero. Let the bar grow;
      `--vip-hdr-h` (published by engineer-console.js) carries the real height to
      everything that has to sit below it. */
-  min-height: var(--titlebar-h) !important;
-  height: auto !important;
-  gap: 8px 12px !important;
+  min-height: var(--titlebar-h);
+  height: auto;
+  gap: 8px 12px;
 }
 
 /* brand icon — replace the teal gradient square with the equalizer mark */
 .hdr-icon {
-  width: 26px !important; height: 26px !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  border-radius: 0 !important;
+  width: 26px; height: 26px;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
 }
 .hdr-icon svg { width: 26px; height: 26px; }
 
 /* title — remove the gradient text paint */
 .hdr-title {
-  font: var(--fw-bold) 13px/1 var(--font-ui) !important;
-  color: var(--text-hi) !important;
-  letter-spacing: var(--ls-tight, -0.01em) !important;
-  background: none !important;
-  -webkit-background-clip: unset !important;
-  background-clip: unset !important;
-  -webkit-text-fill-color: unset !important;
+  font: var(--fw-bold) 13px/1 var(--font-ui);
+  color: var(--text-hi);
+  letter-spacing: var(--ls-tight, -0.01em);
+  background: none;
+  -webkit-background-clip: unset;
+  background-clip: unset;
+  -webkit-text-fill-color: unset;
 }
 
 .hdr-ver {
-  font: var(--fw-bold) 8px/1 var(--font-mono) !important;
-  letter-spacing: 0.22em !important;
-  text-transform: uppercase !important;
-  color: var(--red-500) !important;
-  background: none !important;
-  -webkit-background-clip: unset !important;
-  background-clip: unset !important;
-  -webkit-text-fill-color: unset !important;
+  font: var(--fw-bold) 8px/1 var(--font-mono);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--red-500);
+  background: none;
+  -webkit-background-clip: unset;
+  background-clip: unset;
+  -webkit-text-fill-color: unset;
 }
 
 .hdr-badge, .diag-badge {
-  font: var(--fw-bold) var(--fs-2xs)/1 var(--font-mono) !important;
-  letter-spacing: 0.12em !important;
-  color: var(--text-dim) !important;
-  background: transparent !important;
-  border: 1px solid var(--border-strong) !important;
-  border-radius: var(--radius-xs) !important;
-  padding: 2px 7px !important;
+  font: var(--fw-bold) var(--fs-2xs)/1 var(--font-mono);
+  letter-spacing: 0.12em;
+  color: var(--text-dim);
+  background: transparent;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  padding: 2px 7px;
 }
 
 .hdr-stat .hs-val {
-  font: var(--fw-semibold) var(--fs-sm)/1 var(--font-mono) !important;
-  color: var(--red-400) !important;
+  font: var(--fw-semibold) var(--fs-sm)/1 var(--font-mono);
+  color: var(--red-400);
 }
 .hdr-stat .hs-lbl {
-  font: var(--fw-bold) var(--fs-3xs)/1 var(--font-mono) !important;
-  letter-spacing: 0.1em !important;
-  color: var(--text-dim) !important;
+  font: var(--fw-bold) var(--fs-3xs)/1 var(--font-mono);
+  letter-spacing: 0.1em;
+  color: var(--text-dim);
 }
 
 /* ── Cards ───────────────────────────────────────────────────────────── */
 .card {
-  background: var(--surface-2) !important;
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-  border: 1px solid var(--border) !important;
-  border-radius: var(--radius-lg) !important;
-  box-shadow: var(--shadow-sm) !important;
+  background: var(--surface-2);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
 }
 .card:hover {
-  border-color: var(--border-red) !important;
-  box-shadow: var(--shadow-md) !important;
-  transform: none !important;
+  border-color: var(--border-red);
+  box-shadow: var(--shadow-md);
+  transform: none;
 }
 
 /* ── Panels ──────────────────────────────────────────────────────────── */
 .panels {
-  background: var(--surface-3) !important;
-  backdrop-filter: none !important;
-  border: 1px solid var(--border) !important;
-  border-radius: var(--radius-lg) !important;
-  box-shadow: none !important;
+  background: var(--surface-3);
+  backdrop-filter: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: none;
 }
 
 /* ── Buttons ─────────────────────────────────────────────────────────── */
 .btn {
-  font: var(--fw-semibold) var(--fs-sm)/1 var(--font-ui) !important;
-  border-radius: var(--radius-md) !important;
+  font: var(--fw-semibold) var(--fs-sm)/1 var(--font-ui);
+  border-radius: var(--radius-md);
   transition: color var(--dur-fast) var(--ease-out),
               background var(--dur-fast) var(--ease-out),
               border-color var(--dur-fast) var(--ease-out),
-              transform var(--dur-fast) var(--ease-out) !important;
+              transform var(--dur-fast) var(--ease-out);
 }
-.btn:active:not(:disabled) { transform: translateY(0.5px) !important; }
+.btn:active:not(:disabled) { transform: translateY(0.5px); }
 
 .btn-primary {
-  background: var(--red-600) !important;
-  border: 1px solid var(--red-600) !important;
-  color: #fff !important;
-  box-shadow: var(--shadow-sm) !important;
+  background: var(--red-600);
+  border: 1px solid var(--red-600);
+  color: #fff;
+  box-shadow: var(--shadow-sm);
 }
 .btn-primary:hover:not(:disabled) {
-  background: var(--red-500) !important;
-  border-color: var(--red-500) !important;
-  transform: none !important;
-  box-shadow: var(--shadow-sm) !important;
+  background: var(--red-500);
+  border-color: var(--red-500);
+  transform: none;
+  box-shadow: var(--shadow-sm);
 }
 
 .btn-outline {
-  background: transparent !important;
-  color: var(--text-2) !important;
-  border: 1px solid var(--border-strong) !important;
+  background: transparent;
+  color: var(--text-2);
+  border: 1px solid var(--border-strong);
 }
 .btn-outline:hover:not(:disabled) {
-  color: var(--text-hi) !important;
-  border-color: var(--border-red) !important;
-  background: var(--hover-fill) !important;
-  box-shadow: none !important;
+  color: var(--text-hi);
+  border-color: var(--border-red);
+  background: var(--hover-fill);
+  box-shadow: none;
 }
 
 .btn-reprocess {
-  background: var(--red-wash) !important;
-  color: var(--red-400) !important;
-  border: 1px solid var(--border-red) !important;
+  background: var(--red-wash);
+  color: var(--red-400);
+  border: 1px solid var(--border-red);
 }
 .btn-reprocess:hover:not(:disabled) {
-  background: rgba(220,38,38,0.12) !important;
-  border-color: var(--red-600) !important;
-  box-shadow: none !important;
+  background: rgba(220,38,38,0.12);
+  border-color: var(--red-600);
+  box-shadow: none;
 }
 
 /* Preset buttons */
 .btn-preset {
-  background: var(--surface-3) !important;
-  color: var(--text-dim) !important;
-  border: 1px solid var(--border) !important;
-  border-radius: var(--radius-sm) !important;
+  background: var(--surface-3);
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
 }
-.btn-preset:hover { color: var(--text) !important; border-color: var(--border-strong) !important; }
+.btn-preset:hover { color: var(--text); border-color: var(--border-strong); }
 .btn-preset.active {
-  background: var(--red-wash) !important;
-  color: var(--red-400) !important;
-  border-color: var(--border-red) !important;
+  background: var(--red-wash);
+  color: var(--red-400);
+  border-color: var(--border-red);
 }
 
 /* Workflow tier pills — force red DS (overrides any leftover teal neon) */
 .vip-tier-pill {
-  border-color: var(--border-red) !important;
-  background: var(--surface-3) !important;
-  color: var(--text-2) !important;
-  box-shadow: none !important;
+  border-color: var(--border-red);
+  background: var(--surface-3);
+  color: var(--text-2);
+  box-shadow: none;
 }
 .vip-tier-pill:hover {
-  border-color: rgba(239, 68, 68, 0.55) !important;
-  color: var(--text-hi) !important;
-  background: var(--hover-fill) !important;
+  border-color: rgba(239, 68, 68, 0.55);
+  color: var(--text-hi);
+  background: var(--hover-fill);
 }
 .vip-tier-pill.is-active,
 .vip-tier-pill[aria-pressed="true"] {
-  border-color: rgba(239, 68, 68, 0.75) !important;
-  background: linear-gradient(135deg, rgba(220, 38, 38, 0.22), rgba(127, 29, 29, 0.16)) !important;
-  color: var(--text-hi) !important;
-  box-shadow: var(--glow-red) !important;
+  border-color: rgba(239, 68, 68, 0.75);
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.22), rgba(127, 29, 29, 0.16));
+  color: var(--text-hi);
+  box-shadow: var(--glow-red);
 }
 
 /* Align engineer .btn-xs with primary DS density */
 .btn-xs {
-  font: var(--fw-semibold) var(--fs-2xs)/1 var(--font-ui) !important;
-  border-radius: var(--radius-sm) !important;
-  padding: 5px 8px !important;
+  font: var(--fw-semibold) var(--fs-2xs)/1 var(--font-ui);
+  border-radius: var(--radius-sm);
+  padding: 5px 8px;
 }
 
 /* ── Tabs ────────────────────────────────────────────────────────────── */
 .tab {
-  font: var(--fw-semibold) var(--fs-xs)/1 var(--font-ui) !important;
-  background: var(--surface-3) !important;
-  color: var(--text-dim) !important;
-  border-radius: var(--radius-sm) !important;
+  font: var(--fw-semibold) var(--fs-xs)/1 var(--font-ui);
+  background: var(--surface-3);
+  color: var(--text-dim);
+  border-radius: var(--radius-sm);
 }
-.tab:hover { background: var(--surface-4) !important; color: var(--text-2) !important; }
-.tab.active { background: var(--red-600) !important; color: #fff !important; }
+.tab:hover { background: var(--surface-4); color: var(--text-2); }
+.tab.active { background: var(--red-600); color: #fff; }
 
 /* ── Slider rows ─────────────────────────────────────────────────────── */
 .sr-row {
-  border-left: 2px solid transparent !important;
+  border-left: 2px solid transparent;
   transition: background var(--dur-fast) var(--ease-out),
-              border-color var(--dur-fast) var(--ease-out) !important;
+              border-color var(--dur-fast) var(--ease-out);
 }
 .sr-row:hover {
-  background: var(--hover-fill) !important;
-  border-left-color: var(--red-600) !important;
-  transform: none !important;
+  background: var(--hover-fill);
+  border-left-color: var(--red-600);
+  transform: none;
 }
-.sr-row::after { display: none !important; }
+.sr-row::after { display: none; }
 
-.sr-label { color: var(--text-2) !important; }
-.sr-row:hover .sr-label { color: var(--text-hi) !important; }
+.sr-label { color: var(--text-2); }
+.sr-row:hover .sr-label { color: var(--text-hi); }
 
 .sr-val {
-  font-family: var(--font-mono) !important;
-  color: var(--text-2) !important;
-  background: var(--surface-3) !important;
-  border-color: var(--border) !important;
-  box-shadow: none !important;
+  font-family: var(--font-mono);
+  color: var(--text-2);
+  background: var(--surface-3);
+  border-color: var(--border);
+  box-shadow: none;
   transition: color var(--dur-fast) var(--ease-out),
-              border-color var(--dur-fast) var(--ease-out) !important;
+              border-color var(--dur-fast) var(--ease-out);
 }
 .sr-row:hover .sr-val {
-  color: var(--red-400) !important;
-  border-color: var(--border-red) !important;
-  background: var(--surface-3) !important;
-  box-shadow: none !important;
-  transform: none !important;
+  color: var(--red-400);
+  border-color: var(--border-red);
+  background: var(--surface-3);
+  box-shadow: none;
+  transform: none;
 }
 
 /* Slider track — red fill using --pct custom property */
@@ -244,116 +246,116 @@ body::before { display: none !important; }
     var(--red-600) var(--pct, 50%),
     var(--border-strong) var(--pct, 50%),
     var(--border-strong) 100%
-  ) !important;
-  height: 3px !important;
-  border-radius: 2px !important;
+  );
+  height: 3px;
+  border-radius: 2px;
 }
 .sr-row > input[type="range"]::-webkit-slider-thumb {
-  background: var(--text-hi) !important;
-  border: 2px solid var(--red-600) !important;
-  box-shadow: var(--shadow-sm) !important;
-  width: 12px !important; height: 12px !important;
+  background: var(--text-hi);
+  border: 2px solid var(--red-600);
+  box-shadow: var(--shadow-sm);
+  width: 12px; height: 12px;
 }
 .sr-row > input[type="range"]::-moz-range-thumb {
-  background: var(--text-hi) !important;
-  border: 2px solid var(--red-600) !important;
-  box-shadow: var(--shadow-sm) !important;
-  width: 12px !important; height: 12px !important;
+  background: var(--text-hi);
+  border: 2px solid var(--red-600);
+  box-shadow: var(--shadow-sm);
+  width: 12px; height: 12px;
 }
 /* Remove the realtime teal override */
 .sr-row > input[type="range"].realtime::-webkit-slider-thumb {
-  background: var(--text-hi) !important;
-  box-shadow: var(--shadow-sm) !important;
+  background: var(--text-hi);
+  box-shadow: var(--shadow-sm);
 }
 
 /* Slider group headers */
 .slider-group-header {
-  background: var(--surface-3) !important;
-  color: var(--text-2) !important;
-  transition: background var(--dur-fast) var(--ease-out) !important;
+  background: var(--surface-3);
+  color: var(--text-2);
+  transition: background var(--dur-fast) var(--ease-out);
 }
 .slider-group-header::before {
-  background: var(--red-600) !important;
-  box-shadow: none !important;
+  background: var(--red-600);
+  box-shadow: none;
 }
-.slider-group.active .slider-group-header::before { box-shadow: none !important; }
+.slider-group.active .slider-group-header::before { box-shadow: none; }
 .slider-group-header:hover {
-  background: var(--hover-fill) !important;
-  color: var(--text-hi) !important;
-  letter-spacing: normal !important;
+  background: var(--hover-fill);
+  color: var(--text-hi);
+  letter-spacing: normal;
 }
-.slider-group.active .slider-group-header { color: var(--text-hi) !important; }
+.slider-group.active .slider-group-header { color: var(--text-hi); }
 
 .slider-group-header .chevron {
-  color: var(--text-dim) !important;
-  text-shadow: none !important;
+  color: var(--text-dim);
+  text-shadow: none;
 }
 .slider-group.active .slider-group-header .chevron {
-  color: var(--red-500) !important;
-  text-shadow: none !important;
+  color: var(--red-500);
+  text-shadow: none;
 }
 
 /* ── Upload zone ─────────────────────────────────────────────────────── */
 .upload-zone {
-  border: 2px dashed var(--border-strong) !important;
-  background: var(--canvas-bg) !important;
-  box-shadow: none !important;
-  border-radius: var(--radius-xl) !important;
+  border: 2px dashed var(--border-strong);
+  background: var(--canvas-bg);
+  box-shadow: none;
+  border-radius: var(--radius-xl);
 }
 .upload-zone:hover {
-  border-color: var(--red-600) !important;
-  background: var(--red-wash) !important;
-  box-shadow: none !important;
-  transform: none !important;
+  border-color: var(--red-600);
+  background: var(--red-wash);
+  box-shadow: none;
+  transform: none;
 }
 /* The drop zone is role="button" tabindex="0" — the primary import control —
    but had hover and dragover styling only, so keyboard users got no focus
    indicator on it (WCAG 2.4.7). Distinct from :hover so focus is identifiable.
-   !important matches the specificity war already in this override layer. */
+    matches the specificity war already in this override layer. */
 .upload-zone:focus-visible {
-  outline: 2px solid var(--action-live, #2ed5e5) !important;
-  outline-offset: 3px !important;
-  border-color: var(--action-live, #2ed5e5) !important;
+  outline: 2px solid var(--action-live, #2ed5e5);
+  outline-offset: 3px;
+  border-color: var(--action-live, #2ed5e5);
 }
 .upload-zone.dragover {
-  border-color: var(--red-500) !important;
-  background: rgba(220,38,38,0.1) !important;
-  box-shadow: none !important;
-  animation: none !important;
-  transform: none !important;
+  border-color: var(--red-500);
+  background: rgba(220,38,38,0.1);
+  box-shadow: none;
+  animation: none;
+  transform: none;
 }
 
-.upload-title { color: var(--text-hi) !important; text-shadow: none !important; }
-.upload-sub { color: var(--text-dim) !important; }
-.upload-svg { color: var(--text-dim) !important; filter: none !important; }
+.upload-title { color: var(--text-hi); text-shadow: none; }
+.upload-sub { color: var(--text-dim); }
+.upload-svg { color: var(--text-dim); filter: none; }
 .upload-zone:hover .upload-svg,
 .upload-zone.dragover .upload-svg {
-  color: var(--red-600) !important;
-  filter: none !important;
-  transform: none !important;
+  color: var(--red-600);
+  filter: none;
+  transform: none;
 }
 
 /* ── Boot splash ─────────────────────────────────────────────────────── */
-.boot-splash { background: var(--void) !important; }
-.boot-splash-card { background: var(--surface-2) !important; border: 1px solid var(--border-strong) !important; }
-.boot-mark { color: var(--red-600) !important; }
-.boot-title { color: var(--text-hi) !important; font-family: var(--font-ui) !important; }
+.boot-splash { background: var(--void); }
+.boot-splash-card { background: var(--surface-2); border: 1px solid var(--border-strong); }
+.boot-mark { color: var(--red-600); }
+.boot-title { color: var(--text-hi); font-family: var(--font-ui); }
 .boot-kicker {
-  font-family: var(--font-mono) !important;
-  color: var(--text-dim) !important;
-  letter-spacing: 0.12em !important;
+  font-family: var(--font-mono);
+  color: var(--text-dim);
+  letter-spacing: 0.12em;
 }
-.boot-text { color: var(--text-2) !important; }
-.boot-progress { background: var(--border-strong) !important; }
-.boot-progress-fill { background: var(--red-600) !important; }
-.boot-bar { background: var(--red-600) !important; }
+.boot-text { color: var(--text-2); }
+.boot-progress { background: var(--border-strong); }
+.boot-progress-fill { background: var(--red-600); }
+.boot-bar { background: var(--red-600); }
 
 /* ── VIP status pills (if present) ──────────────────────────────────── */
 .vip-pill,
 span.vip-pill[data-state] {
-  font: var(--fw-bold) var(--fs-2xs)/1 var(--font-mono) !important;
-  letter-spacing: 0.12em !important;
-  border-radius: var(--radius-xs) !important;
+  font: var(--fw-bold) var(--fs-2xs)/1 var(--font-mono);
+  letter-spacing: 0.12em;
+  border-radius: var(--radius-xs);
 }
 
 /* ── Engineering grid opt-in ─────────────────────────────────────────── */
@@ -361,13 +363,14 @@ span.vip-pill[data-state] {
 .em-gridfield {
   background-image:
     linear-gradient(var(--grid-line) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px) !important;
-  background-size: 32px 32px !important;
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 32px 32px;
 }
 
 /* ── Misc structural cleanups ────────────────────────────────────────── */
 /* Remove neon glows from .main-grid cards */
-.main-grid .card:hover { box-shadow: var(--shadow-md) !important; }
+.main-grid .card:hover { box-shadow: var(--shadow-md); }
 
 /* Reduce header neon stats glow */
-.hs-val { text-shadow: none !important; }
+.hs-val { text-shadow: none; }
+}

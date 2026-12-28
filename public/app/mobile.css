@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED layout */
+@layer layout {
 /* ============================================
    VoiceIsolate Pro v22.1 — Mobile Styles
    Capacitor Android/iOS native shell support
@@ -363,7 +365,7 @@ html {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
-    flex-wrap: nowrap !important;
+    flex-wrap: nowrap;
     padding-bottom: 4px;
     gap: 5px;
   }
@@ -380,7 +382,7 @@ html {
   /* Custom preset input area */
   .custom-preset-actions {
     flex-shrink: 0;
-    gap: 5px !important;
+    gap: 5px;
   }
 
   /* ── Action buttons ── */
@@ -406,7 +408,7 @@ html {
   .save-row .btn { flex: 1 1 auto; justify-content: center; }
 
   /* ── Tech card ── */
-  .tech-features-grid { grid-template-columns: 1fr !important; }
+  .tech-features-grid { grid-template-columns: 1fr; }
   .tech-stack-row { flex-wrap: wrap; }
   .tech-pipeline-flow { flex-direction: column; align-items: flex-start; gap: 4px; }
   .tpf-arrow { transform: rotate(90deg); margin-left: 8px; }
@@ -457,7 +459,7 @@ html {
   .tp-ab-label { display: none; }
 
   /* ── Visualizations ── */
-  .wave-row { grid-template-columns: 1fr !important; gap: 6px; }
+  .wave-row { grid-template-columns: 1fr; gap: 6px; }
   .spectro3d-container { height: 160px; }
   .spectro2d { height: 90px; }
   .wave-cv   { height: 60px; }
@@ -688,7 +690,7 @@ html {
    VISUALIZATIONS — mobile
    ═══════════════════════════════════════════ */
 @media (max-width: 768px) {
-  .wave-row { grid-template-columns: 1fr !important; gap: 6px; }
+  .wave-row { grid-template-columns: 1fr; gap: 6px; }
   .spectro3d-container { height: 160px; }
   .spectro2d { height: 90px; }
   .wave-cv   { height: 60px; }
@@ -734,4 +736,5 @@ html {
 @media (display-mode: standalone) {
   body { background-color: #0a0a0f; }
   .hdr { padding-top: calc(0.5rem + var(--safe-top)); }
+}
 }

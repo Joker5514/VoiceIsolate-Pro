@@ -1,0 +1,6 @@
+/* Cascade layers for VoiceIsolate Pro.
+   Declared before any component sheet so later layers win on normal
+   declarations. !important reverses layer order: an earlier-layer
+   !important beats a later-layer !important. Keep !important out of
+   early layers except for invariants such as [hidden]. */
+@layer reset, tokens, components, layout, overrides;

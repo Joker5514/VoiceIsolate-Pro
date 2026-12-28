@@ -861,18 +861,21 @@
       btn.textContent = _viewMode === 'gallery' ? 'Single View' : 'Show All';
     }
     const panels = qsa('.viz-card .panel[data-viz-panel]');
+    const paintPanel = (panel, on) => {
+      panel.classList.toggle('active', on);
+      panel.hidden = !on;
+      panel.setAttribute('aria-hidden', on ? 'false' : 'true');
+    };
     if (_viewMode === 'gallery') {
-      panels.forEach((p) => p.classList.add('active'));
+      panels.forEach((p) => paintPanel(p, true));
       qsa('.tab-btn[data-tab]').forEach((b) => {
         b.classList.remove('active');
         b.setAttribute('aria-selected', 'false');
         b.setAttribute('tabindex', '-1');
       });
     } else {
-      panels.forEach((p) => p.classList.remove('active'));
-      const panel = $('tab-' + _activeTab);
+      panels.forEach((p) => paintPanel(p, p.dataset.vizPanel === _activeTab));
       const tabBtn = document.querySelector('.tab-btn[data-tab="' + _activeTab + '"]');
-      if (panel) panel.classList.add('active');
       if (tabBtn) {
         tabBtn.classList.add('active');
         tabBtn.setAttribute('aria-selected', 'true');
@@ -974,7 +977,10 @@
       b.setAttribute('tabindex', on ? '0' : '-1');
     });
     qsa('.viz-card .panel[data-viz-panel]').forEach((p) => {
-      p.classList.toggle('active', p.dataset.vizPanel === tab);
+      const on = p.dataset.vizPanel === tab;
+      p.classList.toggle('active', on);
+      p.hidden = !on;
+      p.setAttribute('aria-hidden', on ? 'false' : 'true');
     });
     _onTabActivated(tab);
     _scrollActiveTabIntoView();

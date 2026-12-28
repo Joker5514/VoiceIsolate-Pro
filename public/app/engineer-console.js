@@ -1078,12 +1078,28 @@ import { classifySpeakerEvidence } from '/src/core/SpeakerUncertainty.js';
     const root = document.documentElement;
     const apply = () => {
       const fixed = getComputedStyle(card).position === 'fixed';
-      const h = Math.ceil(card.getBoundingClientRect().height);
-      root.style.scrollPaddingBottom = fixed && h > 0 ? (h + 8) + 'px' : '';
+      const nav = document.getElementById('psFieldNav');
+      const navVisible = nav && getComputedStyle(nav).display !== 'none'
+        && getComputedStyle(nav).position === 'fixed';
+      const navH = navVisible ? Math.ceil(nav.getBoundingClientRect().height) : 0;
+      const dockH = fixed ? Math.ceil(card.getBoundingClientRect().height) : 0;
+      const reserve = (fixed || navVisible) ? (dockH + navH + 8) : 0;
+      if (reserve > 0) {
+        root.style.setProperty('--vip-dock-reserve', reserve + 'px');
+        root.style.scrollPaddingBottom = reserve + 'px';
+      } else {
+        root.style.removeProperty('--vip-dock-reserve');
+        root.style.scrollPaddingBottom = '';
+      }
     };
     apply();
     card.addEventListener('toggle', apply);
-    if (typeof ResizeObserver === 'function') new ResizeObserver(apply).observe(card);
+    if (typeof ResizeObserver === 'function') {
+      const ro = new ResizeObserver(apply);
+      ro.observe(card);
+      const nav = document.getElementById('psFieldNav');
+      if (nav) ro.observe(nav);
+    }
     window.addEventListener('resize', apply, { passive: true });
   }
 

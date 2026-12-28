@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED components */
+@layer components {
 /*
   VoiceIsolate Pro — Slider Tick Marks  (slider-ticks.css)
   =========================================================
@@ -150,8 +152,8 @@ input[type="range"]::-moz-range-progress { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .slider-tick-wrapper::after,
   .slider-tick-wrapper > input[type="range"] {
-    transition: none !important;
-    animation:  none !important;
+    transition: none;
+    animation:  none;
   }
   @keyframes tick-snap-pulse    { from {} to {} }
   @keyframes tick-snap-pulse-rt { from {} to {} }
@@ -163,4 +165,5 @@ input[type="range"]::-moz-range-progress { overflow: hidden; }
     height:    7px;
     margin-top: 1px;
   }
+}
 }

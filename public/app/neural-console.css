@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED layout */
+@layer layout {
 /*
  * Neural Vocal DSP Console skin.
  * Layout and paint only. Existing IDs, listeners, and the DSP pipeline stay.
@@ -23,7 +25,7 @@ body.eng-console.neural-console {
     radial-gradient(ellipse 80% 50% at 50% -10%, rgba(217, 4, 41, 0.18), transparent 55%),
     radial-gradient(ellipse 40% 30% at 15% 80%, rgba(255, 45, 85, 0.06), transparent 50%),
     radial-gradient(ellipse 35% 28% at 88% 70%, rgba(255, 45, 85, 0.05), transparent 50%),
-    linear-gradient(180deg, #0a0809 0%, #070708 40%, #050505 100%) !important;
+    linear-gradient(180deg, #0a0809 0%, #070708 40%, #050505 100%);
   color: var(--nc-text);
 }
 
@@ -39,20 +41,20 @@ body.eng-console.neural-console .hdr-icon {
 }
 body.eng-console.neural-console .hdr-icon svg { display: block; }
 body.eng-console.neural-console .hdr-title {
-  font-size: 17px !important;
+  font-size: 17px;
   font-weight: 700;
   letter-spacing: -0.01em;
-  color: var(--nc-text) !important;
-  background: none !important;
+  color: var(--nc-text);
+  background: none;
 }
 body.eng-console.neural-console .hdr-left > .hdr-title.nc-micro { display: none; }
 body.eng-console.neural-console .nc-micro,
 body.eng-console.neural-console .hdr-ver {
-  font-size: 9px !important;
+  font-size: 9px;
   font-weight: 600;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--nc-mute) !important;
+  color: var(--nc-mute);
 }
 
 body.eng-console.neural-console .hdr {
@@ -61,13 +63,13 @@ body.eng-console.neural-console .hdr {
   align-items: center;
   gap: 14px;
   margin: 12px 12px 0;
-  padding: 12px 16px !important;
-  border-radius: 14px !important;
-  border: 1px solid var(--nc-hairline) !important;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--nc-hairline);
   background:
     linear-gradient(135deg, rgba(255, 143, 163, 0.06) 0%, transparent 42%, rgba(255, 45, 85, 0.03) 100%),
-    linear-gradient(180deg, rgba(28, 22, 24, 0.92), rgba(16, 12, 14, 0.94)) !important;
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 200, 210, 0.06) !important;
+    linear-gradient(180deg, rgba(28, 22, 24, 0.92), rgba(16, 12, 14, 0.94));
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 200, 210, 0.06);
   backdrop-filter: blur(18px) saturate(1.2);
 }
 body.eng-console.neural-console .nc-file-chip {
@@ -195,14 +197,14 @@ body.eng-console.neural-console .cockpit-card,
 body.eng-console.neural-console .nc-bottom .glass {
   background:
     linear-gradient(135deg, rgba(255, 143, 163, 0.06) 0%, transparent 42%, rgba(255, 45, 85, 0.03) 100%),
-    linear-gradient(180deg, rgba(28, 22, 24, 0.9), rgba(16, 12, 14, 0.94)) !important;
-  border: 1px solid var(--nc-hairline) !important;
-  border-radius: 14px !important;
-  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 200, 210, 0.06) !important;
+    linear-gradient(180deg, rgba(28, 22, 24, 0.9), rgba(16, 12, 14, 0.94));
+  border: 1px solid var(--nc-hairline);
+  border-radius: 14px;
+  box-shadow: 0 18px 36px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 200, 210, 0.06);
 }
 body.eng-console.neural-console .vip-section-summary,
 body.eng-console.neural-console .nc-col-label .title {
-  color: var(--nc-pearl) !important;
+  color: var(--nc-pearl);
   letter-spacing: 0.16em;
 }
 body.eng-console.neural-console .nc-col-label {
@@ -262,22 +264,22 @@ body.eng-console.neural-console #vizCard .viz-card-body {
    mobile-fit.css (PR #892). This skin only paints the existing #tpPlay. */
 body.eng-console.neural-console #tpPlay.btn-tp-play {
   border-radius: 999px;
-  border: 1px solid rgba(255, 143, 163, 0.45) !important;
-  background: var(--nc-deep) !important;
-  background-image: none !important;
-  color: #fff !important;
-  box-shadow: var(--nc-glow), inset 0 2px 0 rgba(255, 220, 230, 0.4) !important;
+  border: 1px solid rgba(255, 143, 163, 0.45);
+  background: var(--nc-deep);
+  background-image: none;
+  color: #fff;
+  box-shadow: var(--nc-glow), inset 0 2px 0 rgba(255, 220, 230, 0.4);
 }
 body.eng-console.neural-console #tpPlay.btn-tp-play:hover:not(:disabled) {
-  background-color: var(--nc-deep) !important;
-  color: #fff !important;
+  background-color: var(--nc-deep);
+  color: #fff;
 }
 body.eng-console.neural-console .vip-play-slot:not(.is-collapsed) #tpPlay.btn-tp-play:disabled,
 body.eng-console.neural-console .vip-play-slot:not(.is-collapsed) #tpPlay.btn-tp-play[aria-disabled="true"] {
-  background: #1a222a !important;
-  color: #8b9aaa !important;
-  border-color: rgba(255, 255, 255, 0.16) !important;
-  box-shadow: none !important;
+  background: #1a222a;
+  color: #8b9aaa;
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: none;
   cursor: not-allowed;
   opacity: 0.72;
 }
@@ -291,7 +293,7 @@ body.eng-console.neural-console .vip-play-slot.is-collapsed #tpPlay {
   opacity: 0;
   overflow: hidden;
   pointer-events: none;
-  box-shadow: none !important;
+  box-shadow: none;
 }
 
 body.eng-console.neural-console input[type="range"] {
@@ -477,7 +479,7 @@ body.eng-console.neural-console .nc-preset {
   body.eng-console.neural-console #ncBottom { grid-template-columns: 1fr; }
   body.eng-console.neural-console .nc-file-chip { max-width: 100%; }
   body.eng-console.neural-console .nc-latency { margin-left: 0; align-items: flex-start; }
-  body.eng-console.neural-console .hdr { margin: 0; border-radius: 0 !important; }
+  body.eng-console.neural-console .hdr { margin: 0; border-radius: 0; }
 }
 
 @media (max-width: 640px) {
@@ -497,4 +499,5 @@ body.eng-console.neural-console .nc-preset {
     transition: none;
     animation: none;
   }
+}
 }

@@ -1,3 +1,5 @@
+/* VIP_LAYER_WRAPPED layout */
+@layer layout {
 /* Persistent workstation dock. Pins the existing transport. Does not add a second player. */
 .vip-explain {
   display: flex;
@@ -163,4 +165,5 @@ body.eng-console.ws > details.transport-card .vip-dock-process {
   body.v3 > .v3-transport .vip-dock-process { grid-area: process; margin-left: 0; }
   body.v3 > .v3-transport .v3-seek { grid-area: seek; min-width: 0; flex: none; }
   body.v3 > .v3-transport .vip-dock-source { grid-area: source; }
+}
 }
