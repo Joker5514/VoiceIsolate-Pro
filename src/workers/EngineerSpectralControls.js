@@ -535,11 +535,18 @@
       })();
       if (!bandDecided && !preRoll) {
         bandFrames++;
-        if (bandFrames >= 20 && bandEnergyMid > 0) {
-          narrowband = bandEnergyHi < bandEnergyMid * 1e-4;
-          // Wideband verdicts wait longer (a quiet intro must not lock in
-          // narrowband); narrowband locks once the evidence is clear.
-          if (narrowband || bandFrames >= 200) bandDecided = true;
+        if (bandEnergyMid > 0) {
+          const isNarrow = bandEnergyHi < bandEnergyMid * 1e-4;
+          if (!isNarrow) {
+            // Wideband evidence (>8 kHz energy present) is conclusive at once.
+            narrowband = false;
+            bandDecided = true;
+          } else if (bandFrames >= 20) {
+            // Narrowband stays provisional until enough frames accumulate so a
+            // quiet or low-frequency intro cannot lock out wideband processing.
+            narrowband = true;
+            if (bandFrames >= 200) bandDecided = true;
+          }
         }
       }
       frameEnergy = Math.sqrt(frameEnergy / Math.max(1, maxBins));

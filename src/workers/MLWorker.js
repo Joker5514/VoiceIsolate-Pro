@@ -767,18 +767,39 @@ function sessionRunTimeoutMs(sessionKey) {
     : SESSION_RUN_TIMEOUT_MS;
 }
 
+const IDB_TIMEOUT_MS = 10000;
+const MODEL_FETCH_TIMEOUT_MS = 120000;
+
 function withTimeout(promise, ms, label) {
+  const p = Promise.resolve(promise);
+  if (typeof setTimeout !== 'function' || !Number.isFinite(ms) || ms <= 0) {
+    return p;
+  }
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       const err = new Error(`[VIP][MLWorker] ${label} timed out after ${ms}ms`);
       err.code = 'VIP_TIMEOUT';
       reject(err);
     }, ms);
-    promise.then(
-      (value) => { clearTimeout(timer); resolve(value); },
-      (err) => { clearTimeout(timer); reject(err); },
+    const clear = () => {
+      if (typeof clearTimeout === 'function') clearTimeout(timer);
+    };
+    p.then(
+      (value) => { clear(); resolve(value); },
+      (err) => { clear(); reject(err); },
     );
   });
+}
+
+function disposeTensors(bag) {
+  if (!bag || typeof bag !== 'object') return;
+  if (typeof bag.dispose === 'function') {
+    try { bag.dispose(); } catch { /* ignore */ }
+    return;
+  }
+  for (const k of Object.keys(bag)) {
+    try { bag[k]?.dispose?.(); } catch { /* ignore */ }
+  }
 }
 
 /** When true, cache I/O is proxied to the main thread (filesystem-first on desktop). */
@@ -829,23 +850,23 @@ function openDb() {
 }
 
 async function idbGet(key) {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
+  const db = await withTimeout(openDb(), IDB_TIMEOUT_MS, 'IndexedDB open (get)');
+  return withTimeout(new Promise((resolve, reject) => {
     const tx = db.transaction(IDB_STORE, 'readonly');
     const req = tx.objectStore(IDB_STORE).get(key);
     req.onsuccess = () => resolve(req.result || null);
     req.onerror = () => reject(req.error);
-  });
+  }), IDB_TIMEOUT_MS, `IndexedDB get ${key}`);
 }
 
 async function idbPut(key, value) {
-  const db = await openDb();
-  return new Promise((resolve, reject) => {
+  const db = await withTimeout(openDb(), IDB_TIMEOUT_MS, 'IndexedDB open (put)');
+  return withTimeout(new Promise((resolve, reject) => {
     const tx = db.transaction(IDB_STORE, 'readwrite');
     tx.objectStore(IDB_STORE).put(value, key);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error);
-  });
+  }), IDB_TIMEOUT_MS, `IndexedDB put ${key}`);
 }
 
 /**
@@ -1176,11 +1197,30 @@ async function fetchModelBytes(entry) {
       }
     }
 
-    const res = await fetch(entry.url);
-    if (!res.ok) {
-      throw new Error(`[VIP][MLWorker] Fetch failed for ${entry.url}: HTTP ${res.status}`);
+    const ac = typeof AbortController === 'function' ? new AbortController() : null;
+    const fetchInit = ac ? { signal: ac.signal } : undefined;
+    let res;
+    let bytes;
+    try {
+      res = await withTimeout(
+        fetch(entry.url, fetchInit),
+        MODEL_FETCH_TIMEOUT_MS,
+        `Fetch ${entry.id}`,
+      );
+      if (!res.ok) {
+        throw new Error(`[VIP][MLWorker] Fetch failed for ${entry.url}: HTTP ${res.status}`);
+      }
+      bytes = await withTimeout(
+        res.arrayBuffer(),
+        MODEL_FETCH_TIMEOUT_MS,
+        `Read body ${entry.id}`,
+      );
+    } catch (err) {
+      if (err?.code === 'VIP_TIMEOUT' && ac) {
+        try { ac.abort(); } catch { /* ignore */ }
+      }
+      throw err;
     }
-    const bytes = await res.arrayBuffer();
     await verifyIntegrity(entry, bytes, res.headers?.get?.('content-type'));
     // Fire-and-forget cache write — do not block compile/process on IDB put.
     // Tracked so a byte-prefetch can await durability before reporting done.
@@ -1964,6 +2004,7 @@ async function runFusedSpectralMaskChain(
     // so the product is bit-identical to the old serial loop regardless of
     // completion order.
     const masks = new Array(heads.length);
+    const outputBags = [];
     let nextHead = 0;
     const runHead = async () => {
       while (nextHead < heads.length) {
@@ -1971,9 +2012,15 @@ async function runFusedSpectralMaskChain(
         const head = heads[h];
         const feed = head.entry.inputNormalization === 'frame-max' ? normSlice : magSlice;
         const input = new ort.Tensor('float32', feed, [count, bins]);
-        const results = await queuedSessionRun(
-          head.entry.id, head.session, { [head.entry.io.input]: input }, requestId,
-        );
+        let results;
+        try {
+          results = await queuedSessionRun(
+            head.entry.id, head.session, { [head.entry.io.input]: input }, requestId,
+          );
+        } finally {
+          disposeTensors(input);
+        }
+        outputBags.push(results);
         checkCancelled(requestId);
         const mask = results[head.entry.io.output]?.data;
         if (!mask || mask.length < count * bins) {
@@ -1982,22 +2029,26 @@ async function runFusedSpectralMaskChain(
         masks[h] = mask;
       }
     };
-    await Promise.all(Array.from(
-      { length: Math.min(headConcurrency, heads.length) }, () => runHead(),
-    ));
-    fusedMask.fill(1, 0, count * bins);
-    for (let h = 0; h < heads.length; h++) {
-      const mask = masks[h];
-      // In-domain fusion: product of independent sigmoid masks, each raised
-      // to its calibrated exponent.
-      const p = maskExponents[h];
-      if (p === 1) {
-        for (let i = 0; i < count * bins; i++) fusedMask[i] *= finiteUnitMask(mask[i]);
-      } else if (p === 0.5) {
-        for (let i = 0; i < count * bins; i++) fusedMask[i] *= Math.sqrt(finiteUnitMask(mask[i]));
-      } else {
-        for (let i = 0; i < count * bins; i++) fusedMask[i] *= Math.pow(finiteUnitMask(mask[i]), p);
+    try {
+      await Promise.all(Array.from(
+        { length: Math.min(headConcurrency, heads.length) }, () => runHead(),
+      ));
+      fusedMask.fill(1, 0, count * bins);
+      for (let h = 0; h < heads.length; h++) {
+        const mask = masks[h];
+        // In-domain fusion: product of independent sigmoid masks, each raised
+        // to its calibrated exponent.
+        const p = maskExponents[h];
+        if (p === 1) {
+          for (let i = 0; i < count * bins; i++) fusedMask[i] *= finiteUnitMask(mask[i]);
+        } else if (p === 0.5) {
+          for (let i = 0; i < count * bins; i++) fusedMask[i] *= Math.sqrt(finiteUnitMask(mask[i]));
+        } else {
+          for (let i = 0; i < count * bins; i++) fusedMask[i] *= Math.pow(finiteUnitMask(mask[i]), p);
+        }
       }
+    } finally {
+      for (const bag of outputBags) disposeTensors(bag);
     }
   };
 
@@ -2679,17 +2730,21 @@ async function runGtcrnCascade(clean, sampleRate, requestId, onProgress) {
   // Sound-truth defaults: mix <= 0.65 (dry anchor) + targetRms level
   // normalization, never full-wet on an unnormalized quiet stem.
   const cascadeDefaults = self.vipGtcrn.GTCRN_CASCADE_DEFAULTS
-    || { mix: 0.65, targetRms: 0.1, retentionThresholdPct: 70 };
+    || { mix: 0.65, targetRms: 0.1, retentionThresholdPct: 70, retentionFloorPct: 55, retentionFullPct: 85, attenLimDb: 15 };
   const enh = new self.vipGtcrn.GtcrnEnhancer({ ort,
     session: { run: (f) => queuedSessionRun('gtcrn', session, f, requestId) },
     mix: cascadeDefaults.mix,
     targetRms: cascadeDefaults.targetRms,
+    attenLimDb: cascadeDefaults.attenLimDb,
     fallback: 'throw',
     yieldFn: () => cancellationPoint(requestId) });
   const out = [];
   const guard = { mix: cascadeDefaults.mix, targetRms: cascadeDefaults.targetRms,
+    attenLimDb: cascadeDefaults.attenLimDb ?? 0,
     retentionThresholdPct: cascadeDefaults.retentionThresholdPct,
-    channels: [], passthroughChannels: 0 };
+    retentionFloorPct: cascadeDefaults.retentionFloorPct ?? 55,
+    retentionFullPct: cascadeDefaults.retentionFullPct ?? 85,
+    channels: [], passthroughChannels: 0, blendedChannels: 0 };
   for (let ch = 0; ch < clean.length; ch++) {
     // Duplicate-channel skip: dual-mono stems (identical L/R, common from
     // mono sources and duplicated-channel separation) would otherwise pay
@@ -2722,15 +2777,32 @@ async function runGtcrnCascade(clean, sampleRate, requestId, onProgress) {
     const retentionPct = typeof self.vipGtcrn.cascadeRetentionPct === 'function'
       ? self.vipGtcrn.cascadeRetentionPct(clean[ch], r.samples, sampleRate)
       : null;
-    if (retentionPct != null && retentionPct < cascadeDefaults.retentionThresholdPct) {
+    const blendWeight = retentionPct != null && typeof self.vipGtcrn.computeCascadeBlendWeight === 'function'
+      ? self.vipGtcrn.computeCascadeBlendWeight(retentionPct, {
+        floorPct: cascadeDefaults.retentionFloorPct,
+        fullPct: cascadeDefaults.retentionFullPct,
+      })
+      : (retentionPct != null && retentionPct < cascadeDefaults.retentionThresholdPct ? 0 : 1);
+    if (blendWeight <= 0) {
       guard.passthroughChannels++;
-      guard.channels.push({ channel: ch, retentionPct, action: 'bsrnn-passthrough' });
+      guard.channels.push({ channel: ch, retentionPct, blendWeight: 0, action: 'bsrnn-passthrough' });
       console.warn(`[VIP][MLWorker] GTCRN cascade retention guard: channel ${ch} `
-        + `retention ${retentionPct.toFixed(1)}% < ${cascadeDefaults.retentionThresholdPct}% `
+        + `retention ${retentionPct.toFixed(1)}% <= ${guard.retentionFloorPct}% `
         + '— keeping BSRNN stem unchanged for this channel.');
       out.push(Float32Array.from(clean[ch]));
+    } else if (blendWeight < 1) {
+      guard.blendedChannels++;
+      const dry = clean[ch];
+      const wet = r.samples;
+      const blended = new Float32Array(dry.length);
+      const dryW = 1 - blendWeight;
+      for (let i = 0; i < dry.length; i++) blended[i] = dry[i] * dryW + wet[i] * blendWeight;
+      guard.channels.push({ channel: ch, retentionPct, blendWeight, action: 'cascade-blended' });
+      console.warn(`[VIP][MLWorker] GTCRN cascade retention guard: channel ${ch} `
+        + `retention ${retentionPct.toFixed(1)}% — smooth wet/dry blend (${(blendWeight * 100).toFixed(0)}% cascade).`);
+      out.push(blended);
     } else {
-      guard.channels.push({ channel: ch, retentionPct, action: 'cascade-applied' });
+      guard.channels.push({ channel: ch, retentionPct, blendWeight: 1, action: 'cascade-applied' });
       out.push(r.samples);
     }
   }
