@@ -47,6 +47,7 @@ describe('overlay CSS cascade and dock reservation', () => {
     expect(js).toMatch(/--vip-dock-reserve/);
     expect(code(overhaul)).toMatch(/var\(--vip-dock-reserve/);
     expect(code(overhaul)).not.toMatch(/scroll-padding-bottom:\s*330px/);
+    expect(code(overhaul)).not.toMatch(/html body\.eng-console \{\s*--vip-dock-reserve:/);
   });
 
   test('workstation columns keep sticky/scroll instead of forced static overflow', () => {

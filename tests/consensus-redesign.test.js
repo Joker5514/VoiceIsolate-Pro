@@ -90,6 +90,7 @@ describe('ui/cleanup-audit layout + a11y guards', () => {
   });
   test('Signal Canvas view switch wraps beside the desktop rail', () => {
     expect(css).toContain('#unifiedSignalCanvas [data-header]{flex-wrap:wrap');
+    expect(css).not.toMatch(/#unifiedSignalCanvas \[data-header\]\{flex-wrap:wrap!important/);
   });
   test('engineer pinned playback bar is lifted above the mobile bottom dock', () => {
     expect(engineer).toContain('id="section-transport"');

@@ -1392,7 +1392,10 @@ html body.eng-console .vip-help-btn {
 }
 
 @media (max-width: 1199.98px) {
-  html body.eng-console {
+  /* Fallbacks live on :root so engineer-console.js can publish the measured
+     transport + field-nav height on <html>. A body declaration would shadow
+     that inherited value and freeze padding at the fallback. */
+  :root {
     --vip-dock-reserve: 168px;
   }
   html:has(body.eng-console) {
@@ -1412,7 +1415,7 @@ html body.eng-console .vip-help-btn {
 }
 
 @media (max-width: 768px) {
-  html body.eng-console {
+  :root {
     --vip-dock-reserve: 196px;
   }
   html body.eng-console,
@@ -1538,7 +1541,7 @@ html body.eng-console .vip-help-btn {
 }
 
 @media (max-height: 400px) {
-  html body.eng-console {
+  :root {
     --vip-dock-reserve: 132px;
   }
   html body.eng-console details#section-transport.card.transport-card.pac[open] {

@@ -177,6 +177,42 @@ async function hitTest(page, selector) {
           `${sel} is reachable and not occluded by fixed docks @ ${label}`, hit);
       }
 
+      if (vp.width <= 1199) {
+        await page.evaluate(() => {
+          const transport = document.getElementById('section-transport');
+          if (transport) transport.open = true;
+        });
+        await page.waitForTimeout(300);
+        const reserve = await page.evaluate(() => {
+          const html = document.documentElement;
+          const body = document.body;
+          const transport = document.getElementById('section-transport');
+          const nav = document.getElementById('psFieldNav');
+          const htmlReserve = parseFloat(getComputedStyle(html).getPropertyValue('--vip-dock-reserve')) || 0;
+          const bodyReserve = parseFloat(getComputedStyle(body).getPropertyValue('--vip-dock-reserve')) || 0;
+          const bodyPad = parseFloat(getComputedStyle(body).paddingBottom) || 0;
+          const dockH = transport && getComputedStyle(transport).position === 'fixed'
+            ? Math.ceil(transport.getBoundingClientRect().height) : 0;
+          const navH = nav && getComputedStyle(nav).position === 'fixed' && getComputedStyle(nav).display !== 'none'
+            ? Math.ceil(nav.getBoundingClientRect().height) : 0;
+          return { htmlReserve, bodyReserve, bodyPad, dockH, navH, needed: dockH + navH };
+        });
+        check(reserve.bodyReserve + 0.5 >= reserve.htmlReserve,
+          `body inherits measured dock reserve @ ${label}`, reserve);
+        check(reserve.bodyPad + 1 >= reserve.needed,
+          `body padding covers expanded transport + field nav @ ${label}`, reserve);
+        for (const sel of ['#saveProcBtn', '#saveOrigBtn', '#section-save']) {
+          const hit = await hitTest(page, sel);
+          check(hit.found && hit.onTop && !hit.occluded,
+            `${sel} stays reachable with transport expanded @ ${label}`, hit);
+        }
+        await page.evaluate(() => {
+          const transport = document.getElementById('section-transport');
+          if (transport) transport.open = false;
+        });
+        await page.waitForTimeout(200);
+      }
+
       const viz = await page.evaluate(() => {
         const spec = document.getElementById('tab-spectrogram');
         const wave = document.getElementById('tab-waveform');
@@ -308,6 +344,38 @@ async function hitTest(page, selector) {
       check(pageErrors.length === 0, `zero uncaught page errors @ ${label}`, pageErrors.slice(0, 6));
       await ctx.close();
     }
+
+    const land = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      serviceWorkers: 'block',
+    });
+    const landPage = await land.newPage();
+    await landPage.goto(`${BASE}/`, { waitUntil: 'load' });
+    await landPage.waitForSelector('#unifiedSignalCanvas [data-header]', { timeout: 15000 });
+    await landPage.locator('#unifiedSignalCanvas [data-header]').scrollIntoViewIfNeeded();
+    const wrap = await landPage.evaluate(() => {
+      const header = document.querySelector('#unifiedSignalCanvas [data-header]');
+      const host = document.getElementById('unifiedSignalCanvas');
+      const buttons = [...(header?.querySelectorAll('button[data-view]') || [])].map((btn) => {
+        const r = btn.getBoundingClientRect();
+        const hostR = host.getBoundingClientRect();
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 12));
+        return {
+          text: (btn.textContent || '').trim(),
+          insideHost: r.left >= hostR.left - 1 && r.right <= hostR.right + 1,
+          onTop: !!top && (btn === top || btn.contains(top)),
+        };
+      });
+      return {
+        wrap: header ? getComputedStyle(header).flexWrap : null,
+        inline: header ? header.getAttribute('style') : null,
+        buttons,
+      };
+    });
+    check(wrap.wrap === 'wrap', 'Signal Canvas header computes flex-wrap: wrap at 1280x800', wrap);
+    check(wrap.buttons.length === 3 && wrap.buttons.every((b) => b.insideHost && b.onTop),
+      'Signal Canvas view buttons stay inside the host and hit-testable at 1280x800', wrap);
+    await land.close();
   } catch (err) {
     console.error(err);
     fails.push(String(err).split('\n')[0]);
