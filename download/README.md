@@ -2,29 +2,26 @@
 
 Large installers are **not committed to git**. End-user binaries are published through [GitHub Releases](https://github.com/Joker5514/VoiceIsolate-Pro/releases), and the web download hub is https://voice-isolate-pro.vercel.app/download/.
 
-**Repository version:** `25.0.2` · native build number `250002`  
-**GitHub `releases/latest` (non-prerelease):** [`v25.0.3`](https://github.com/Joker5514/VoiceIsolate-Pro/releases/tag/v25.0.3) — the Android APK below is a newer prerelease, not a `v25.0.3` asset  
-**Release published:** `2026-09-09T23:31:43Z`  
-**Reviewed source:** `adc5c4fd96ee5859cbf4e285c7ceb2b533889e8d`  
+**Repository version:** `25.0.4` · native build number `250004`  
+**Target release for current download links:** [`v25.0.4`](https://github.com/Joker5514/VoiceIsolate-Pro/releases/tag/v25.0.4) — the links below resolve only after that release is published  
+**Previous GitHub `releases/latest` (non-prerelease):** [`v25.0.3`](https://github.com/Joker5514/VoiceIsolate-Pro/releases/tag/v25.0.3) (2026-09-09)  
 **Audit `origin/main` snapshot (2026-12-25):** `5d8b9a534cfe7a9402b513e1b5fae0cb8d052507`
 
-Desktop browsers, Android browsers, Capacitor Android, and Electron Windows share one upload-only shell. The published assets below are valid downloads and predate reviewed `main`. See [`docs/releases/release-provenance.json`](../docs/releases/release-provenance.json) before making any cross-platform same-build claim.
+Desktop browsers, Android browsers, Capacitor Android, and Electron Windows share one upload-only shell. See [`docs/releases/release-provenance.json`](../docs/releases/release-provenance.json) before making any cross-platform same-build claim.
 
 ## Android APK
 
 | Channel | URL |
 |---|---|
-| Current published APK (prerelease, not `releases/latest`) | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk |
-| Pinned `v25.0.2-debug-20261219` | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.2-debug-20261219/app-debug.apk |
+| Current APK (v25.0.4 debug build) | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.4/app-debug.apk |
+| Pinned `v25.0.4` | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.4/app-debug.apk |
 | Historical releases | https://github.com/Joker5514/VoiceIsolate-Pro/releases |
 
-Published asset:
+Asset:
 
-- File: `app-debug.apk` (release `v25.0.2-debug-20261219`)
-- Type: Android sideload/debug APK
-- Size: `147592950` bytes
-- SHA-256: `753d30f3508187bd243bf8c9678510651758931d04ecf699ee0201d03fa41c7e`
-- GitHub asset updated: `2026-12-19T20:20:39Z`
+- File: `app-debug.apk` (release `v25.0.4`)
+- Type: Android sideload/debug APK — not from Google Play, not Play-signed
+- Size and SHA-256: recorded in the v25.0.4 release notes and in `docs/releases/release-provenance.json`
 
 Build locally:
 
@@ -40,23 +37,23 @@ WebView debugging is controlled by `BuildConfig.DEBUG`; release builds must keep
 
 | Channel | URL |
 |---|---|
-| Via GitHub `releases/latest` (currently `v25.0.3`, 2026-09-09) | https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest/download/VoiceIsolate-Pro-25.0.2-win-x64.exe |
-| Pinned `v25.0.3` | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.3/VoiceIsolate-Pro-25.0.2-win-x64.exe |
+| Current installer (v25.0.4, pinned; not `releases/latest`) | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.4/VoiceIsolate-Pro-25.0.4-win-x64.exe |
+| Pinned `v25.0.4` | https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.4/VoiceIsolate-Pro-25.0.4-win-x64.exe |
 | Historical releases | https://github.com/Joker5514/VoiceIsolate-Pro/releases |
 
-Published asset:
+Asset:
 
-- File: `VoiceIsolate-Pro-25.0.2-win-x64.exe`
-- Type: Windows x64 NSIS installer
-- Size: `144667075` bytes
-- SHA-256: `926cab42ff8453f812de52bd66368553f708c2747556ed191dabaca66f2ce4c8`
-- GitHub asset updated: `2026-09-09T23:31:43Z`
+- File: `VoiceIsolate-Pro-25.0.4-win-x64.exe`
+- Type: Windows x64 NSIS installer, unsigned (Microsoft SmartScreen may warn)
+- Runtime: Electron 42, which reached end of life on Oct 20, 2026 (Electron 45 upgrade PR #1128 is open)
+- Size and SHA-256: recorded in the v25.0.4 release notes and in `docs/releases/release-provenance.json`
+- Auto-update needs `latest.yml` and `VoiceIsolate-Pro-25.0.4-win-x64.exe.blockmap` on the same release
 
 Build locally:
 
 ```bash
 pnpm setup:electron
-pnpm build:electron        # dist/electron/VoiceIsolate-Pro-25.0.2-win-x64.exe
+pnpm build:electron        # dist/electron/VoiceIsolate-Pro-25.0.4-win-x64.exe
 pnpm build:electron:dir    # dist/electron/win-unpacked/
 ```
 
@@ -68,7 +65,7 @@ A published Windows binary may be unsigned even though the build system contains
 pnpm downloads:validate
 ```
 
-This validates the current GitHub release, public web routes, direct download routes, repo documentation, redirects, and provenance metadata without downloading the large binaries.
+This validates the GitHub release named by `release-provenance.json` `tag`, public web routes, direct download routes, repo documentation, redirects, and provenance metadata without downloading the large binaries. While v25.0.4 is still a draft, the GitHub release lookup for that tag fails, so this command cannot pass until the release is published.
 
 See also:
 

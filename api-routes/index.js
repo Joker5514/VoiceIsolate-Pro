@@ -58,7 +58,7 @@ router.get('/health', (req, res) => {
   const signing = process.env.LICENSE_JWT_SECRET ? 'configured' : 'ephemeral';
   res.json({
     status: 'ok',
-    version: '25.0.2',
+    version: '25.0.4',
     timestamp: new Date().toISOString(),
     services: {
       stripe: { configured: stripeConfigured },
