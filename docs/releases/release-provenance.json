@@ -37,18 +37,18 @@
       "platform": "android",
       "status": "stale",
       "version": "25.0.4",
-      "sourceSha": "6cc13a3892be448959c333e1e687ed222c23f93e",
-      "builtAt": "2026-12-19T20:20:39Z",
+      "sourceSha": "0eb3c540654c16d4e26e6a9578c40a4b7511a473",
+      "builtAt": "2027-01-01T17:01:28Z",
       "artifact": {
         "kind": "github-release",
         "filename": "app-debug.apk",
         "url": "https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.4/app-debug.apk",
-        "sha256": "753d30f3508187bd243bf8c9678510651758931d04ecf699ee0201d03fa41c7e",
-        "sizeBytes": 147592950
+        "sha256": "832af4389df7e27260ff31a21e7d087d3b7fa8a6c95f79c06ab3f5cc9a3b020c",
+        "sizeBytes": 177755381
       },
       "verification": {
         "method": "github-release-asset",
-        "evidence": "GitHub pre-release v25.0.2-debug-20261219 reports app-debug.apk updated 2026-12-19T20:20:39Z, size 147592950 bytes, digest sha256:753d30f3508187bd243bf8c9678510651758931d04ecf699ee0201d03fa41c7e. Release body says built via Codemagic Dec 19, 2026 from main; the tag targets 6cc13a3892be448959c333e1e687ed222c23f93e (PR #1025 merge). That tag target is recorded as sourceSha; it is not an embedded binary manifest."
+        "evidence": "Local debug build (pnpm android:build, JDK 21, SDK 36) from 0eb3c540654c16d4e26e6a9578c40a4b7511a473; aapt2 versionName 25.0.4 / versionCode 250004; signer CN=Android Debug; size 177755381 bytes; sha256 832af4389df7e27260ff31a21e7d087d3b7fa8a6c95f79c06ab3f5cc9a3b020c. Draft release asset verification is recorded in the PR."
       },
       "notes": "v25.0.4 debug/sideload APK, not from Google Play and not Play-signed. Target URL is the v25.0.4 release, which stays a draft until Randy approves publishing; draft assets are not publicly downloadable. Size, SHA-256, source commit and build time are filled from the local build. Previous published APK: Dec 19 Codemagic debug APK (v25.0.2-debug-20261219), 56 commits behind reviewed main adc5c4fd and 97 commits behind audit main 5d8b9a53. It is not a member of GitHub Release v25.0.3. It predates PR #1029 and everything after, including the Dec 22 HTD/WebGPU and ml-worker fixes. It was also built by a Codemagic pipeline that skipped scripts/prepare-android-complete.mjs, so it is not byte-equivalent to a local android:build package. Debug/sideload only; not a Play Store build. Rebuild required for parity with main."
     },
@@ -56,18 +56,18 @@
       "platform": "windows",
       "status": "stale",
       "version": "25.0.4",
-      "sourceSha": "038b3104e659be4c3914bd5ecd763e6141b98f16",
-      "builtAt": null,
+      "sourceSha": "0eb3c540654c16d4e26e6a9578c40a4b7511a473",
+      "builtAt": "2027-01-01T17:02:28Z",
       "artifact": {
         "kind": "github-release",
         "filename": "VoiceIsolate-Pro-25.0.4-win-x64.exe",
         "url": "https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/v25.0.4/VoiceIsolate-Pro-25.0.4-win-x64.exe",
-        "sha256": "926cab42ff8453f812de52bd66368553f708c2747556ed191dabaca66f2ce4c8",
-        "sizeBytes": 144667075
+        "sha256": "0b3998a1aff08b586276e8fe881791117eff327bf1a08212e871fb5662ecea19",
+        "sizeBytes": 214081948
       },
       "verification": {
         "method": "github-release-asset",
-        "evidence": "GitHub release v25.0.3 reports the Windows asset updated 2026-09-09T23:31:43Z, size 144667075 bytes, digest sha256:926cab42ff8453f812de52bd66368553f708c2747556ed191dabaca66f2ce4c8."
+        "evidence": "Local unsigned build (pnpm build:electron on Linux with wine) from 0eb3c540654c16d4e26e6a9578c40a4b7511a473; latest.yml version 25.0.4 names VoiceIsolate-Pro-25.0.4-win-x64.exe; size 214081948 bytes; sha256 0b3998a1aff08b586276e8fe881791117eff327bf1a08212e871fb5662ecea19; PE certificate table empty (unsigned)."
       },
       "notes": "v25.0.4 Windows NSIS installer, unsigned (SmartScreen may warn), built on Electron 42 which reached end of life on Oct 20, 2026 (#1128 Electron 45 open). Target URL is the v25.0.4 release, which stays a draft until Randy approves publishing. Previous published Windows installer is a valid v25.0.3 download from 2026-09-09. Its filename still embeds package version 25.0.2. Release notes name source commit 038b3104e659be4c3914bd5ecd763e6141b98f16, which is not an embedded binary manifest. That commit is 473 commits behind reviewed main adc5c4fd and 514 commits behind audit main 5d8b9a53; this installer was not rebuilt from current main and is unsigned unless a signature check on the downloaded file proves otherwise. GitHub Release v25.0.3 still has no latest.yml or .exe.blockmap, so Electron auto-update cannot complete from that tag."
     }

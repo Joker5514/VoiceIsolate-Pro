@@ -40,8 +40,8 @@ Historical release links belong on the GitHub Releases page and in historical re
 
 | Platform | Asset | Size | SHA-256 | Last updated |
 |---|---|---:|---|---|
-| Android | `app-debug.apk` (`v25.0.4`) | see provenance JSON | see provenance JSON | see provenance JSON |
-| Windows x64 | `VoiceIsolate-Pro-25.0.4-win-x64.exe` | see provenance JSON | see provenance JSON | see provenance JSON |
+| Android | `app-debug.apk` (`v25.0.4`) | 177,755,381 bytes | `832af4389df7e27260ff31a21e7d087d3b7fa8a6c95f79c06ab3f5cc9a3b020c` | built locally 2027-01-01 from `0eb3c54` |
+| Windows x64 | `VoiceIsolate-Pro-25.0.4-win-x64.exe` | 214,081,948 bytes | `0b3998a1aff08b586276e8fe881791117eff327bf1a08212e871fb5662ecea19` | built locally 2027-01-01 from `0eb3c54` |
 
 The Android artifact is a **debug/sideload APK**, not from Google Play and not Play-signed. `MainActivity` enables WebView debugging only when `BuildConfig.DEBUG` is true; release builds keep it disabled.
 

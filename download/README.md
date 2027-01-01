@@ -21,7 +21,9 @@ Asset:
 
 - File: `app-debug.apk` (release `v25.0.4`)
 - Type: Android sideload/debug APK — not from Google Play, not Play-signed
-- Size and SHA-256: recorded in the v25.0.4 release notes and in `docs/releases/release-provenance.json`
+- Size: `177755381` bytes
+- SHA-256: `832af4389df7e27260ff31a21e7d087d3b7fa8a6c95f79c06ab3f5cc9a3b020c`
+- Built locally from `0eb3c540654c16d4e26e6a9578c40a4b7511a473`
 
 Build locally:
 
@@ -46,7 +48,9 @@ Asset:
 - File: `VoiceIsolate-Pro-25.0.4-win-x64.exe`
 - Type: Windows x64 NSIS installer, unsigned (Microsoft SmartScreen may warn)
 - Runtime: Electron 42, which reached end of life on Oct 20, 2026 (Electron 45 upgrade PR #1128 is open)
-- Size and SHA-256: recorded in the v25.0.4 release notes and in `docs/releases/release-provenance.json`
+- Size: `214081948` bytes
+- SHA-256: `0b3998a1aff08b586276e8fe881791117eff327bf1a08212e871fb5662ecea19`
+- Built locally from `0eb3c540654c16d4e26e6a9578c40a4b7511a473`
 - Auto-update needs `latest.yml` and `VoiceIsolate-Pro-25.0.4-win-x64.exe.blockmap` on the same release
 
 Build locally:
