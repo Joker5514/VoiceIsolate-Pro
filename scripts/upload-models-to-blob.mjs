@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// LEGACY: Vercel Blob upload. Preferred path is scripts/upload-to-r2.mjs (Cloudflare R2).
 // scripts/upload-models-to-blob.mjs
 // Usage: BLOB_READ_WRITE_TOKEN=<token> node scripts/upload-models-to-blob.mjs
 import { put } from '@vercel/blob';

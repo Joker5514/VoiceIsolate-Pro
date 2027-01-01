@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// LEGACY: Vercel Blob upload. Preferred path is scripts/upload-to-r2.mjs (Cloudflare R2).
 // scripts/upload-to-vercel-blob.mjs
 // Uploads ONNX models in public/app/models/ to Vercel Blob storage and points
 // the `vercel-blob` source entries in public/app/models-manifest.json at the

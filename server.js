@@ -16,6 +16,7 @@ import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
 import apiRouter, { startOutboxDrain } from './api-routes/index.js';
 import { securityHeaders } from './server/securityHeaders.js';
+import { resolveModelCdnBase } from './server/modelCdn.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname  = dirname(__filename);
@@ -24,8 +25,9 @@ const __dirname  = dirname(__filename);
 // to Vercel Blob (network writes + a manifest rewrite) runs only through the
 // explicit `pnpm models:upload:blob -- --yes` command.
 
-const BLOB_MODEL_BASE = process.env.BLOB_BASE_URL
-  || 'https://3jq9akm8vl1tub82.public.blob.vercel-storage.com';
+// MODEL_CDN_BASE_URL (Cloudflare R2) wins when set; Vercel Blob is the
+// transition fallback. See server/modelCdn.js.
+const MODEL_CDN_BASE = resolveModelCdnBase();
 
 const PORT       = process.env.PORT || 3000;
 const APP_VERSION = JSON.parse(readFileSync(join(__dirname, 'package.json'), 'utf8')).version;
@@ -56,10 +58,16 @@ async function proxyOnnxFromBlob(req, res, next) {
   const altLocal = join(__dirname, 'public', 'models', filename);
   if (existsSync(localPath) || existsSync(altLocal)) return next();
   try {
-    const upstream = await fetch(`${BLOB_MODEL_BASE.replace(/\/$/, '')}/${encodeURIComponent(filename)}`);
+    const upstream = await fetch(`${MODEL_CDN_BASE}/${encodeURIComponent(filename)}`);
     if (!upstream.ok) return res.status(upstream.status).json({ error: `Model not found: ${filename}` });
     res.setHeader('Content-Type', 'application/octet-stream');
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+    // Model files are content-stable per filename (manifest pins sha256);
+    // long immutable cache keeps CDN egress off the origin.
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    const etag = upstream.headers.get('etag');
+    if (etag) res.setHeader('ETag', etag);
+    const length = upstream.headers.get('content-length');
+    if (length) res.setHeader('Content-Length', length);
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     if (upstream.body) {
       await pipeline(Readable.fromWeb(upstream.body), res);
