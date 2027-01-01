@@ -19,6 +19,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 
+import androidx.activity.EdgeToEdge;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.Nullable;
@@ -82,6 +83,8 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Capacitor 9 SystemBars (insetsHandling 'native') requires edge-to-edge.
+        EdgeToEdge.enable(this);
         // Native status bar (no @capacitor/status-bar plugin installed):
         // match the app background instead of inert capacitor.config plugin keys.
         try {

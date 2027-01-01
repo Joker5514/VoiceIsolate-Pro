@@ -1,10 +1,10 @@
 const fs = require('node:fs');
 const read = (p) => fs.readFileSync(p, 'utf8');
 describe('android/desktop completion', () => {
-  test('SDK 36 targeted', () => {
+  test('SDK 37 targeted (Capacitor 9)', () => {
     const v = read('android/variables.gradle');
-    expect(v).toMatch(/compileSdkVersion = 36/);
-    expect(v).toMatch(/targetSdkVersion = 36/);
+    expect(v).toMatch(/compileSdkVersion = 37/);
+    expect(v).toMatch(/targetSdkVersion = 37/);
   });
   test('keystores gitignored, template present, no real key.properties', () => {
     expect(read('.gitignore')).toMatch(/^\*\.jks$/m);

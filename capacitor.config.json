@@ -24,5 +24,10 @@
     "preferredContentMode": "mobile",
     "webContentsDebuggingEnabled": false,
     "limitsNavigationsToAppBoundDomains": true
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native"
+    }
   }
 }
