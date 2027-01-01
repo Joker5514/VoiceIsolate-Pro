@@ -442,7 +442,7 @@ describe('DSP-02 fricative guard — word-initial / post-pause / recording-start
       - bandEnergyDb(fx.clean, 3500, 9000, SAMPLE_RATE, 1024, fx.fricMask);
     const presOff = bandEnergyDb(outOff.clean[0], 3500, 9000, SAMPLE_RATE, 1024, fx.fricMask)
       - bandEnergyDb(fx.clean, 3500, 9000, SAMPLE_RATE, 1024, fx.fricMask);
-    return presOn - presOff;
+    return { presOn, presOff, delta: presOn - presOff };
   }
 
   test('guard-on improves word-initial fricative preservation vs guard-off', async () => {
@@ -457,16 +457,26 @@ describe('DSP-02 fricative guard — word-initial / post-pause / recording-start
     // fricative at the weakest level. Thresholds from the measured fix
     // (see dsp02-word-initial-2026-11-30.md); all are 0 on unpatched
     // main, where the guard cannot fire on these fixtures at all.
+    // Jan 1 2027: the Dec 26 gentler Engineer stack (5414dbd) made
+    // guard-OFF cut far less, compressing the on/off delta while
+    // guard-ON preservation stayed strong — measured presOn/delta:
+    // s -1.37/+3.08, sh +0.33/+1.58, th-loud +6.11/+2.89,
+    // th-quiet +5.92/+2.70. The sh delta (1.58) is the GitLab CI
+    // failure. Assert absolute preservation (>-2 dB) plus a delta
+    // floor the guard must clear to prove it fires, instead of the
+    // pre-5414dbd delta alone.
     const cases = [
-      ['s-loud-f150-word-initial', 2],
-      ['sh-loud-f150-word-initial', 2],
+      ['s-loud-f150-word-initial', 1.25],
+      ['sh-loud-f150-word-initial', 1.25],
       ['th-loud-f150-word-initial', 1],
       ['th-quiet-f150-word-initial', 1],
     ];
     for (const [id, minDb] of cases) {
       const fx = fixtures.find((f) => f.id === id);
       expect(fx).toBeDefined();
-      expect(await preservationDelta(worker, fx, off)).toBeGreaterThan(minDb);
+      const { presOn, delta } = await preservationDelta(worker, fx, off);
+      expect(presOn).toBeGreaterThan(-2);
+      expect(delta).toBeGreaterThan(minDb);
     }
   });
 
@@ -481,7 +491,9 @@ describe('DSP-02 fricative guard — word-initial / post-pause / recording-start
     for (const id of ['s-loud-f150-post-pause', 's-loud-f150-recording-start']) {
       const fx = fixtures.find((f) => f.id === id);
       expect(fx).toBeDefined();
-      expect(await preservationDelta(worker, fx, off)).toBeGreaterThan(2);
+      const { presOn, delta } = await preservationDelta(worker, fx, off);
+      expect(presOn).toBeGreaterThan(-2);
+      expect(delta).toBeGreaterThan(1.25);
     }
   });
 
