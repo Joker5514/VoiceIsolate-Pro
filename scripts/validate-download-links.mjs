@@ -22,14 +22,16 @@ const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'))
 const provenanceDoc = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/releases/release-provenance.json'), 'utf8'));
 const version = pkg.version;
 const tag = provenanceDoc.tag;
-const apkTag = 'v25.0.2-debug-20261219';
+// v25.0.4 ships the debug APK and the Windows installer on the same release tag.
+const apkTag = `v${version}`;
 const apkName = 'app-debug.apk';
 const legacyApkRouteName = 'VoiceIsolate-Pro-android-debug.apk';
 const exeName = `VoiceIsolate-Pro-${version}-win-x64.exe`;
 const pinnedApk = `https://github.com/${REPO}/releases/download/${apkTag}/${apkName}`;
 const pinnedExe = `https://github.com/${REPO}/releases/download/${tag}/${exeName}`;
 const latestApk = pinnedApk;
-const latestExe = `https://github.com/${REPO}/releases/latest/download/${exeName}`;
+// Pinned to the release tag: releases/latest stays on the previous published release until v25.0.4 is published.
+const latestExe = pinnedExe;
 
 function fail(message) {
   throw new Error(message);
@@ -115,18 +117,16 @@ async function describeGitHubFailure(response) {
 }
 
 async function validateGitHubRelease() {
-  const response = await request(`${GITHUB_API}/releases/latest`, {}, 'GitHub latest release API');
+  // Look up the provenance tag directly (drafts are invisible to this endpoint until published).
+  const response = await request(`${GITHUB_API}/releases/tags/${tag}`, {}, `GitHub release ${tag} API`);
   if (!response.ok) fail(await describeGitHubFailure(response));
   const release = await response.json();
-  assert(release.tag_name === tag, `Latest release ${release.tag_name} does not match provenance tag ${tag}`);
+  assert(release.tag_name === tag, `Release ${release.tag_name} does not match provenance tag ${tag}`);
   assert(provenanceDoc.productVersion === version, 'release-provenance productVersion does not match package.json');
-  assert(release.draft === false, 'Latest release must not be draft');
-  assert(release.prerelease === false, 'Latest release must not be prerelease');
+  assert(release.draft === false, `Release ${tag} must not be draft`);
+  assert(release.prerelease === false, `Release ${tag} must not be prerelease`);
 
-  const apkReleaseResponse = await request(`${GITHUB_API}/releases/tags/${apkTag}`, {}, `GitHub release ${apkTag} API`);
-  if (!apkReleaseResponse.ok) fail(await describeGitHubFailure(apkReleaseResponse));
-  const apkRelease = await apkReleaseResponse.json();
-  const apk = assetByName(apkRelease, apkName);
+  const apk = assetByName(release, apkName);
   const exe = assetByName(release, exeName);
 
   assert(apk.browser_download_url === pinnedApk, `${apkName}: unexpected pinned URL`);
@@ -165,17 +165,18 @@ function validateRepositoryReferences({ apk, exe }) {
   }
 
   const publicDownload = read('public/download/index.html');
-  assert(publicDownload.includes(apk.size.toLocaleString('en-US')), 'Download page APK byte size does not match GitHub release');
-  assert(publicDownload.includes(apk.digest.slice('sha256:'.length)), 'Download page APK digest does not match GitHub release');
-  assert(publicDownload.includes(exe.size.toLocaleString('en-US')), 'Download page Windows byte size does not match GitHub release');
-  assert(publicDownload.includes(exe.digest.slice('sha256:'.length)), 'Download page Windows digest does not match GitHub release');
+  // The download page ships inside the Windows installer, so it cannot carry that
+  // installer's own hash. Sizes/digests live in release-provenance.json and the release notes.
+  assert(publicDownload.includes('release notes'), 'Download page must point to the release notes for byte size and SHA-256');
 
   const vercel = JSON.parse(read('vercel.json'));
   const redirects = Array.isArray(vercel.redirects) ? vercel.redirects : [];
   const expected = new Map([
     [`/download/${legacyApkRouteName}`, pinnedApk],
     [`/download/${apkName}`, pinnedApk],
-    [`/download/${exeName}`, latestExe],
+    [`/download/${exeName}`, pinnedExe],
+    ['/download/VoiceIsolate-Pro-win-x64.exe', pinnedExe],
+    ['/download/VoiceIsolate-Pro-25.0.2-win-x64.exe', pinnedExe],
     ['/download/VoiceIsolate-Pro-25.0.3-win-x64.exe', pinnedExe],
   ]);
   for (const [source, destination] of expected) {
@@ -210,14 +211,16 @@ function validateRepositoryReferences({ apk, exe }) {
     'Download page must not claim the current APK is a member of v25.0.3',
   );
   assert(
-    publicDownload.includes('v25.0.2-debug-20261219'),
-    'Download page must name the actual Android prerelease tag',
+    publicDownload.includes(`Windows installer: ${tag}`)
+      && publicDownload.includes(`Android APK: ${apkTag}`),
+    'Download page header must name the Windows tag and the Android tag separately',
   );
-  assert(
-    publicDownload.includes('Windows installer: v25.0.3')
-      && publicDownload.includes('Android APK: v25.0.2-debug-20261219'),
-    'Download page header must name the Windows tag and the Android prerelease separately',
-  );
+  assert(/debug build/i.test(publicDownload) && /not from Google Play/i.test(publicDownload),
+    'Download page must label the APK as a debug build, not from Google Play');
+  assert(/unsigned/i.test(publicDownload) && /SmartScreen/.test(publicDownload),
+    'Download page must label the Windows installer unsigned and mention SmartScreen');
+  assert(/Electron 42/.test(publicDownload) && /end of life/i.test(publicDownload),
+    'Download page must say the desktop app runs on Electron 42, which is end of life');
   assert(
     !publicDownload.includes('Published release v25.0.3'),
     'Download page header must not imply both native downloads belong to v25.0.3',
@@ -251,7 +254,7 @@ function validateRepositoryReferences({ apk, exe }) {
   );
   assert(
     !downloadsDoc.includes('| Android latest |') && !downloadsDoc.includes('| Windows latest |'),
-    'docs/DOWNLOADS.md must name the Android prerelease and the Windows releases/latest target instead of bare latest labels',
+    'docs/DOWNLOADS.md must name the pinned release tags instead of bare latest labels',
   );
 
   const provenance = JSON.parse(read('docs/releases/release-provenance.json'));
@@ -301,8 +304,8 @@ async function validateLiveRoutes() {
   }
 
   for (const [label, url] of [
-    ['Android current published APK (prerelease)', latestApk],
-    ['Windows via releases/latest', latestExe],
+    ['Android current APK (pinned release tag)', latestApk],
+    ['Windows pinned release tag', latestExe],
     ['Android pinned', pinnedApk],
     ['Windows pinned', pinnedExe],
   ]) {

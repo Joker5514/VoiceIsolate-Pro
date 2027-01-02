@@ -1,6 +1,6 @@
 {
   "name": "voiceisolate-pro",
-  "version": "25.0.2",
+  "version": "25.0.4",
   "type": "module",
   "description": "Upload-only local voice isolation and audio enhancement for Web, Electron Windows, and Capacitor Android.",
   "private": true,

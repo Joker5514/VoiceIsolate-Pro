@@ -163,7 +163,8 @@ describe('desktop update wiring', () => {
     const staleDoc = validateLatestYml(parseLatestYml(FIXTURE.replace('version: 25.0.3', `version: ${pkg.version}`)), {
       artifactName: 'VoiceIsolate-Pro-25.0.2-win-x64.exe',
     });
-    const newerDoc = validateLatestYml(parseLatestYml(FIXTURE), {
+    // The "newer" feed must stay ahead of package.json as the package version moves (25.0.4).
+    const newerDoc = validateLatestYml(parseLatestYml(FIXTURE.replace('version: 25.0.3', 'version: 25.0.5')), {
       artifactName: 'VoiceIsolate-Pro-25.0.2-win-x64.exe',
     });
     const base = {
