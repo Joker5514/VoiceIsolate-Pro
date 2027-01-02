@@ -48,8 +48,8 @@ android {
         // API 24 (previous value) allowed Chrome 87 which breaks SAB permanently.
         minSdkVersion 26
         // AGP 9 infers targetSdkVersion from compileSdkVersion (37).
-        versionCode 250002
-        versionName "25.0.2"
+        versionCode 250004
+        versionName "25.0.4"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Do not compress ML/WASM/JS — WebView + ORT need seekable raw assets.
