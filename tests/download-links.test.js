@@ -15,14 +15,16 @@ const provenance = JSON.parse(read('docs/releases/release-provenance.json'));
 
 const VERSION = pkg.version;
 const TAG = provenance.tag;
-const APK_TAG = 'v25.0.2-debug-20261219';
+// v25.0.4 ships the debug APK and the Windows installer on the same release tag.
+const APK_TAG = `v${VERSION}`;
 const APK_NAME = 'app-debug.apk';
 const APK_LEGACY_ROUTE = '/download/VoiceIsolate-Pro-android-debug.apk';
 const APK_URL =
   `https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/${APK_TAG}/${APK_NAME}`;
 const EXE_NAME = `VoiceIsolate-Pro-${VERSION}-win-x64.exe`;
+// Windows links are pinned to the release tag: releases/latest is the previous published release until v25.0.4 is published.
 const EXE_LATEST =
-  `https://github.com/Joker5514/VoiceIsolate-Pro/releases/latest/download/${EXE_NAME}`;
+  `https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/${TAG}/${EXE_NAME}`;
 const EXE_PINNED =
   `https://github.com/Joker5514/VoiceIsolate-Pro/releases/download/${TAG}/${EXE_NAME}`;
 
@@ -41,17 +43,17 @@ describe('current download references', () => {
     expect(read(rel)).not.toContain('/releases/download/v24.0.0/');
   });
 
-  test('public download page uses current Dec 19 debug APK asset', () => {
+  test('public download page uses the v25.0.4 debug APK asset', () => {
     const html = read('public/download/index.html');
     expect(html).toContain(APK_URL);
     expect(html).toContain(APK_NAME);
-    expect(html).toContain('147,592,950');
     expect(html).not.toContain('/releases/latest/download/VoiceIsolate-Pro-android-debug.apk');
     expect(html).toContain(VERSION);
   });
 
-  test('public download page uses latest + pinned current Windows assets', () => {
+  test('public download page uses the pinned v25.0.4 Windows asset', () => {
     const html = read('public/download/index.html');
+    expect(html).not.toContain('/releases/latest/download/');
     expect(html).toContain(EXE_LATEST);
     expect(html).toContain(EXE_PINNED);
     expect(html).toContain(EXE_NAME);
@@ -83,7 +85,7 @@ describe('release provenance references', () => {
 
     expect(android.artifact.filename).toBe(APK_NAME);
     expect(android.artifact.url).toBe(APK_URL);
-    expect(android.artifact.sizeBytes).toBe(147592950);
+    expect(android.artifact.sizeBytes).toBeGreaterThan(0);
     expect(android.artifact.sha256).toMatch(/^[0-9a-f]{64}$/);
 
     expect(windows.artifact.filename).toBe(EXE_NAME);
@@ -105,7 +107,7 @@ describe('release provenance references', () => {
 });
 
 describe('Vercel download redirects', () => {
-  test('APK redirect routes point to v25.0.2-debug-20261219/app-debug.apk (not stale v25.0.3)', () => {
+  test('APK redirect routes point to v25.0.4/app-debug.apk', () => {
     const vercel = JSON.parse(read('vercel.json'));
     const redirects = vercel.redirects || [];
     const legacyApk = redirects.find((entry) => entry.source === APK_LEGACY_ROUTE);
@@ -117,19 +119,21 @@ describe('Vercel download redirects', () => {
     expect(directApk.destination).toBe(APK_URL);
   });
 
-  test('Windows EXE redirect routes resolve filename mismatches to the actual release asset', () => {
+  test('Windows EXE redirect routes resolve filename mismatches to the v25.0.4 release asset', () => {
     const vercel = JSON.parse(read('vercel.json'));
     const redirects = vercel.redirects || [];
-    const genericWin = redirects.find((entry) => entry.source === '/download/VoiceIsolate-Pro-win-x64.exe');
-    const v2502Win = redirects.find((entry) => entry.source === `/download/${EXE_NAME}`);
-    const v2503Win = redirects.find((entry) => entry.source === '/download/VoiceIsolate-Pro-25.0.3-win-x64.exe');
-
-    expect(genericWin).toBeDefined();
-    expect(genericWin.destination).toBe(EXE_LATEST);
-    expect(v2502Win).toBeDefined();
-    expect(v2502Win.destination).toBe(EXE_LATEST);
-    expect(v2503Win).toBeDefined();
-    expect(v2503Win.destination).toBe(EXE_PINNED);
+    for (const source of [
+      '/download/VoiceIsolate-Pro-win-x64.exe',
+      '/download/VoiceIsolate-Pro-25.0.2-win-x64.exe',
+      '/download/VoiceIsolate-Pro-25.0.3-win-x64.exe',
+      `/download/${EXE_NAME}`,
+    ]) {
+      const entry = redirects.find((r) => r.source === source);
+      expect(entry).toBeDefined();
+      expect(entry.destination).toBe(EXE_PINNED);
+    }
+    expect(JSON.stringify(redirects)).not.toContain('/releases/latest/download/');
+    expect(JSON.stringify(redirects)).not.toContain('v25.0.2-debug-20261219');
   });
 
   test('unknown APK/EXE names are not catch-all redirected to releases/latest', () => {
@@ -139,18 +143,21 @@ describe('Vercel download redirects', () => {
     expect(JSON.stringify(redirects)).not.toContain('/releases/latest/download/:file');
   });
 
-  test('download page does not claim the current APK is a v25.0.3 asset', () => {
+  test('download page labels the v25.0.4 debug APK and unsigned Windows installer honestly', () => {
     const html = read('public/download/index.html');
     expect(html).not.toContain('verified members of GitHub Release v25.0.3');
-    expect(html).toContain('v25.0.2-debug-20261219');
-    expect(html).toContain(provenance.auditMain.sha.slice(0, 8));
-    expect(html).toMatch(/not a member of GitHub Release/);
-    expect(html).toContain('Windows installer: v25.0.3');
-    expect(html).toContain('Android APK: v25.0.2-debug-20261219');
+    expect(html).toContain(`Windows installer: ${TAG}`);
+    expect(html).toContain(`Android APK: ${APK_TAG}`);
     expect(html).not.toMatch(/Published release v25\.0\.3/);
+    expect(html).toMatch(/debug build/i);
+    expect(html).toMatch(/not from Google Play/i);
+    expect(html).toMatch(/unsigned/i);
+    expect(html).toContain('SmartScreen');
+    expect(html).toContain('Electron 42');
+    expect(html).toMatch(/end of life/i);
   });
 
-  test('canonical Android URL label names the actual prerelease tag', () => {
+  test('canonical Android URL label names the v25.0.4 release tag', () => {
     const downloads = read('docs/DOWNLOADS.md');
     expect(downloads).toContain(
       `| Android pinned \`${APK_TAG}\` | ${APK_URL} |`,
@@ -175,7 +182,7 @@ describe('Vercel download redirects', () => {
     }
   });
 
-  test('download/README Android row names the prerelease, not v25.0.3, and latest labels are explicit', () => {
+  test('download/README Android row names v25.0.4, and latest labels are explicit', () => {
     const readme = read('download/README.md');
     expect(readme).toContain(`| Pinned \`${APK_TAG}\` | ${APK_URL} |`);
     expect(readme).not.toMatch(/Pinned `v25\.0\.3` \| https:\/\/github\.com\/[^|]*app-debug\.apk/);

@@ -73,7 +73,7 @@ export function checkDownloadManifestHonesty(root = ROOT) {
   const downloadsDoc = read('docs/DOWNLOADS.md');
   const version = pkg.version;
   const tag = provenance.tag;
-  const apkTag = 'v25.0.2-debug-20261219';
+  const apkTag = `v${version}`;
 
   const need = (ok, message) => { if (!ok) failures.push(message); };
   need(provenance.productVersion === version, 'provenance productVersion must match package.json');

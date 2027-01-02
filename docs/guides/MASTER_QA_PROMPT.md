@@ -1,4 +1,4 @@
-# Master full-feature QA prompt — VoiceIsolate Pro 25.0.2
+# Master full-feature QA prompt — VoiceIsolate Pro 25.0.4
 
 Current-truth replacement for the stale master QA prompt tracked in issue
 #790. The old prompt described a deleted live-microphone product; running it
