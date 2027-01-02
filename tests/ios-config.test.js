@@ -160,29 +160,42 @@ describe('AppDelegate.swift — iOS entry point', () => {
     expect(delegate).toContain('import Capacitor');
   });
 
-  test('class inherits from UIResponder and UIApplicationDelegate', () => {
-    expect(delegate).toContain('class AppDelegate: UIResponder, UIApplicationDelegate');
+  test('Capacitor 9: AppDelegate is NSObject adaptor (SwiftUI owns entry point)', () => {
+    expect(delegate).toContain('class AppDelegate: NSObject, UIApplicationDelegate');
   });
 
-  test('has @UIApplicationMain attribute', () => {
-    expect(delegate).toContain('@UIApplicationMain');
+  test('Capacitor 9: no @UIApplicationMain/@main on AppDelegate (App.swift holds @main)', () => {
+    expect(delegate).not.toContain('@UIApplicationMain');
+    expect(delegate).not.toContain('@main');
+    const app = readFile('ios/App/App/App.swift');
+    expect(app).toContain('@main');
+    expect(app).toContain('@UIApplicationDelegateAdaptor(AppDelegate.self)');
+    expect(app).toContain('.onOpenURL');
+    expect(app).toContain('.onContinueUserActivity(NSUserActivityTypeBrowsingWeb)');
   });
 
   test('implements didFinishLaunchingWithOptions', () => {
     expect(delegate).toContain('didFinishLaunchingWithOptions');
   });
 
-  test('implements application open url handler for deep links', () => {
-    expect(delegate).toContain('open url: URL');
+  test('Capacitor 9: deep links route via App.swift SceneDelegateProxy', () => {
+    expect(delegate).not.toContain('open url: URL');
+    expect(readFile('ios/App/App/App.swift')).toContain('SceneDelegateProxy.shared.handle(openURL: url)');
     expect(delegate).toContain('ApplicationDelegateProxy.shared');
   });
 
-  test('implements continue userActivity handler for universal links', () => {
-    expect(delegate).toContain('continue userActivity: NSUserActivity');
+  test('Capacitor 9: universal links route via App.swift SceneDelegateProxy', () => {
+    expect(delegate).not.toContain('continue userActivity: NSUserActivity');
+    expect(readFile('ios/App/App/App.swift')).toContain('SceneDelegateProxy.shared.handle(userActivity: activity)');
   });
 
-  test('has window property', () => {
-    expect(delegate).toContain('var window: UIWindow?');
+  test('Capacitor 9: no window property; scene config + orientation forward present', () => {
+    expect(delegate).not.toContain('var window: UIWindow?');
+    expect(delegate).toContain('configuration.delegateClass = SceneDelegate.self');
+    expect(delegate).toContain('supportedInterfaceOrientationsFor');
+    expect(fileExists('ios/App/App/CapacitorView.swift')).toBe(true);
+    expect(fileExists('ios/App/App/SceneDelegate.swift')).toBe(true);
+    expect(fileExists('ios/App/App/Base.lproj/Main.storyboard')).toBe(false);
   });
 });
 
@@ -231,8 +244,8 @@ describe('Podfile — CocoaPods configuration', () => {
     expect(fileExists('ios/App/Podfile')).toBe(true);
   });
 
-  test('platform is iOS 14.1+', () => {
-    expect(podfile).toContain("platform :ios, '14.1'");
+  test('platform is iOS 16.0+ (Capacitor 9 minimum)', () => {
+    expect(podfile).toContain("platform :ios, '16.0'");
   });
 
   test('uses frameworks', () => {
@@ -243,8 +256,8 @@ describe('Podfile — CocoaPods configuration', () => {
     expect(podfile).toContain("pod 'Capacitor'");
   });
 
-  test('includes CapacitorCordova pod', () => {
-    expect(podfile).toContain("pod 'CapacitorCordova'");
+  test('Capacitor 9: no CapacitorCordova pod (no Cordova plugins)', () => {
+    expect(podfile).not.toContain("pod 'CapacitorCordova'");
   });
 
   test('references correct node_modules path for Capacitor iOS', () => {
@@ -254,7 +267,7 @@ describe('Podfile — CocoaPods configuration', () => {
   test('sets deployment target in post_install', () => {
     expect(podfile).toContain('post_install');
     expect(podfile).toContain("'IPHONEOS_DEPLOYMENT_TARGET'");
-    expect(podfile).toContain("'14.1'");
+    expect(podfile).toContain("'16.0'");
   });
 
   test('has App target', () => {

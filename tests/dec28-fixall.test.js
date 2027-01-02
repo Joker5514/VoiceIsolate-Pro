@@ -5,7 +5,7 @@
  *    shipped blobs (ORT 1.25.1 / three 0.184.0, byte-identical to the
  *    installed packages) + setup-script version guards that fail the
  *    install on any future package-only bump. Capacitor cli/ios aligned
- *    to 8.7.2 with core/android (#1125 Capacitor 9 held, not merged).
+ *    with core/android (8.7.2 at Dec 28; 9.2.1 since Jan 1 2027 migration).
  * 2. Retention guard: null retention blends 0.5 (no fail-open), faint band
  *    (gap..gap+6 dB) counts at half weight, uniform loss beyond -6 dB is
  *    penalized by an absolute floor.
@@ -32,13 +32,13 @@ beforeAll(async () => {
 describe('1. vendored ORT/Three pins match shipped blobs', () => {
   const pkg = JSON.parse(read('package.json'));
 
-  test('package.json pins exact shipped versions, Capacitor aligned 8.7.2', () => {
+  test('package.json pins exact shipped versions, Capacitor aligned 9.2.1', () => {
     expect(pkg.dependencies['onnxruntime-web']).toBe('1.25.1');
     expect(pkg.dependencies.three).toBe('0.184.0');
-    expect(pkg.dependencies['@capacitor/core']).toBe('^8.7.2');
-    expect(pkg.devDependencies['@capacitor/android']).toBe('^8.7.2');
-    expect(pkg.devDependencies['@capacitor/cli']).toBe('^8.7.2');
-    expect(pkg.devDependencies['@capacitor/ios']).toBe('^8.7.2');
+    expect(pkg.dependencies['@capacitor/core']).toBe('^9.2.1');
+    expect(pkg.devDependencies['@capacitor/android']).toBe('^9.2.1');
+    expect(pkg.devDependencies['@capacitor/cli']).toBe('^9.2.1');
+    expect(pkg.devDependencies['@capacitor/ios']).toBe('^9.2.1');
   });
 
   test('setup scripts guard against package-only bumps', () => {

@@ -1,6 +1,6 @@
 # Android — Capacitor package
 
-VoiceIsolate Pro uses Capacitor 8 to package the shared web product shell for Android. The app opens the Landing surface at `/` and the same Engineer Console used on desktop browsers, Android browsers, and Electron at `/app/`. Android Chrome uses the production website. The APK is a separate package of that shell and is not the website deployment.
+VoiceIsolate Pro uses Capacitor 9.2.1 to package the shared web product shell for Android. The app opens the Landing surface at `/` and the same Engineer Console used on desktop browsers, Android browsers, and Electron at `/app/`. Android Chrome uses the production website. The APK is a separate package of that shell and is not the website deployment.
 
 ## Current download
 

@@ -149,9 +149,9 @@
     "test:video-export": "node scripts/video-export-smoke.cjs"
   },
   "devDependencies": {
-    "@capacitor/android": "^8.7.2",
-    "@capacitor/cli": "^8.7.2",
-    "@capacitor/ios": "^8.7.2",
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/cli": "^9.2.1",
+    "@capacitor/ios": "^9.2.1",
     "@electron/notarize": "^3.1.2",
     "@eslint/js": "^10.0.1",
     "@microsoft/eslint-formatter-sarif": "3.1.0",
@@ -201,11 +201,11 @@
   },
   "packageManager": "pnpm@11.3.0",
   "engines": {
-    "node": ">=22",
+    "node": ">=24",
     "pnpm": ">=11.0.0"
   },
   "dependencies": {
-    "@capacitor/core": "^8.7.2",
+    "@capacitor/core": "^9.2.1",
     "@grpc/grpc-js": "^1.14.7",
     "@grpc/proto-loader": "^0.8.1",
     "electron-updater": "^6.8.11",

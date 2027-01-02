@@ -890,3 +890,40 @@ describe('android/.gitignore — critical exclusions', () => {
     expect(gitignore).toContain('*.log');
   });
 });
+// ─── Capacitor 9 migration contract (Jan 1, 2027) ───────────────────────────
+describe('Capacitor 9.2.1 — Android migration contract', () => {
+  test('all @capacitor packages pinned to ^9.2.1, Node >=24', () => {
+    const pkg = JSON.parse(readFile('package.json'));
+    expect(pkg.dependencies['@capacitor/core']).toBe('^9.2.1');
+    for (const k of ['@capacitor/cli', '@capacitor/android', '@capacitor/ios']) {
+      expect(pkg.devDependencies[k]).toBe('^9.2.1');
+    }
+    expect(pkg.engines.node).toBe('>=24');
+  });
+
+  test('SDK 37, AGP 9.4.1, Gradle 9.8.2, google-services 4.5.0', () => {
+    expect(readFile('android/variables.gradle')).toContain('compileSdkVersion = 37');
+    expect(readFile('android/variables.gradle')).toContain('targetSdkVersion = 37');
+    expect(readFile('android/build.gradle')).toContain('com.android.tools.build:gradle:9.4.1');
+    expect(readFile('android/build.gradle')).toContain('com.google.gms:google-services:4.5.0');
+    expect(readFile('android/gradle/wrapper/gradle-wrapper.properties')).toContain('gradle-9.8.2-all.zip');
+  });
+
+  test('no Cordova runtime wiring (no Cordova plugins installed)', () => {
+    expect(readFile('android/settings.gradle')).not.toContain('capacitor-cordova-android-plugins');
+    expect(readFile('android/app/build.gradle')).not.toContain('capacitor-cordova-android-plugins');
+  });
+
+  test('R8 release minify on; targetSdk inferred by AGP 9', () => {
+    const gradle = readFile('android/app/build.gradle');
+    expect(gradle).toContain('minifyEnabled true');
+    expect(gradle).not.toContain('targetSdkVersion rootProject');
+  });
+
+  test('SystemBars native insets + EdgeToEdge enabled in MainActivity', () => {
+    const cfg = JSON.parse(readFile('capacitor.config.json'));
+    expect(cfg.plugins.SystemBars.insetsHandling).toBe('native');
+    const main = readFile('android/app/src/main/java/com/voiceisolatepro/app/MainActivity.java');
+    expect(main).toContain('EdgeToEdge.enable(this)');
+  });
+});
