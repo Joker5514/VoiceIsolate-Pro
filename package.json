@@ -158,7 +158,7 @@
     "@types/express": "5.0.6",
     "@vercel/blob": "^0.27.0",
     "cross-env": "^7.0.3",
-    "electron": "^42.11.16",
+    "electron": "^45.8.3",
     "electron-builder": "^26.18.1",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
