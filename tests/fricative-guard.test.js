@@ -240,10 +240,19 @@ describe('DSP-02 fricative guard — worker level (real model)', () => {
       - bandEnergyDb(speech.clean, 3500, 9000, SAMPLE_RATE, 1024, speech.fricMask);
     const presOff = bandEnergyDb(outOff.clean[0], 3500, 9000, SAMPLE_RATE, 1024, speech.fricMask)
       - bandEnergyDb(speech.clean, 3500, 9000, SAMPLE_RATE, 1024, speech.fricMask);
-    // Guard restores the /s/ band by several dB (measured +3.85 dB on this
-    // fixture); require at least +2 dB so the test fails if the guard stops
-    // firing, without pinning the exact number.
-    expect(presOn - presOff).toBeGreaterThan(2);
+    // Guard restores the /s/ band (measured +3.85 dB on this fixture when
+    // the guard landed; +4.65 dB at 332adb0). The Dec 26 gentler Engineer
+    // stack (5414dbd: whisper cut scaled by modeStrength, snrFloor units,
+    // narrowband focus-shelf disable) intentionally made guard-OFF cut far
+    // less (presOff -6.19 -> -3.69 dB) while guard-ON preservation actually
+    // improved (presOn -1.55 -> -1.40 dB), so the on/off delta compressed
+    // to +2.29 dB locally and +1.58 dB on GitLab CI (WASM variance across
+    // CPUs) with no loss to the listener. Assert the outcome that matters
+    // instead of the old delta alone: fricatives preserved within 2 dB of
+    // clean, and the guard still contributing >1.25 dB (delta ~0 if it
+    // stops firing). Both bounds fail on a real guard regression.
+    expect(presOn).toBeGreaterThan(-2);
+    expect(presOn - presOff).toBeGreaterThan(1.25);
 
     const ctlOn = await worker.separate([control.mix], {
       modelIds: ['bsrnn_vocals'], processingConfig: canonical,
